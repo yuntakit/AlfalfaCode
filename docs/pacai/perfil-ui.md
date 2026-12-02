@@ -979,3 +979,19 @@ El motor hacía caso a las bajas sin avisar y la pantalla se quedaba en `root`.
   (gana la última línea, §10.3).
 - Pruebas: `test_dejar_un_nodo_y_borrarlo_en_el_mismo_cambio_se_rechaza` y
   `test_borrar_un_nodo_que_el_padre_no_deja_sigue_valiendo`.
+
+### 10.9 Un cambio no deja un nodo en dos sitios ni dentro de sí mismo (2 de diciembre de 2026)
+
+Con `x` dentro de `a`, el cambio `b Card "B" > x` se aceptaba y dejaba `x` en los dos, aunque en una pantalla nueva eso es
+un error. También se aceptaba meter un nodo dentro de uno de los que lleva dentro. Pasaba igual en el JSON.
+
+- **Se mueve** si un padre escrito lo estrena y los que lo tenían no están en el bloque: sale de ellos, van también en el
+  `patch` y queda en las reparaciones. El modelo ha escrito un solo sitio y un árbol no admite más.
+- **Se rechaza el bloque** si lo nombran dos padres escritos y alguno lo estrena (o uno lo repite), y si un nodo escrito
+  acaba dentro de sí mismo. La pantalla se queda como estaba. En el JSON también: es la única vez que un cambio suyo se
+  rechaza entero, porque aplicar una parte sería elegir por el modelo.
+- **No cuenta** un padre que no se dibuja. Un nodo que ya estaba en dos sitios en una pantalla creada con JSON se queda
+  así mientras nadie lo estrene: la validez de las pantallas nuevas no cambia.
+- Pruebas: `test_un_cambio_que_nombra_un_nodo_en_otro_padre_lo_mueve`,
+  `test_un_cambio_que_deja_un_nodo_en_dos_sitios_o_dentro_de_si_mismo_se_rechaza` y
+  `test_en_el_json_un_cambio_tampoco_deja_un_nodo_en_dos_sitios`.

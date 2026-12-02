@@ -631,6 +631,75 @@ def test_borrar_un_nodo_que_el_padre_no_deja_sigue_valiendo(texto, fuera):
     assert diagnosticos == [] and fuera not in cambio.nodos and 'filtros' in cambio.nodos
 
 
+def pantalla_con_tarjetas():
+    nodos, diagnosticos = ui_lang.traducir('root Stack > a,b\na Card "A" > x,y\nx Text "x"\ny Card "Y"\nb Card "B"',
+                                           catalogo())
+    assert diagnosticos == []
+    return {n['id']: n for n in nodos}
+
+
+@pytest.mark.parametrize('texto, hijos, avisos', [
+    # Nombrarlo en otro padre lo mueve, aunque el bloque no escriba el viejo.
+    ('b Card "B" > x', {'a': ['y'], 'b': ['x']}, ['x pasa de a a b: un nodo cuelga de un solo sitio.']),
+    # Con el viejo escrito sin él, como siempre: no hace falta avisar.
+    ('a Card "A" > y\nb Card "B" > x', {'a': ['y'], 'b': ['x']}, []),
+    # Dar la vuelta: y sube a root y se lleva dentro a su padre.
+    ('root Stack > y,b\ny Card "Y" > a', {'root': ['y', 'b'], 'y': ['a'], 'a': ['x']},
+     ['y pasa de a a root: un nodo cuelga de un solo sitio.']),
+    # Un padre escrito que se va de la pantalla no se lleva lo que nombra.
+    ('root Stack > a\nb Card "B" > x', {'root': ['a'], 'a': ['x', 'y']}, []),
+])
+def test_un_cambio_que_nombra_un_nodo_en_otro_padre_lo_mueve(texto, hijos, avisos):
+    antes = pantalla_con_tarjetas()
+    copia = copy.deepcopy(antes)
+    cambio, diagnosticos = ui_lang.aplicar_cambio(antes, texto, catalogo())
+    assert diagnosticos == [] and cambio.avisos == avisos and antes == copia
+    assert {i: cambio.nodos[i]['children'] for i in hijos} == hijos and 'x' in cambio.nodos
+    # El `patch` lleva también al padre que lo pierde: el cliente acaba con la misma pantalla.
+    cliente = {**antes, **{n['id']: n for n in cambio.actualizados}}
+    for ident in cambio.borrados:
+        del cliente[ident]
+    assert cliente == cambio.nodos
+
+
+@pytest.mark.parametrize('texto, motivo', [
+    ('a Card "A" > x,y\nb Card "B" > x', 'x cuelga de más de un sitio (a, b)'),
+    ('y Card "Y" > a', 'y queda dentro de sí mismo'),
+    ('y Card "Y" > y', 'y queda dentro de sí mismo'),
+    ('a Card "A" > root', 'a queda dentro de sí mismo'),
+])
+def test_un_cambio_que_deja_un_nodo_en_dos_sitios_o_dentro_de_si_mismo_se_rechaza(texto, motivo):
+    cambio, diagnosticos = ui_lang.aplicar_cambio(pantalla_con_tarjetas(), texto, catalogo())
+    assert cambio is None and len(diagnosticos) == 1 and motivo in diagnosticos[0].texto()
+
+
+def test_en_el_json_un_cambio_tampoco_deja_un_nodo_en_dos_sitios():
+    def linea(ident, hijos=None, componente='Card'):
+        props = {'title': ident} if componente == 'Card' else {'text': ident} if componente == 'Text' else {}
+        return json.dumps({'id': ident, 'component': componente, 'props': props,
+                           **({} if hijos is None else {'children': hijos})})
+
+    vistas = Vistas(catalogo({'version': '1'}, SIN_LANG))
+    pantalla = [linea('root', ['a', 'b'], 'Stack'), linea('a', ['x', 'y']), linea('b', []), linea('y', []),
+                linea('x', componente='Text')]
+    assert vistas.aplicar({'view': 'v'}, pantalla)[1] == []
+    nodos = vistas.vistas['v'].nodos
+    data, errores = vistas.aplicar({'view': 'v'}, [linea('b', ['x'])])
+    assert errores == [] and vistas.reparaciones == ['x pasa de a a b: un nodo cuelga de un solo sitio.']
+    assert {n['id']: n['children'] for n in data['nodes']} == {'b': ['x'], 'a': ['y']}
+    antes, rev = copy.deepcopy(nodos), vistas.vistas['v'].rev
+    for bloque, motivo in (([linea('a', ['x']), linea('b', ['x'])], 'x cuelga de más de un sitio'),
+                           ([linea('y', ['a'])], 'y queda dentro de sí mismo')):
+        data, errores = vistas.aplicar({'view': 'v'}, bloque)
+        assert data is None and motivo in errores[0]
+        assert vistas.vistas['v'].nodos == antes and vistas.vistas['v'].rev == rev
+    # Una pantalla del JSON que nació con un nodo en dos sitios se puede seguir cambiando sin que pierda ninguno.
+    assert vistas.aplicar({'view': 'w'}, [linea('root', ['a', 'b'], 'Stack'), linea('a', ['x']), linea('b', ['x']),
+                                          linea('x', componente='Text')])[1] == []
+    data, errores = vistas.aplicar({'view': 'w'}, [linea('b', ['x'])])
+    assert errores == [] and vistas.vistas['w'].nodos['a']['children'] == ['x']
+
+
 def test_un_cambio_que_gana_la_ultima_linea_no_es_un_rechazo_en_las_vistas():
     vistas = Vistas(catalogo())
     vistas.aplicar({'view': 'tablero', 'lang': True}, TABLERO.splitlines())

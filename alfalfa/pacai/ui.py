@@ -663,6 +663,7 @@ class Vistas:
             errores.append('placement vale inline o latest.')
             placement = None
         vista = self.vistas.setdefault(nombre, Vista())
+        antes, alt = dict(vista.nodos), vista.alt
         nodos, quitar, estado = [], [], {}
         for n, linea in enumerate(lineas, 1):
             try:
@@ -702,6 +703,17 @@ class Vistas:
             primero = dato['id'] if primero is None else primero
         for ident in quitar:
             vista.nodos.pop(ident, None)
+        if not nueva and nodos:
+            from .ui_lang import un_solo_padre
+
+            movidos, fallos = un_solo_padre(antes, vista.nodos, {n['id'] for n in nodos})
+            if fallos:
+                # El motor no elige dónde va: el bloque no se aplica y la pantalla se queda como estaba.
+                vista.nodos, vista.alt = antes, alt
+                return None, errores + [f'({ident}): {motivo}' for ident, motivo in fallos]
+            for hijo, viejo, padre in movidos:
+                nodos = [n for n in nodos if n['id'] != viejo] + [vista.nodos[viejo]]
+                self.reparaciones.append(f'{hijo} pasa de {viejo} a {padre}: un nodo cuelga de un solo sitio.')
         if nueva and nodos and 'root' not in vista.nodos and not root_rechazado:
             from .ui_lang import root_que_envuelve, root_renombrado
 

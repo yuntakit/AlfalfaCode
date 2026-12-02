@@ -40,6 +40,7 @@ import json
 import os
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -723,6 +724,58 @@ def _padres(nodos: dict[str, dict]) -> dict[str, list[str]]:
     return padres
 
 
+def _alcanzables(nodos: dict[str, dict]) -> set[str]:
+    """Los ids que se dibujan: los que cuelgan de `root`, y `root`."""
+    vistos: set[str] = set()
+    pila = ['root']
+    while pila:
+        ident = pila.pop()
+        if ident in vistos or ident not in nodos:
+            continue
+        vistos.add(ident)
+        pila.extend(nodos[ident].get('children', []))
+    return vistos
+
+
+def un_solo_padre(antes: dict[str, dict], nodos: dict[str, dict],
+                  escritos: Iterable[str]) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]]]:
+    """Un cambio no deja un nodo en dos sitios. `antes` y `nodos`: la pantalla antes y después del cambio; `escritos`:
+    los ids cuyas líneas trae el bloque. Un nodo que estrena padre deja a los que el bloque no escribe: se ha movido. Si
+    además lo nombra otro padre escrito (o el mismo, dos veces), o si un nodo escrito acaba dentro de sí mismo, es un
+    fallo: el motor no elige. Un nodo que ya estaba en dos sitios (una pantalla del JSON) y no estrena padre se queda
+    como estaba, y los padres que no se dibujan no cuentan. Cambia `nodos` (sustituye los nodos, no los modifica) y
+    devuelve lo movido, (hijo, padre viejo, padre nuevo), y los fallos, (id, motivo)."""
+    escritos = set(escritos)
+    dibujados = _alcanzables(nodos)
+    movidos: list[tuple[str, str, str]] = []
+    fallos: list[tuple[str, str]] = []
+    for hijo, todos in _padres({i: n for i, n in nodos.items() if i in dibujados}).items():
+        nuevos = [p for p in todos if p in escritos]
+        if all(nuevos.count(p) <= antes.get(p, {}).get('children', []).count(hijo) for p in nuevos):
+            continue                               # ninguno lo estrena
+        if len(nuevos) > 1:
+            fallos.append((hijo, f'{hijo} cuelga de más de un sitio ({", ".join(dict.fromkeys(nuevos))}): déjalo en '
+                                 'uno solo.'))
+        else:
+            for viejo in dict.fromkeys(p for p in todos if p not in escritos):
+                nodos[viejo] = dict(nodos[viejo], children=[h for h in nodos[viejo]['children'] if h != hijo])
+                movidos.append((hijo, viejo, nuevos[0]))
+    if not fallos:
+        for ident in sorted(escritos & dibujados):
+            vistos: set[str] = set()
+            pila = list(nodos[ident].get('children', []))
+            while pila and ident not in vistos:
+                otro = pila.pop()
+                if otro not in vistos and otro in nodos:
+                    vistos.add(otro)
+                    pila.extend(nodos[otro].get('children', []))
+            if ident in vistos:
+                fallos.append((ident, f'{ident} queda dentro de sí mismo: un nodo no puede colgar de uno de los que '
+                                      'lleva dentro.'))
+                break                              # los demás del mismo círculo dirían lo mismo
+    return movidos, fallos
+
+
 def aplicar_cambio(nodos: dict[str, dict], texto: str, catalogo: Catalogo,
                    tabla: dict[str, Ficha] | None = None) -> tuple[Cambio | None, list[Diagnostico]]:
     """Un bloque de cambios. Una línea con sólo un id (una baja a la que el modelo le quitó el guion) se tolera sólo si
@@ -756,7 +809,9 @@ def _aplicar_cambio(texto: str, nodos: dict[str, dict], catalogo: Catalogo,
     - Borrar un id que no está en la pantalla no hace nada: va a los avisos.
     - Si la línea nueva de un padre ya quita algún hijo, su lista es la final: borrar con `-id` uno de los que deja es
       una contradicción y rechaza el bloque (hacer caso a la baja podía vaciar la pantalla). Si no quita ninguno, `-id`
-      es la forma de borrarlo y vale."""
+      es la forma de borrarlo y vale.
+    - Cada nodo cuelga de un solo sitio (`un_solo_padre`): nombrarlo en un padre nuevo lo mueve, y nombrarlo en dos o
+      meterlo dentro de sí mismo rechaza el bloque."""
     tabla = tabla if tabla is not None else fichas(catalogo)
     diagnosticos: list[Diagnostico] = []
     avisos: list[str] = []
@@ -812,18 +867,16 @@ def _aplicar_cambio(texto: str, nodos: dict[str, dict], catalogo: Catalogo,
                 if ident in nodo.get('children', []):
                     nodo['children'] = [h for h in nodo['children'] if h != ident]
                     tocados.add(padre)
+    movidos, fallos = un_solo_padre(nodos, nuevos, escritos)
+    diagnosticos += [Diagnostico(None, ident, motivo) for ident, motivo in fallos]
+    for hijo, viejo, padre in movidos:
+        tocados.add(viejo)
+        avisos.append(f'{hijo} pasa de {viejo} a {padre}: un nodo cuelga de un solo sitio.')
     for ident in sorted(tocados):
         for hijo in nuevos.get(ident, {}).get('children', []):
             if hijo not in nuevos:
                 diagnosticos.append(Diagnostico(None, ident, f'{hijo} no existe (hijo de {ident}).'))
-    alcanzables: set[str] = set()
-    pila = ['root'] if 'root' in nuevos else []
-    while pila:
-        ident = pila.pop()
-        if ident in alcanzables or ident not in nuevos:
-            continue
-        alcanzables.add(ident)
-        pila.extend(nuevos[ident].get('children', []))
+    alcanzables = _alcanzables(nuevos)
     for ident in list(nuevos):
         if ident in alcanzables:
             continue

@@ -132,6 +132,11 @@ root Stack direction=vertical gap=medium > fuente,cifras,filtros,p_bajo
 Si la línea del padre ya quita algún hijo, su lista es la final. Borrar además con `-id` uno de los que deja es una
 contradicción y rechaza el bloque (`test_dejar_un_nodo_y_borrarlo_en_el_mismo_cambio_se_rechaza`).
 
+Tras un cambio, un nodo no queda en dos sitios. Nombrarlo en un padre nuevo lo **mueve**, aunque el bloque no escriba el
+viejo, y queda anotado (`test_un_cambio_que_nombra_un_nodo_en_otro_padre_lo_mueve`). Nombrarlo a la vez en dos padres del
+bloque, o meter un nodo dentro de sí mismo, rechaza el bloque
+(`test_un_cambio_que_deja_un_nodo_en_dos_sitios_o_dentro_de_si_mismo_se_rechaza`).
+
 ## 4. Lo que el motor arregla solo y lo que rechaza
 
 El motor no adivina. Una línea que no cumple el catálogo se rechaza y se le pide al modelo que la corrija, una sola
