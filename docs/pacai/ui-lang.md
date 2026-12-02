@@ -129,6 +129,9 @@ root Stack direction=vertical gap=medium > fuente,cifras,filtros,p_bajo
 -p_bajo
 ```
 
+Si la línea del padre ya quita algún hijo, su lista es la final. Borrar además con `-id` uno de los que deja es una
+contradicción y rechaza el bloque (`test_dejar_un_nodo_y_borrarlo_en_el_mismo_cambio_se_rechaza`).
+
 ## 4. Lo que el motor arregla solo y lo que rechaza
 
 El motor no adivina. Una línea que no cumple el catálogo se rechaza y se le pide al modelo que la corrija, una sola

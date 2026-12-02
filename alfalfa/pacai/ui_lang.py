@@ -753,7 +753,10 @@ def _aplicar_cambio(texto: str, nodos: dict[str, dict], catalogo: Catalogo,
     - **La última línea de un id gana**: dos líneas distintas del mismo id se
       quedan con la segunda, y una baja y una línea del mismo id, con la que va después (borrar y reescribir un nodo
       lo reescribe; escribirlo y borrarlo lo borra). Cada vez queda anotado en `Cambio.avisos`.
-    - Borrar un id que no está en la pantalla no hace nada: va a los avisos."""
+    - Borrar un id que no está en la pantalla no hace nada: va a los avisos.
+    - Si la línea nueva de un padre ya quita algún hijo, su lista es la final: borrar con `-id` uno de los que deja es
+      una contradicción y rechaza el bloque (hacer caso a la baja podía vaciar la pantalla). Si no quita ninguno, `-id`
+      es la forma de borrarlo y vale."""
     tabla = tabla if tabla is not None else fichas(catalogo)
     diagnosticos: list[Diagnostico] = []
     avisos: list[str] = []
@@ -789,6 +792,9 @@ def _aplicar_cambio(texto: str, nodos: dict[str, dict], catalogo: Catalogo,
         if nodos.get(ident) != nodo:
             nuevos[ident] = copy.deepcopy(nodo)
             tocados.add(ident)
+    colgados = {h for nodo in escritos.values() for h in nodo.get('children', [])}
+    # Padres cuya línea nueva deja fuera un hijo que no se ha movido a otro nodo escrito en el bloque.
+    finales = [p for p, nodo in escritos.items() if set(nodos.get(p, {}).get('children', [])) - colgados]
     for n, ident in bajas:
         if ident == 'root':
             diagnosticos.append(Diagnostico(n, 'root', 'root no se borra.'))
@@ -796,6 +802,9 @@ def _aplicar_cambio(texto: str, nodos: dict[str, dict], catalogo: Catalogo,
             # Borrar lo que no existe no hace nada (queda en los avisos).
             if ident not in escritos:
                 avisos.append(f'{ident}: no está en la pantalla; la baja de la línea {n} no hace nada.')
+        elif padre := next((p for p in finales if ident in escritos[p].get('children', [])), None):
+            diagnosticos.append(Diagnostico(n, ident, f'{ident} se borra con -{ident}, pero {padre} lo deja en sus '
+                                            f'hijos: si se queda, quita -{ident}; si se borra, quítalo de {padre}.'))
         else:
             nuevos.pop(ident, None)
             borrados.append(ident)

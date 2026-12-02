@@ -2,6 +2,7 @@
 flag a 1): traducción exacta, cambios atómicos, streaming, prompt, encendido por modelo, flag apagado y los vectores de
 conformidad compartidos con la web."""
 import asyncio
+import copy
 import dataclasses
 import json
 import shutil
@@ -601,6 +602,33 @@ def test_en_un_cambio_gana_la_ultima_linea_de_un_id(texto, queda, aviso):
         assert 'fuente' not in cambio.nodos and 'fuente' not in cambio.nodos['root']['children']
     else:
         assert cambio.nodos['fuente']['props'] == {'text': queda}
+
+
+def test_dejar_un_nodo_y_borrarlo_en_el_mismo_cambio_se_rechaza():
+    # El padre reescrito los conserva y las bajas los quitan: hacer caso a las bajas dejaba sólo root.
+    vistas = Vistas(catalogo())
+    vistas.aplicar({'view': 'tablero', 'lang': True}, TABLERO.splitlines())
+    antes = copy.deepcopy(vistas.vistas['tablero'].nodos)
+    data, errores = vistas.aplicar({'view': 'tablero', 'lang': True}, [
+        'root Stack direction=vertical gap=medium > filtros,cifras,fuente', '-filtros', '-cifras', '-p_bajo',
+        '-fuente'])
+    assert data is None and len(errores) == 3                      # p_bajo no: root ya no lo lleva
+    assert 'filtros se borra con -filtros, pero root lo deja en sus hijos' in errores[0]
+    assert vistas.vistas['tablero'].nodos == antes and vistas.vistas['tablero'].rev == 1
+
+
+@pytest.mark.parametrize('texto, fuera', [
+    ('-fuente', 'fuente'),                                                                   # el padre no se escribe
+    ('root Stack direction=vertical gap=medium > filtros,cifras,p_bajo\n-fuente', 'fuente'),  # y ya no lo lleva
+    ('root Stack direction=vertical gap=medium > filtros,cifras,p_bajo,fuente\n-fuente', 'fuente'),    # no quita otro
+    # fuente no se quita: se mueve a cifras
+    ('root Stack > filtros,cifras,p_bajo\ncifras Grid columns=4 > c_subieron,c_bajaron,fuente\n-p_bajo', 'p_bajo'),
+    ('cifras Grid columns=4 > c_subieron\n-c_bajaron', 'c_bajaron'),
+    ('cifras Grid columns=4 > c_subieron,c_bajaron\n-cifras', 'cifras'),            # el padre se va con sus hijos
+])
+def test_borrar_un_nodo_que_el_padre_no_deja_sigue_valiendo(texto, fuera):
+    cambio, diagnosticos = ui_lang.aplicar_cambio(tablero(), texto, catalogo())
+    assert diagnosticos == [] and fuera not in cambio.nodos and 'filtros' in cambio.nodos
 
 
 def test_un_cambio_que_gana_la_ultima_linea_no_es_un_rechazo_en_las_vistas():

@@ -466,6 +466,7 @@ bajo_top PriceBars query={"tipo":"productos","orden":"baja","limite":6}
   (con todos sus hijos tras `>`). `-id` borra el nodo, lo quita de su padre y se lleva lo que sólo colgaba de él; un
   hijo que la línea del padre deja fuera también se va. **La última línea de un id gana** (§10.3): borrar y reescribir un nodo lo reescribe, escribirlo y borrarlo lo borra, y dos líneas
   distintas del mismo id se quedan con la segunda; borrar un id que no está no hace nada, y `- id` vale como `-id`.
+  Si la línea nueva de un padre ya quita algún hijo, borrar con `-id` uno de los que deja rechaza el bloque (§10.8).
   Una línea con sólo un id (una baja sin el guion) se ignora sólo si da la misma pantalla ignorarla que borrar ese
   nodo; si no, se rechaza. Todo queda en `Vistas.reparaciones`. Todo el bloque se aplica o nada.
   El modelo ve la pantalla con sus líneas enteras (`Vistas.resumen_lang`). La versión 1 (`~id`, `+>`) y el `rev`
@@ -954,3 +955,27 @@ de los campos (`ui._normalizar_nodo`). En PACAI UI Lang la línea se validaba an
   cambio se pasa sin aviso, como en JSON.
 - El mismo nodo escrito en JSON y en UI Lang da el mismo `pacai.ui/1`
   (`test_nombres_de_accion_y_de_campo_con_tildes_se_leen_en_ascii_como_en_json`).
+
+### 10.8 Dejar un nodo y borrarlo en el mismo cambio se rechaza (2 de diciembre de 2026)
+
+Al pedir que se quitara un panel, un modelo contestó con la lista de hijos que debía quedar y, debajo, la baja de esos
+mismos hijos:
+
+```text
+root Stack direction=vertical gap=medium > filtros,cifras,fuente
+-filtros
+-cifras
+-fuente
+```
+
+El motor hacía caso a las bajas sin avisar y la pantalla se quedaba en `root`.
+
+- `root` ya quitaba `p_bajo` al dejarlo fuera de la lista: esa lista era la final. Ahora, si la línea nueva de un padre
+  **deja fuera algún hijo** (y no lo mueve a otro nodo escrito en el bloque), borrar con `-id` uno de los que conserva
+  rechaza el cambio entero y la pantalla se queda como estaba. El error nombra el nodo y el padre, para que el modelo
+  elija. El motor no adivina cuál de las dos cosas quería.
+- Sigue valiendo reescribir al padre con todos sus hijos y borrar uno con `-id` (`root … > fuente,cifras,filtros,p_bajo`
+  y `-p_bajo`), borrar sin escribir al padre, borrar un hijo que su línea ya deja fuera, y borrar y reescribir un nodo
+  (gana la última línea, §10.3).
+- Pruebas: `test_dejar_un_nodo_y_borrarlo_en_el_mismo_cambio_se_rechaza` y
+  `test_borrar_un_nodo_que_el_padre_no_deja_sigue_valiendo`.
