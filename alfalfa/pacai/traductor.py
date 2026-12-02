@@ -538,6 +538,11 @@ class Traductor:
                     or not atributos.get('lang') and primera_ui and not self.vistas.es_lang([primera_ui]):
                 p['fin_ui'] = True                       # JSON o algo que no es UI Lang: espera al final
                 return salida
+            if nombre in self.vistas.vistas and self.vistas.vistas[nombre].nodos:
+                # Un cambio: `Flujo` sólo lee pantallas nuevas y publicaría un `root` sin los hijos que el bloque no
+                # repite, así que la pantalla se vaciaría hasta la respuesta final.
+                p['fin_ui'] = True
+                return salida
             from .ui_lang import Flujo
             p['flujo'], p['vista'], p['placement'] = Flujo(self.vistas.catalogo), nombre, atributos.get('placement')
         cierre = fin_del_bloque(cuerpo, valla['marca'])

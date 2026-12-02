@@ -73,6 +73,28 @@ def test_la_pantalla_sale_nodo_a_nodo_y_la_respuesta_final_cierra_el_mismo_mensa
     assert foto['rev'] > max(revs) and len(foto['nodes']) == 6
 
 
+@pytest.mark.parametrize('cambio, hijos', [
+    ('root Stack gap=medium > titulo,local_1,local_2,nota\nnota Text "Abren hoy"',
+     ['titulo', 'local_1', 'local_2', 'nota']),                        # una pieza más
+    ('root Stack > titulo\ntitulo Text "Otra"', ['titulo']),           # la reescribe entera
+])
+def test_un_cambio_de_una_pantalla_que_existe_espera_a_la_respuesta_final(cambio, hijos):
+    t = traductor()
+    final(t)
+    texto = 'Hecho.\n\n```pacai-ui-lang view=locales\n' + cambio + '\n```\n'
+    parciales = a_trozos(t, texto)
+    assert textos(parciales).startswith('Hecho.')
+    assert pantallas(parciales) == []                                  # antes salía un root sin hijos
+    foto = pantallas(final(t, texto), 'replace')[-1]
+    assert next(n for n in foto['nodes'] if n['id'] == 'root')['children'] == hijos
+
+
+def test_una_pantalla_nueva_sale_a_trozos_aunque_ya_haya_otra():
+    t = traductor()
+    final(t)
+    assert pantallas(a_trozos(t, RESPUESTA.replace('view=locales', 'view=otra')), 'patch')
+
+
 def test_sin_pantalla_el_texto_sale_a_trozos_y_el_final_solo_trae_lo_que_faltaba():
     t = traductor()
     respuesta = 'Hola.\nTe ayudo a reservar en Barranco: dime para cuántas personas y qué día.'

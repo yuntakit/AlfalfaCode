@@ -898,7 +898,8 @@ unos 5–6 s sin nada. Ahora, con el perfil `ui`, la respuesta del turno se pide
 - **Al cliente.** `Traductor.parcial` abre el mensaje y manda el texto de antes de la pantalla como `message_delta` de
   texto y la primera valla de PACAI UI Lang nodo a nodo (`Flujo.alimentar`), como `patch` de su vista con la revisión
   siempre creciendo. Lo demás espera a la respuesta final: otras vallas, el JSON, una respuesta entera en UI Lang sin
-  valla y el texto de después. La respuesta final cierra **el mismo mensaje**, sin repetir el texto que ya salió, con
+  valla, el cambio de una vista que ya existe (sale de una vez; hasta el 2 de diciembre de 2026 un cambio que escribía
+  `root` vaciaba la pantalla mientras llegaba) y el texto de después. La respuesta final cierra **el mismo mensaje**, sin repetir el texto que ya salió, con
   la foto (`replace`) de cada vista en una revisión mayor: lo que queda es siempre la pantalla exacta.
 - **Si se descarta** (reintento, corte por longitud, «Redirigir», un error, una respuesta vacía o repetida, una síntesis
   anticipada de la lluvia de ideas o el cierre del turno), `cerrar_parcial` cierra el mensaje y deja cada vista como
