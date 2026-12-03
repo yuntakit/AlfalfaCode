@@ -737,6 +737,73 @@ def test_cerrar_cola_cierra_texto_y_corchetes():
     assert ui_lang.cerrar_cola('t Text "x" style=body') == 't Text "x" style=body'
 
 
+NUEVA = ['root Stack > saludo', 'saludo Text "Hola"']
+
+
+def bloque(vistas, texto):
+    """Aplica el bloque de `texto` como le llega al motor (`partir`)."""
+    trozo = next(t for t in partir(texto, lang=True) if t[0] == 'ui')
+    return vistas.aplicar(trozo[1], trozo[2])
+
+
+def test_una_pantalla_nueva_sin_view_se_llama_pantalla():
+    vistas = Vistas(catalogo())
+    data, errores = bloque(vistas, '```pacai-ui-lang\n' + '\n'.join(NUEVA) + '\n```')
+    assert errores == [] and data['view'] == 'pantalla' and data['op'] == 'replace'
+    assert vistas.reparaciones == ['Faltaba view=: se lee como view=pantalla.']
+    # Con una sola pantalla, otra completa que no nombra ninguno de sus nodos también es nueva.
+    data, errores = bloque(vistas, '~~~pacai-ui-lang\nroot Stack > adios\nadios Text "Chau"\n~~~')
+    assert errores == [] and data['view'] == 'pantalla_2'
+    assert set(vistas.vistas['pantalla'].nodos) == {'root', 'saludo'}
+
+
+def test_view_en_la_linea_siguiente_a_la_valla():
+    vistas = Vistas(catalogo())
+    data, errores = bloque(vistas, '```pacai-ui-lang\nview=saludos\n' + '\n'.join(NUEVA) + '\n```')
+    assert errores == [] and data['view'] == 'saludos'
+    assert vistas.reparaciones == ['view=saludos iba debajo de la valla.']
+
+
+@pytest.mark.parametrize('texto', [
+    'fuente Text "Otra"', '-fuente', 'root Stack direction=vertical gap=medium > filtros,cifras,p_bajo',
+])
+def test_un_cambio_sin_view_va_a_la_unica_pantalla_que_hay(texto):
+    vistas = Vistas(catalogo())
+    vistas.aplicar({'view': 'tablero', 'lang': True}, TABLERO.splitlines())
+    data, errores = vistas.aplicar({'lang': True}, [texto])
+    assert errores == [] and data['view'] == 'tablero' and data['op'] == 'patch' and len(vistas.vistas) == 1
+    assert 'Faltaba view=: se lee como view=tablero.' in vistas.reparaciones
+
+
+def test_sin_view_y_con_mas_de_una_lectura_se_pide_el_nombre():
+    vistas = Vistas(catalogo())
+    vistas.aplicar({'view': 'uno', 'lang': True}, NUEVA)
+    for lineas in (NUEVA,                                             # ¿otra pantalla o la misma reescrita?
+                   ['nuevo Text "x"'],                                # ni una pantalla ni nada de la que hay
+                   ['root Stack > b', 'b Text "x']):                  # no se lee entera
+        data, errores = vistas.aplicar({'lang': True}, lineas)
+        assert data is None and len(errores) == 1
+        assert 'necesita view=nombre' in errores[0] and errores[0].endswith('Ya hay: uno.')
+    vistas.aplicar({'view': 'dos', 'lang': True}, ['root Stack > b', 'b Text "b"'])
+    data, errores = vistas.aplicar({'lang': True}, ['b Text "c"'])     # con varias no se elige
+    assert data is None and errores[0].endswith('Ya hay: uno, dos.')
+    assert [v.rev for v in vistas.vistas.values()] == [1, 1]
+    # Un nombre escrito que no vale sigue siendo un error.
+    assert vistas.aplicar({'lang': True, 'view': 'Á'}, ['b Text "c"'])[0] is None
+
+
+def test_un_select_con_kind_text_vale_y_con_otro_no():
+    campo = 'f Select "Moneda" name=f kind={} options=[{{"value":"pen","label":"Soles"}}]'
+    vistas = Vistas(catalogo())
+    data, errores = vistas.aplicar({'view': 'v', 'lang': True}, ['root Stack > f', campo.format('text')])
+    assert errores == [] and 'kind' not in vistas.vistas['v'].nodos['f']['props']
+    assert vistas.reparaciones == ['f: kind=text ignorado, Select no lo tiene.']
+    data, errores = vistas.aplicar({'view': 'v', 'lang': True}, [campo.format('text').replace('Moneda', 'Cambio')])
+    assert errores == [] and vistas.reparaciones == ['f: kind=text ignorado, Select no lo tiene.']
+    data, errores = vistas.aplicar({'view': 'v', 'lang': True}, [campo.format('date')])
+    assert data is None and 'kind' in errores[0]
+
+
 def test_una_pantalla_sin_valla_se_lee_si_todo_son_lineas_del_formato():
     vistas = Vistas(catalogo())
     attrs = vistas.sin_valla(TABLERO)

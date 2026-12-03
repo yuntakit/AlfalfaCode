@@ -883,6 +883,16 @@ Lo que **no** se repara, porque obligaría a adivinar:
 - un hijo que se nombra en el padre y no se define.
 
 
+**Desde el 2 de diciembre de 2026, dos más.** Algún modelo olvida `view=` en la valla y la pantalla se perdía entera:
+
+- **Sin `view=`.** Si la primera línea del bloque es sólo `view=nombre`, es ésa. Si no, el motor la pone cuando hay una
+  sola lectura: no hay pantallas (`pantalla`), o hay una y el bloque la cambia o es claramente otra. Un bloque completo
+  que repite ids de la que hay (`titulo`) podría ser otra pantalla o la misma reescrita, y con varias pantallas no se
+  sabe cuál es: se rechaza y el error dice cuáles hay. Un bloque sin `view=` en la valla no se pinta a trozos (§10.5).
+- **`kind=text` en un `Select`** se ignora: es el valor por defecto de `Input` y no pide nada. Con otro valor se rechaza.
+
+Las dos quedan en las reparaciones. El JSON no cambia.
+
 ### 10.5 La pantalla a trozos, mientras el modelo escribe (29 de noviembre de 2026)
 
 Hasta aquí el modelo escribía la pantalla entera y AlfalfaCode la mandaba al final: con una pantalla de un listado,

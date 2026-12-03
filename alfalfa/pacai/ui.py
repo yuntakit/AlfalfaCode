@@ -86,6 +86,7 @@ EJEMPLO_REJILLA = {'id': 'tarjetas', 'component': 'Stack', 'props': {'direction'
                    'children': ['palta']}
 CLAVES_DE_NODO = ('id', 'component', 'props', 'children', 'events')
 _NOMBRE = re.compile(r'^[a-z][a-z0-9_]*$')
+_VIEW_SUELTO = re.compile(r'\s*view=([a-z][a-z0-9_]*)\s*$')      # `view=` solo, en la línea siguiente a la valla
 _ID_ROOT = re.compile(r'"id"\s*:\s*"root"')     # una línea que quería ser root, aunque no se pueda leer
 # La valla de un bloque: ``` como siempre y, como también hacen los modelos, ~~~ (la otra valla de CommonMark) o
 # ::: (la de las directivas de markdown). Cada bloque se cierra con su misma marca. *** es la de un modelo que se
@@ -594,12 +595,48 @@ class Vistas:
         if ultima is not None and (nombrados - {'root'}) & set(ultima.nodos):
             return {'view': self.ultima, 'lang': True, 'sin_valla': True}
         if 'root' in ids and not bajas:
-            nombre, n = 'pantalla', 1
-            while nombre in self.vistas and self.vistas[nombre].nodos:
-                n += 1
-                nombre = f'pantalla_{n}'
-            return {'view': nombre, 'lang': True, 'sin_valla': True}
+            return {'view': self._nombre_nuevo(), 'lang': True, 'sin_valla': True}
         return None
+
+    def _nombre_nuevo(self) -> str:
+        """`pantalla`, o `pantalla_2`… si ya hay una con nodos."""
+        nombre, n = 'pantalla', 1
+        while nombre in self.vistas and self.vistas[nombre].nodos:
+            n += 1
+            nombre = f'pantalla_{n}'
+        return nombre
+
+    def _sin_nombre(self, lineas: list[str]) -> str | None:
+        """La vista de un bloque de PACAI UI Lang con valla pero sin `view=`, o None si hay más de una lectura. Sin
+        ninguna pantalla, es una nueva. Con una sola, es un cambio si el bloque nombra alguno de sus nodos (aparte de
+        root) y no puede ser una pantalla entera, y una nueva si trae root, está completo y no nombra ninguno. Un
+        bloque completo que repite ids de la que hay (`titulo`) podría ser las dos cosas. Con varias no se elige."""
+        from .ui_lang import ErrorDeLinea, leer_linea
+
+        vivas = [nombre for nombre, vista in self.vistas.items() if vista.nodos]
+        if not vivas:
+            return self._nombre_nuevo()
+        if len(vivas) > 1:
+            return None
+        escritos: set[str] = set()
+        hijos: set[str] = set()
+        legible = True
+        bajas = False
+        for linea in lineas:
+            try:
+                leida = leer_linea(linea)
+            except ErrorDeLinea as exc:
+                legible = False
+                escritos.update([exc.ident] if exc.ident else [])
+                continue
+            bajas = bajas or leida.tipo == 'baja'
+            escritos.add(leida.ident)
+            hijos.update(leida.hijos)
+        entera = 'root' in escritos and not bajas and hijos <= escritos
+        conocidos = bool(((escritos | hijos) - {'root'}) & set(self.vistas[vivas[0]].nodos))
+        if conocidos and not entera:
+            return vivas[0]
+        return self._nombre_nuevo() if entera and legible and not conocidos else None
         self.reparaciones: list[str] = []      # lo que el motor arregló en el último bloque sin cambiar lo pedido
 
     def rev(self, nombre: str) -> int | None:
@@ -757,9 +794,20 @@ class Vistas:
         self.reparaciones = []
         if not self.catalogo.lang:
             return None, ['PACAI UI Lang no está activado con este modelo: usa el bloque pacai-ui con JSON.']
+        if 'view' not in attrs:
+            # Un modelo lo olvida o lo escribe en la línea siguiente a la valla.
+            suelto = _VIEW_SUELTO.match(lineas[0]) if lineas else None
+            if suelto:
+                attrs, lineas = {**attrs, 'view': suelto.group(1)}, lineas[1:]
+                self.reparaciones.append(f'view={attrs["view"]} iba debajo de la valla.')
+            elif lineas and (sin_nombre := self._sin_nombre(lineas)):
+                attrs = {**attrs, 'view': sin_nombre}
+                self.reparaciones.append(f'Faltaba view=: se lee como view={sin_nombre}.')
         nombre = attrs.get('view', '')
         if not isinstance(nombre, str) or not _NOMBRE.match(nombre):
-            return None, ['El bloque pacai-ui-lang necesita view=nombre ([a-z][a-z0-9_]*).']
+            vivas = [n for n, v in self.vistas.items() if v.nodos]
+            return None, ['El bloque pacai-ui-lang necesita view=nombre ([a-z][a-z0-9_]*).'
+                          + (' Ya hay: ' + ', '.join(vivas[-5:]) + '.' if vivas else '')]
         if 'rev' in attrs:
             self.reparaciones.append(f'rev={attrs["rev"]} ignorado: la revisión la pone el motor.')
         if attrs.get('sin_valla'):

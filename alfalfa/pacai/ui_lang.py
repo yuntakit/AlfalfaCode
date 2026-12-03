@@ -339,14 +339,21 @@ def leer_linea(linea: str) -> Linea:
 
 
 def nodo_de(linea: Linea, catalogo: Catalogo, tabla: dict[str, Ficha], ficha: Ficha | None = None,
-            reparaciones: list[str] | None = None) -> dict:
+            reparaciones: list[str] | None = None, avisos: list[str] | None = None) -> dict:
     """El nodo `pacai.ui/1` de una línea de alta, ya validado contra el catálogo. `ErrorDeLinea` si no vale.
     Con `reparaciones` (sólo en un alta) el texto posicional y la misma prop nombrada no son un error: se queda la
-    nombrada y se anota ahí."""
+    nombrada y se anota ahí. `avisos`: dónde anotar lo que se arregla también en un cambio (por defecto, ahí mismo)."""
     ficha = ficha or tabla.get(linea.componente or '')
     if ficha is None:
         raise ErrorDeLinea(f'{linea.componente} no está en el catálogo.', linea.ident)
     props = _props_con_posicional(linea, ficha, reparaciones)
+    if ficha.componente == 'Select' and props.get('kind') == 'text':
+        # `kind` es de Input. Con `text`, su valor por defecto, no pide nada; con otro (`date`) no se adivina.
+        del props['kind']
+        notas = reparaciones if avisos is None else avisos
+        nota = f'{linea.ident}: kind=text ignorado, Select no lo tiene.'
+        if notas is not None and nota not in notas:
+            notas.append(nota)
     for prop, clave in ficha.hereda.items():
         props.setdefault(prop, {'$': clave})
     spec = catalogo.propios.get(ficha.componente) or {}
@@ -826,7 +833,7 @@ def _aplicar_cambio(texto: str, nodos: dict[str, dict], catalogo: Catalogo,
             if linea.tipo == 'cambio':
                 raise ErrorDeLinea('Un cambio es la línea entera del nodo («id Comp …», con todos sus hijos tras >), '
                                    'sin ~ ni +>.', linea.ident)
-            nodo = None if linea.tipo == 'baja' else nodo_de(linea, catalogo, tabla)
+            nodo = None if linea.tipo == 'baja' else nodo_de(linea, catalogo, tabla, avisos=avisos)
         except ErrorDeLinea as exc:
             diagnosticos.append(Diagnostico(n, exc.ident, exc.motivo))
             continue
