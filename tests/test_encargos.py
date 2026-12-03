@@ -111,7 +111,15 @@ async def test_paralelo_con_worktrees_aislados_y_limite(demo, ejecutor):
     punta = git(root, 'rev-parse', 'HEAD')
     cola = m.cola_encargos
     cola.preparar(['A', 'B', 'C'], 'paralelo', 2)
+    # Las carpetas se crean de una en una: los dos primeros se esperan, tarde lo que tarde Git.
+    ejecutor[1]['esperar'] = asyncio.Event()
     cola.iniciar()
+    for _ in range(3000):
+        if ejecutor[1]['activos'] == 2 or cola.worker.done():
+            break
+        await asyncio.sleep(.01)
+    assert [f['estado'] for f in cola.datos['encargos']] == ['ejecutando', 'ejecutando', 'pendiente'], cola.datos
+    ejecutor[1]['esperar'].set()
     await cola.worker
     assert cola.datos['estado'] == 'completada', cola.datos
     assert ejecutor[1]['maximos'] == 2
