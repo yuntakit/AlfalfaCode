@@ -97,7 +97,8 @@ def orden(args, entrada=None):
             from .alfalfa import Alfalfa
             filas = Alfalfa().cuota()
             _salida({'tipo': 'cuota', 'servicio': 'alfalfa', 'cuotas': filas}, como_json,
-                    '\n'.join(f"{f['nombre']}: {f['usado_pct']:g} % usado (se renueva el {f['renueva']})"
+                    '\n'.join(f"Servicio Alfalfa · {f['nombre']}: {f['usado_pct']:g} % usado "
+                              f"(se renueva el {f['renueva']})"
                               for f in filas) or 'Sin cuota.')
             return 0
         if (getattr(args, 'buscador', None) is not None or getattr(args, 'fijar_searxng', None)
@@ -340,7 +341,9 @@ def argumentos(grupo):
     grupo.add_argument('--activate-code', '--activar-codigo', dest='activar_codigo', action='store_true',
                        help='Atar a este equipo el código de cortesía que llega por la entrada estándar')
     grupo.add_argument('--quota', '--cuota', dest='cuota',
-                       action='store_true', help='Cuota del mes usada en el servicio Alfalfa')
+                       action='store_true', help='Cuota del mes usada en el servicio Alfalfa (no la del plan de '
+                            'ChatGPT, que no se puede '
+                            'consultar desde aquí: https://chatgpt.com/settings/usage)')
     from .nativo.web import MODOS
     grupo.add_argument('--web-search', '--buscador', dest='buscador',
                        nargs='?', const='', choices=('',) + MODOS, metavar='MODE',

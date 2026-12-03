@@ -305,7 +305,7 @@ class TerminalManager:
 
     def __init__(self, objective=None, *, resume=None, model=None, effort=None, auto=False, home=None, transport=None,
                  read_only=False, compact_limit=None, mode=None, wait=False, parent=None, keep_awake=None,
-                 navegador=False, budget=None, monthly_budget=None, diagnosticos=None, firma=None,
+                 navegador=False, budget=None, monthly_budget=None, token_budget=None, diagnosticos=None, firma=None,
                  diagnosticos_swift=None, cwd=None, motor_navegador=None, perfil_cuybrowser='alfalfa',
                  origen_cuybrowser=None, lluvia_limite=None, lluvia_participantes=None,
                  reglas_equipo=_CARGAR_EQUIPO, prototipo=False, sin_plan=False):
@@ -454,7 +454,7 @@ class TerminalManager:
             # Topes en dólares de la sesión y del mes (--budget, ALFALFA_PRESUPUESTO…): sus
             # subagentes usan este mismo, así que lo que gastan cuenta para ella.
             from .presupuesto import Presupuesto
-            self.presupuesto = Presupuesto(base, self.task, sesion=budget, mes=monthly_budget,
+            self.presupuesto = Presupuesto(base, self.task, sesion=budget, mes=monthly_budget, tokens=token_budget,
                                            aviso=self._aviso_presupuesto, equipo=self.equipo)
             from .subagentes import Subagentes
             self.subagentes = Subagentes(self)
@@ -563,7 +563,8 @@ class TerminalManager:
             if self.transport is not None:
                 self.transport.emit('presupuesto', **datos)
             return
-        self.event(self.task, 'system', texto, emitir=self.transport is None)
+        # El de tokens sí se emite: el panel de la app sólo pinta los topes en dólares.
+        self.event(self.task, 'system', texto, emitir=self.transport is None or datos.get('aviso') == 'tokens')
         if self.transport is not None:
             self.transport.emit('presupuesto', **datos)
 
@@ -1496,6 +1497,7 @@ async def execute(args):
                               wait=getattr(args, 'limpiar_worktrees', False),
                               budget=getattr(args, 'presupuesto', None),
                               monthly_budget=getattr(args, 'presupuesto_mes', None),
+                              token_budget=getattr(args, 'tope_tokens', None),
                               diagnosticos=diagnostics(args), firma=signature(args),
                               diagnosticos_swift=swift_diagnostics(args),
                               motor_navegador=getattr(args, 'motor_navegador', None),
@@ -1624,6 +1626,10 @@ def parser_de_la_orden():
     parser.add_argument('--monthly-budget', '--presupuesto-mes', dest='presupuesto_mes', metavar='USD',
                         help='Tope de gasto del mes en este Mac, todas las sesiones (también '
                              'ALFALFA_PRESUPUESTO_MES; 0 lo quita)')
+    parser.add_argument('--token-budget', '--tope-tokens', dest='tope_tokens', metavar='TOKENS',
+                        help='Tope de tokens de la sesión (caché incluida), con sus subagentes; vale también para '
+                             'los modelos de un plan. Avisa a la mitad y, al llegar, la sesión queda en pausa '
+                             '(50M, 500K…; también ALFALFA_TOPE_TOKENS; 0 lo quita)')
     parser.add_argument('--no-diagnostics', '--sin-diagnosticos', dest='sin_diagnosticos', action='store_true',
                         help='No consultar servidores de lenguaje ni linters tras cada edición '
                              '(también ALFALFA_DIAGNOSTICOS=0 o {"diagnosticos": false} en .alfalfa/ajustes.json)')
@@ -1825,7 +1831,11 @@ def main(argv=None):
         parser.error('--prototype abre un encargo nuevo con aprobación individual de imágenes')
     if args.reanudar and args.bifurcar:
         parser.error('--resume y --fork no van juntos')
-    from .presupuesto import importe
+    from .presupuesto import importe, tope_de_tokens
+    try:
+        tope_de_tokens(args.tope_tokens)
+    except ValueError as exc:
+        parser.error('--token-budget: ' + str(exc))
     for opcion, nombre in (('presupuesto', '--budget'), ('presupuesto_mes', '--monthly-budget')):
         try:
             importe(getattr(args, opcion))

@@ -493,11 +493,13 @@ class Transport:
                     raise ValueError()
                 self.keep_awake(activo)
             elif value.get('tipo') == 'presupuesto':
-                # Ajustes de la app: {sesion, mes} en dólares; null o 0 quitan el tope, sin la clave no cambia.
-                if self.budget is None or not any(k in value for k in ('sesion', 'mes')):
+                # Ajustes de la app: {sesion, mes} en dólares y {tokens}; null o 0 quitan el tope, sin la clave
+                # no cambia.
+                if self.budget is None or not any(k in value for k in ('sesion', 'mes', 'tokens')):
                     raise ValueError()
-                from .presupuesto import importe
-                self.budget(**{k: importe(value[k]) for k in ('sesion', 'mes') if k in value})
+                from .presupuesto import importe, tope_de_tokens
+                self.budget(**{k: importe(value[k]) for k in ('sesion', 'mes') if k in value},
+                            **({'tokens': tope_de_tokens(value['tokens'])} if 'tokens' in value else {}))
             elif value.get('tipo') == 'diagnosticos':
                 activo = value.get('activo')
                 if not isinstance(activo, bool) or self.diagnostics is None:
@@ -747,6 +749,7 @@ async def run(args, transport):
                                   origen_cuybrowser=getattr(args, 'origen_cuybrowser', None),
                                   budget=getattr(args, 'presupuesto', None),
                                   monthly_budget=getattr(args, 'presupuesto_mes', None),
+                                  token_budget=getattr(args, 'tope_tokens', None),
                                   diagnosticos=diagnostics(args), firma=signature(args),
                                   diagnosticos_swift=swift_diagnostics(args),
                                   lluvia_limite=getattr(args, 'lluvia_de_ideas', None),

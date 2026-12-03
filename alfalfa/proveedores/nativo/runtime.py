@@ -1718,8 +1718,9 @@ class NativeRuntime:
         """Al empezar el turno: con un tope ya alcanzado, ni el mensaje entra en el historial ni
         corren los hooks. Un modelo sin precio (local, plan, cortesía) no gasta y sigue."""
         cuenta = self._presupuesto()
-        if cuenta is not None and getattr(self, '_precio', None):
-            cuenta.comprobar()
+        if cuenta is not None:
+            # El tope en tokens vale para todos; los de dólares, sólo para quien cobra por token.
+            cuenta.comprobar(en_dolares=bool(getattr(self, '_precio', None)))
 
     def _avisar_sin_precio(self):
         """Un modelo de pago que el catálogo no tiene con precio no cuenta para el tope: se dice una vez."""
@@ -1736,28 +1737,37 @@ class NativeRuntime:
                            'para el presupuesto y no lo detendrá. Comprueba el gasto en la cuenta del proveedor.')
 
     def _entrada_estimada(self, payload):
-        """USD que costará la entrada de esta petición, antes de pedirla: los tokens aproximados de
-        mensajes y herramientas (cada imagen, unos 1.600) y, como caché, lo que leyó la anterior."""
+        """USD que costará la entrada de esta petición, antes de pedirla, contando como caché lo que leyó la
+        anterior."""
+        from ... import catalogo
+        tokens = self._tokens_de_entrada(payload)
+        anterior = self.task.get('cache_ultima')
+        cache = min(anterior if type(anterior) is int and anterior > 0 else 0, tokens)
+        return catalogo.coste(getattr(self, '_precio', None), tokens, 0, cache) or 0.0
+
+    @staticmethod
+    def _tokens_de_entrada(payload):
+        """Los tokens aproximados de mensajes y herramientas (cada imagen, unos 1.600)."""
         from ...compactacion import tokens_aprox
         mensajes = [{k: v for k, v in m.items() if k not in ('images', 'documentos')} if isinstance(m, dict) else m
                     for m in payload.get('messages') or []]
         imagenes = sum(len(m.get('images') or []) for m in payload.get('messages') or [] if isinstance(m, dict))
         documentos = sum(_tokens_de_documentos(m) for m in payload.get('messages') or [] if isinstance(m, dict))
-        tokens = tokens_aprox(json.dumps({'messages': mensajes, 'tools': payload.get('tools')},
-                                         ensure_ascii=False)) + 1600 * imagenes + documentos
-        from ... import catalogo
-        anterior = self.task.get('cache_ultima')
-        cache = min(anterior if type(anterior) is int and anterior > 0 else 0, tokens)
-        return catalogo.coste(getattr(self, '_precio', None), tokens, 0, cache) or 0.0
+        return tokens_aprox(json.dumps({'messages': mensajes, 'tools': payload.get('tools')},
+                                       ensure_ascii=False)) + 1600 * imagenes + documentos
 
     def _reservar_presupuesto(self, endpoint, payload):
         """La clave de la reserva, o None si no hace falta (sin tope, sin precio o /api/show).
         PresupuestoAgotado si lo gastado más lo que costará esta petición pasa del tope."""
         cuenta = self._presupuesto()
-        if endpoint == '/api/show' or cuenta is None or not cuenta.con_tope or not getattr(self, '_precio', None):
+        if endpoint == '/api/show' or cuenta is None:
+            return None
+        en_dolares = bool(cuenta.con_tope and getattr(self, '_precio', None))
+        if not en_dolares and not cuenta.tokens:
             return None
         clave = self.task.get('id', '') + ':' + uuid4().hex
-        cuenta.reservar(clave, self._entrada_estimada(payload))
+        cuenta.reservar(clave, self._entrada_estimada(payload) if en_dolares else 0.0,
+                        tokens=self._tokens_de_entrada(payload) if cuenta.tokens else 0, en_dolares=en_dolares)
         return clave
 
     def _record_response_usage(self, response, payload, attempt=0, purpose='chat'):
@@ -1784,7 +1794,8 @@ class NativeRuntime:
         self.task['total_tokens'] = (self.task.get('total_tokens') or 0) + tokens
         cuenta = self._presupuesto()
         if cuenta is not None:
-            cuenta.sumar_tokens(self.task, tokens, partes, equivale, incompleto)
+            cuenta.sumar_tokens(self.task, tokens, partes, equivale, incompleto,
+                                sin_cambios=lambda: not self.evidence.fingerprint())
         if self.task.get('conversation_only'):
             reservation = self.task.get('runtime_token_reservation') or {}
             reservation_key = reservation.get('key')

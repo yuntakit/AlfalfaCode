@@ -105,7 +105,7 @@ enum PacaiNames {
             "permitida": "allowed", "preguntar": "ask", "prohibida": "forbidden"
         ],
         "exhausted": [
-            "mes": "month", "sesion": "session"
+            "mes": "month", "sesion": "session", "tokens": "tokens"
         ],
         "installation": [
             "paquete": "package"
@@ -198,7 +198,7 @@ enum PacaiNames {
             "salida": "output"
         ],
         "warning": [
-            "mes": "month", "sesion": "session"
+            "mes": "month", "sesion": "session", "tokens": "tokens"
         ]
     ]
 

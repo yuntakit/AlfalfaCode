@@ -10,6 +10,10 @@ de la siguiente petición al modelo. Sólo cuenta lo que tiene precio en el cat�
 un modelo local, de plan o con cortesía no gasta y puede seguir aunque el tope se
 haya alcanzado.
 
+El tope en tokens de la sesión sí los frena: cuenta toda la entrada (caché incluida) y la
+salida, también de sus subagentes; avisa a la mitad y al 80 % y, al llegar, la sesión queda
+en pausa y se puede reanudar.
+
 El gasto del mes vive en `$ALFALFA_HOME/gasto/AAAA-MM.jsonl`, una línea por petición
 con coste, que sólo crece y se lee por el final: ni `task.json` ni el `session.json`
 del motor engordan, y varias sesiones a la vez escriben sin pisarse.
@@ -25,18 +29,23 @@ from pathlib import Path
 AVISO_AL = 0.8
 ENTORNO_SESION = 'ALFALFA_PRESUPUESTO'
 ENTORNO_MES = 'ALFALFA_PRESUPUESTO_MES'
+ENTORNO_TOKENS = 'ALFALFA_TOPE_TOKENS'
+# El tope en tokens avisa a la mitad y al 80 %; sin tope, cada tantos millones se dice cuánto se lleva.
+AVISOS_TOKENS = (0.8, 0.5)
+AVISO_CADA_TOKENS = 10_000_000
 # Lo que sube cada tope, para el mensaje del corte.
 COMO_SUBIR = {
     'sesion': ('Ajustes ▸ General ▸ Presupuesto en la app, --budget USD en la terminal o '
                + ENTORNO_SESION),
     'mes': ('Ajustes ▸ General ▸ Presupuesto en la app, --monthly-budget USD en la terminal o '
             + ENTORNO_MES),
+    'tokens': '--token-budget TOKENS en la terminal o ' + ENTORNO_TOKENS,
 }
 _SIN_CAMBIO = object()
 
 
 class PresupuestoAgotado(ValueError):
-    """El turno se detiene: el gasto llegó al tope. `cual` es «sesion» o «mes»."""
+    """El turno se detiene: el gasto llegó al tope. `cual` es «sesion», «mes» o «tokens»."""
 
     def __init__(self, texto, cual):
         super().__init__(texto)
@@ -59,6 +68,28 @@ def importe(valor):
             or valor < 0):
         raise ValueError('El presupuesto es un importe en dólares, como 5 o 12,50.')
     return float(valor) if valor > 0 else None
+
+
+def tope_de_tokens(valor):
+    """Un tope en tokens: int > 0, o None sin tope (vacío, 0, «no»). Admite «50M», «500K» y «50.000.000»."""
+    error = ValueError('El tope de tokens es un número entero, como 50000000, 500K o 50M.')
+    if valor is None:
+        return None
+    if isinstance(valor, str):
+        texto = valor.strip().lower().replace('_', '')
+        if texto in ('', '0', 'no', 'ninguno', 'sin'):
+            return None
+        escala = {'k': 1000, 'm': 1_000_000}.get(texto[-1])
+        try:
+            if escala:
+                valor = int(round(float(texto[:-1].replace(',', '.')) * escala))
+            else:
+                valor = int(texto.replace('.', '').replace(',', ''))
+        except (ValueError, OverflowError):
+            raise error from None
+    if type(valor) is not int or not 0 <= valor <= 10 ** 15:
+        raise error
+    return valor or None
 
 
 def dolares(valor):
@@ -350,21 +381,26 @@ class Presupuesto:
     a la app del corte (`agotado`); el texto del corte va en el error, que es el resumen
     del turno."""
 
-    def __init__(self, home, task, sesion=None, mes=None, aviso=None, equipo=None):
+    def __init__(self, home, task, sesion=None, mes=None, aviso=None, equipo=None, tokens=None):
         self.task = task
         self.registro = GastoMensual(home)
         self._sesion = importe(sesion) if sesion is not None else _de_entorno(ENTORNO_SESION)
         self._mes = importe(mes) if mes is not None else _de_entorno(ENTORNO_MES)
+        # Tope en tokens de la sesión (con sus subagentes): frena también a los modelos sin precio.
+        self.tokens = tope_de_tokens(tokens if tokens is not None else os.environ.get(ENTORNO_TOKENS))
         self.equipo = equipo
         self.aviso = aviso
         self._reservas = {}
+        self._reservas_tokens = {}
 
-    def cambiar(self, sesion=_SIN_CAMBIO, mes=_SIN_CAMBIO):
+    def cambiar(self, sesion=_SIN_CAMBIO, mes=_SIN_CAMBIO, tokens=_SIN_CAMBIO):
         """Desde Ajustes de la app (`presupuesto` por --stdio): vale ya, también a mitad de turno."""
         if sesion is not _SIN_CAMBIO:
             self._sesion = importe(sesion)
         if mes is not _SIN_CAMBIO:
             self._mes = importe(mes)
+        if tokens is not _SIN_CAMBIO:
+            self.tokens = tope_de_tokens(tokens)
 
     def _tope(self, cual, personal):
         compartido = getattr(self.equipo, cual, None)
@@ -388,6 +424,9 @@ class Presupuesto:
         coste = self.task.get('coste_usd')
         return float(coste) if isinstance(coste, (int, float)) and not isinstance(coste, bool) else 0.0
 
+    def gastado_tokens(self):
+        return _entero(self.task.get('total_tokens'))
+
     def gastado_mes(self):
         return self.registro.total()
 
@@ -395,6 +434,8 @@ class Presupuesto:
         """Lo que va en el evento `presupuesto`: topes (null sin tope), gastado y la caché."""
         datos = {'sesion': {'tope': self.sesion, 'gastado': round(self.gastado_sesion(), 6)},
                  'mes': {'tope': self.mes, 'gastado': round(self.gastado_mes(), 6), 'mes': mes_actual()}}
+        if self.tokens:
+            datos['tokens'] = {'tope': self.tokens, 'gastado': self.gastado_tokens()}
         cache = resumen_cache(self.task)
         if cache:
             datos['cache'] = cache  # al abrir la sesión, el panel ya enseña lo ahorrado
@@ -403,7 +444,7 @@ class Presupuesto:
     def para_el_cliente(self):
         """El estado si hay algo que enseñar (un tope, gasto este mes o caché); None si no."""
         datos = self.estado()
-        if self.con_tope or datos['mes']['gastado'] > 0 or 'cache' in datos:
+        if self.con_tope or self.tokens or datos['mes']['gastado'] > 0 or 'cache' in datos:
             return datos
         return None
 
@@ -417,11 +458,14 @@ class Presupuesto:
         self.registro.apuntar(self.task.get('id'), coste)
         self._avisar_si_toca()
 
-    def sumar_tokens(self, task, tokens, partes=None, usd_equivalente=None, parcial=False):
+    def sumar_tokens(self, task, tokens, partes=None, usd_equivalente=None, parcial=False, sin_cambios=None):
         """Los tokens de una petición. El motor ya los sumó a `task`; si es de un subagente (o de un encargo o
         una revisión que comparten este presupuesto), también cuentan para la sesión."""
-        if task is self.task:
-            return
+        if task is not self.task:
+            self._sumar_a_la_sesion(task, tokens, partes, usd_equivalente, parcial)
+        self._avisar_tokens(sin_cambios)
+
+    def _sumar_a_la_sesion(self, task, tokens, partes, usd_equivalente, parcial):
         sesion = self.task
         task['tokens_en_sesion'] = _entero(task.get('tokens_en_sesion')) + tokens
         if partes is not None:
@@ -429,6 +473,50 @@ class Presupuesto:
         sesion['total_tokens'] = _entero(sesion.get('total_tokens')) + tokens
         sesion['tokens_subagentes'] = _entero(sesion.get('tokens_subagentes')) + tokens
         sumar_equivalente(sesion, usd_equivalente, parcial)
+
+    def _avisar_tokens(self, sin_cambios=None):
+        """A la mitad y al 80 % del tope, una vez cada uno; sin tope, cada AVISO_CADA_TOKENS. `sin_cambios()`
+        dice si la sesión aún no cambió ningún archivo: un gasto que crece sin resultado merece mirarse."""
+        gastado = self.gastado_tokens()
+        if self.tokens:
+            parte = next((p for p in AVISOS_TOKENS if gastado >= self.tokens * p), None)
+            if parte is None or gastado >= self.tokens:
+                return
+            marca, nivel = [self.tokens, parte], parte
+            antes = self.task.get('aviso_tokens')
+            if isinstance(antes, list) and len(antes) == 2 and antes[0] == self.tokens and antes[1] >= nivel:
+                return
+        else:
+            vueltas = gastado // AVISO_CADA_TOKENS
+            antes = self.task.get('aviso_tokens_sin_tope')
+            if antes is None and vueltas > 0 and gastado - AVISO_CADA_TOKENS * vueltas > AVISO_CADA_TOKENS // 2:
+                # Una sesión de antes de estos avisos: se empieza a contar desde aquí.
+                self.task['aviso_tokens_sin_tope'] = vueltas
+                return
+            if vueltas <= _entero(antes):
+                return
+            marca = None
+            self.task['aviso_tokens_sin_tope'] = vueltas
+        if marca is not None:
+            self.task['aviso_tokens'] = marca
+        cubos = resumen_tokens(self.task) or {}
+        texto = 'Llevas ' + miles(gastado) + (' de ' + miles(self.tokens) if self.tokens else '')
+        texto += ' tokens en esta sesión'
+        if self.tokens:
+            texto += ' (' + str(int(gastado * 100 // self.tokens)) + ' % del tope)'
+        if cubos.get('cache_leidos'):
+            texto += '; ' + miles(cubos['cache_leidos']) + ' son leídos de caché'
+        if cubos.get('subagentes'):
+            texto += '; ' + miles(cubos['subagentes']) + ' son de subagentes'
+        texto += '.'
+        try:
+            if callable(sin_cambios) and sin_cambios():
+                texto += ' Todavía no ha cambiado ningún archivo.'
+        except Exception:  # noqa: BLE001 — avisar nunca corta el turno
+            pass
+        texto += (' Al llegar al tope se detendrá antes de la siguiente petición al modelo.' if self.tokens else
+                  ' No hay tope de tokens: se pone con ' + COMO_SUBIR['tokens'] + '.')
+        self._decir(texto, dict(self.estado(), aviso='tokens'))
 
     def _avisar_si_toca(self):
         avisados = self.task.get('presupuesto_avisos')
@@ -455,9 +543,27 @@ class Presupuesto:
                      'siguiente petición al modelo.')
             self._decir(texto, dict(self.estado(), aviso=cual))
 
-    def agotado(self, estimado=0.0, clave=None):
+    def _tokens_agotados(self, estimado, clave):
+        if not self.tokens:
+            return None
+        gastado = self.gastado_tokens()
+        otras = sum(v for k, v in self._reservas_tokens.items() if k != clave)
+        if gastado < self.tokens and gastado + otras + estimado <= self.tokens:
+            return None
+        return (('El tope de tokens de esta sesión se alcanzó: ' if gastado >= self.tokens else
+                 'El tope de tokens de esta sesión no alcanza para la siguiente petición: ')
+                + miles(gastado) + ' de ' + miles(self.tokens)
+                + (' y la petición mandaría unos ' + miles(estimado) if gastado < self.tokens else '')
+                + '. La sesión queda en pausa y conserva todo. Para seguir, sube el tope (' + COMO_SUBIR['tokens']
+                + ') y reanúdala.'), 'tokens'
+
+    def agotado(self, estimado=0.0, clave=None, tokens=0, en_dolares=True):
         """(texto, cual) si lo gastado, más lo reservado por otras peticiones en marcha y lo que
-        costará esta (`estimado`), pasa de algún tope; None si se puede seguir."""
+        costará esta (`estimado`, y `tokens` para el tope en tokens), pasa de algún tope; None si se puede
+        seguir. `en_dolares`: False para un modelo sin precio, al que los topes en dólares no frenan."""
+        por_tokens = self._tokens_agotados(tokens, clave)
+        if por_tokens or not en_dolares:
+            return por_tokens
         otras = sum(v for k, v in self._reservas.items() if k != clave)
         for cual, tope, gastado in (('sesion', self.sesion, self.gastado_sesion),
                                     ('mes', self.mes, self.gastado_mes)):
@@ -480,23 +586,26 @@ class Presupuesto:
                         + como), cual
         return None
 
-    def reservar(self, clave, estimado=0.0):
-        """Antes de una petición con precio: PresupuestoAgotado si no alcanza; si alcanza, aparta
-        `estimado` hasta `liberar(clave)`."""
-        agotado = self.agotado(estimado, clave)
+    def reservar(self, clave, estimado=0.0, tokens=0, en_dolares=True):
+        """Antes de una petición: PresupuestoAgotado si no alcanza; si alcanza, aparta `estimado` (y
+        `tokens`) hasta `liberar(clave)`."""
+        agotado = self.agotado(estimado, clave, tokens, en_dolares)
         if agotado:
             texto, cual = agotado
             self._decir(texto, dict(self.estado(), agotado=cual))
             raise PresupuestoAgotado(texto, cual)
         if estimado > 0:
             self._reservas[clave] = estimado
+        if tokens > 0:
+            self._reservas_tokens[clave] = tokens
 
     def liberar(self, clave):
         self._reservas.pop(clave, None)
+        self._reservas_tokens.pop(clave, None)
 
-    def comprobar(self):
+    def comprobar(self, en_dolares=True):
         """Sin petición concreta (al empezar un turno): PresupuestoAgotado si un tope ya se alcanzó."""
-        self.reservar(None, 0.0)
+        self.reservar(None, 0.0, en_dolares=en_dolares)
 
     def _decir(self, texto, datos):
         if callable(self.aviso):

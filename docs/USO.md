@@ -39,6 +39,7 @@ de las opciones siguen siendo los de siempre (`--permission-mode ediciones`, `--
 | `--no-keep-awake` | `--sin-mantener-despierto` |
 | `--budget` | `--presupuesto` |
 | `--monthly-budget` | `--presupuesto-mes` |
+| `--token-budget` | `--tope-tokens` |
 | `--no-diagnostics` | `--sin-diagnosticos` |
 | `--swift-diagnostics` | `--diagnosticos-swift` |
 | `--no-co-author` | `--sin-firma` |
@@ -324,7 +325,11 @@ Presupuesto: `--budget USD` y `--monthly-budget USD` (o `ALFALFA_PRESUPUESTO` y
 al abrir la sesión y al acabar cada turno si hay un tope, gasto este mes o caché; al
 cambiar los topes; con `aviso` al pasar del 80 % (el texto del aviso no llega además
 como `evento`: queda en la transcripción), y con `agotado` cuando un tope detiene una
-petición. El turno termina con `estado: "blocked"` y el motivo en `resumen`, que es el
+petición. `--token-budget TOKENS` (`50M`, `500K`… o `ALFALFA_TOPE_TOKENS`; en
+`presupuesto`, `"tokens":50000000`; en `alfalfa.set_budget`, `tokens`) pone el tope en tokens de la sesión, con
+sus subagentes y la caché incluida: frena también a los modelos de un plan, que no tienen
+precio. Avisa a la mitad y al 80 %, con `aviso: "tokens"` y también como `evento` `system`,
+para que lo vea cualquier cliente; sin tope, avisa cada 10 millones. El turno termina con `estado: "blocked"` y el motivo en `resumen`, que es el
 único texto del corte. También lleva `cache` si la hay.
 
 Proveedores (las claves y el código se leen por la entrada estándar, nunca en los
@@ -653,7 +658,7 @@ v2, como `ediciones`) recibe `error` `invalid_message` con los valores que valen
 | `alfalfa.set_settings` (`model`, `effort`, `mode`: `auto`, `manual`, `accept_edits`, `plan`, `turbo` o `bypass_permissions`) | `ajustes` (`modelo`, `esfuerzo`, `modo`) |
 | `alfalfa.compact` (`instructions`), `alfalfa.continue_in_new_session` | `compactar`, `continuar_en_nueva` |
 | `alfalfa.set_context_mode` (`mode`: `saving` o `full`) | `contexto` (`ahorro`, `completo`) |
-| `alfalfa.set_budget` (`session`, `month`, en dólares) | `presupuesto` (`sesion`, `mes`) |
+| `alfalfa.set_budget` (`session`, `month`, en dólares; `tokens`) | `presupuesto` (`sesion`, `mes`, `tokens`) |
 | `alfalfa.set_keep_awake`, `alfalfa.set_diagnostics`, `alfalfa.set_swift_diagnostics`, `alfalfa.set_signing` (`active`) | `mantener_despierto`, `diagnosticos`, `diagnosticos_swift`, `firma` (`activo`) |
 | `alfalfa.resolve_learning` (`id`, `apply`), `alfalfa.review_code` (`turn`, `model`), `alfalfa.cancel_code_review` | `aprendizaje`, `revisar_codigo`, `cancelar_revision_codigo` |
 | `alfalfa.export_browser_test` (`id`, `path`), `alfalfa.stop_process` (`id`) | `exportar_prueba_navegador`, `detener_proceso` |
