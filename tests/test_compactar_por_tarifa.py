@@ -97,7 +97,8 @@ def test_selector_de_openai_y_alfalfa_dicen_ventana_y_umbral():
 class Modelo:
     """Ventana de 1M y tramo caro a partir de 100K, como Haiku 5.5 en Alfalfa Cloud."""
 
-    def __init__(self, pasos=(), usos=(), tarifa=TARIFA, salida=10):
+    def __init__(self, pasos=(), usos=(), tarifa=TARIFA, salida=10, info=None):
+        self.info = info
         self.pasos, self.usos, self.payloads, self.resumenes = list(pasos), list(usos), [], []
         self.tarifa, self.salida = tarifa, salida
 
@@ -106,7 +107,7 @@ class Modelo:
 
         async def request(rt, client, endpoint, payload, **kwargs):
             if endpoint == '/api/show':
-                info = {'capabilities': ['tools'], 'model_info': {'x.context_length': VENTANA}}
+                info = dict(modelo.info or {'capabilities': ['tools'], 'model_info': {'x.context_length': VENTANA}})
                 if modelo.tarifa:
                     info['alfalfa_tarifa'] = modelo.tarifa
                 return info
@@ -494,3 +495,28 @@ def test_seguir_en_una_sesion_nueva_espera_a_que_termine_el_turno():
     async def siguiente():
         return await transport.next_message()
     assert asyncio.run(siguiente()) == (CONTINUAR, None)
+
+
+def test_el_plan_de_chatgpt_compacta_antes_de_272k(tmp_path, monkeypatch):
+    """La sesión 7d305… llegó a 530.969 tokens sin compactar: el plan no tenía tarifa y el umbral era 945.000."""
+    monkeypatch.setattr('alfalfa.proveedores.chatgpt.ChatGPT.configurado', lambda self: True)
+    s = Sesion(tmp_path, monkeypatch)
+    s.m.task['model'] = 'chatgpt/gpt-6.2-sol'
+    modelo = Modelo([leer(), leer(), leer()], usos=[900, 220_000, 246_000, 900], tarifa=None,
+                    info={'capabilities': ['tools'], 'remote_host': 'https://api.openai.com',
+                          'model_info': {'openai.context_length': 1_050_000}})
+    assert s.correr(modelo) == 0
+    assert len(modelo.resumenes) == 1 and s.m.task['context_umbral'] == 244_800
+    # Tras compactar sigue sabiendo la tarea y lo hecho; las salidas antiguas ya no se envían.
+    ultimo = json.dumps(modelo.payloads[-1]['messages'], ensure_ascii=False)
+    assert 'Haz tres pasos.' in ultimo and 'falta el paso 3' in ultimo
+    assert len([m for m in modelo.payloads[-1]['messages'] if m['role'] == 'tool']) < 3
+    aviso, = s.avisos()
+    assert aviso['tarifa']['orientativa'] is True and 'en la API cobra 2×' in aviso['texto']
+    assert s.filas('contexto')[-1]['tarifa']['orientativa'] is True
+    assert 'coste_usd' not in s.m.task  # orientativa: nunca es gasto
+    s.m.close()
+
+
+def test_el_umbral_propio_sigue_mandando_si_es_menor():
+    assert limite(1_050_000, 100_000, 272_000) == 100_000

@@ -45,6 +45,11 @@ propia comprobada en las páginas oficiales, o de lo que diga el proveedor
 lo da junto a la ventana (`barato_hasta`, y `tarifa_larga` con los multiplicadores),
 y el selector lo enseña: «1M · barato hasta 100K».
 
+Con el **plan de ChatGPT** no se paga por token, pero la sesión usa el mismo umbral que
+el modelo en la API (272K en GPT-6.2 Sol): cada paso vuelve a mandar la conversación
+entera. Los avisos dicen «en la API cobra…», y no cuenta como gasto. Para compactar aún
+antes, `--compact-at TOKENS`.
+
 Cada sesión elige cómo usarlo, y se guarda con ella:
 
 - **Ahorro** (por defecto): la compactación automática salta también al 90 % del

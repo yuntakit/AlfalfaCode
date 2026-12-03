@@ -95,6 +95,7 @@ CAMPOS = {
     'motivo': 'reason', 'motivos': 'reasons', 'no_cubiertos': 'not_covered', 'nombre': 'name',
     'nombre_proveedor': 'provider_name', 'nota': 'note', 'nueva_conversacion': 'new_conversation',
     'objetivo': 'target', 'objetivos': 'targets', 'omitidos': 'skipped', 'orden': 'command', 'ordenes': 'commands',
+    'orientativa': 'indicative',
     'origen': 'origin', 'papelera': 'trash', 'para_sesion': 'for_session', 'paralelos': 'parallel', 'paso': 'step',
     'pasos': 'steps', 'patron': 'pattern', 'pendiente': 'pending', 'pendientes': 'pending',
     'permisos': 'permissions', 'permitidos': 'allowed', 'podadas': 'pruned', 'politica': 'policy',

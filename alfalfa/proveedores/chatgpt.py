@@ -379,6 +379,24 @@ class ChatGPT(Proveedor):
         clave = llavero.leer(_cuenta()) if datos else None
         return [v for v in (*[datos.get(k) for k in SECRETOS], clave) if v]
 
+    def ficha(self, modelo):
+        """La del mismo modelo en la API de OpenAI: nombre, ventana y salida máxima."""
+        from .. import catalogo
+        return catalogo.ficha('openai', modelo)
+
+    def precio_de_referencia(self, modelo):
+        from .. import catalogo
+        return catalogo.con_tramo((self.ficha(modelo) or {}).get('precio'), 'openai', modelo)
+
+    def tarifa(self, modelo):
+        """El tramo de la API, orientativo (`orientativa`): el plan no cobra por token (`precio` sigue en
+        None). Sin él, la compactación esperaba al 90 % de la ventana de 1,05M y cada paso volvía a mandar
+        cientos de miles de tokens."""
+        from .. import catalogo
+        datos = (catalogo.tarifa((self.ficha(modelo) or {}).get('precio'), 'openai', modelo)
+                 or catalogo.TARIFAS_PROPIAS.get(('openai', modelo)))
+        return dict(datos, orientativa=True) if datos else None
+
     def falta(self):
         return AVISO
 
@@ -398,6 +416,14 @@ class ChatGPT(Proveedor):
         configurado = bool(datos.get('refresh_token'))
         return {'id': ID, 'nombre': NOMBRE, 'configurado': configurado,
                 'aviso': datos.get('email') if configurado else None}
+
+    def _tramo(self, modelo, ventana):
+        """`barato_hasta` y `tarifa_larga`, como los demás: hasta dónde llega el modo Ahorro."""
+        tramo = self.tarifa(modelo)
+        if not tramo or tramo['desde'] >= ventana:
+            return {}
+        return {'barato_hasta': tramo['desde'],
+                'tarifa_larga': {'entrada': tramo['entrada'], 'salida': tramo['salida']}}
 
     def modelos(self):
         if not self.configurado():
@@ -426,5 +452,5 @@ class ChatGPT(Proveedor):
             modelos.append({'name': ID + '/' + slug, 'model': ID + '/' + slug, 'proveedor': ID,
                             'nombre': nombre if isinstance(nombre, str) and nombre else slug,
                             'ventana': info['model_info']['openai.context_length'],
-                            'vision': vision})
+                            'vision': vision, **self._tramo(slug, info['model_info']['openai.context_length'])})
         return modelos

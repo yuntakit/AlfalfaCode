@@ -28,8 +28,8 @@ struct PriceWarningCard: View {
                     choice("Compactar ahora", primary: true) { session.compact() }
                         .disabled(!session.canCompact)
                     choice("Seguir con contexto completo") { session.setContextMode(.full) }
-                        .help("Usa la ventana entera; pasado el umbral cada petición cuesta "
-                              + warning.tier.multiplier + ". No vuelve a preguntar en esta sesión.")
+                        .help("Usa la ventana entera; pasado el umbral cada petición "
+                              + warning.tier.charges + ". No vuelve a preguntar en esta sesión.")
                     choice("Seguir en una sesión nueva") { session.continueInNewSession() }
                         .help("Compacta y abre otra sesión que empieza sólo con el resumen")
                 }
@@ -45,7 +45,8 @@ struct PriceWarningCard: View {
     private var detail: String {
         if warning.mode == .full {
             return "Contexto completo: vas por unos \(CatalogFormat.window(warning.estimate)) tokens. "
-                + "Compacta para volver a la tarifa barata."
+                + (warning.tier.indicative ? "Compacta para gastar menos del plan."
+                                           : "Compacta para volver a la tarifa barata.")
         }
         return warning.detail ?? ""
     }
@@ -72,7 +73,7 @@ struct PriceTierRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text("Cobra \(tier.multiplier) desde \(CatalogFormat.window(tier.from))")
+            Text((tier.indicative ? "En la API cobra " : "Cobra ") + "\(tier.multiplier) desde \(CatalogFormat.window(tier.from))")
                 .font(.system(size: 12.5)).foregroundStyle(Theme.muted).lineLimit(2)
             Spacer(minLength: 4)
             if let onMode {

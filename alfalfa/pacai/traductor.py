@@ -619,7 +619,10 @@ class Traductor:
         extra = {'turn': campos.get('turno')}
         if rol in ('agent', 'assistant') and self._activa(self.raiz):
             return self._mensaje(self.raiz, 'assistant', texto, extra, ('notice', dict(propio, run_id=self.raiz)))
-        if rol == 'system' and self._activa(self.raiz) and 'compactacion' not in campos and 'tarifa' not in campos:
+        # La compactación y el aviso de tarifa van con sus datos en la extensión; un cliente que no la negoció
+        # recibe el texto: sin él, no se enteraba de que la sesión había compactado.
+        con_datos = 'alfalfa' in self.extensiones and ('compactacion' in campos or 'tarifa' in campos)
+        if rol == 'system' and self._activa(self.raiz) and not con_datos:
             # Lo importado sin autorizar es texto para cualquier cliente; sus datos, en `payload.alfalfa.imported`.
             extra['importadas'] = campos.get('importadas')
             return self._mensaje(self.raiz, 'system', texto, extra, ('notice', dict(propio, run_id=self.raiz)))

@@ -149,3 +149,25 @@ def test_catalogo_usa_los_modelos_visibles_de_la_cuenta(almacen, monkeypatch):
     proveedor, modelo = proveedores.para_modelo('chatgpt/' + MODELO)
     fila, = proveedor.modelos()
     assert modelo == MODELO and fila['name'] == 'chatgpt/' + MODELO and proveedor.precio(modelo) is None
+    # El tramo de la API decide cuándo compactar, sin que el plan parezca cobrar por token.
+    assert 'precio' not in fila
+
+
+def test_el_plan_compacta_por_el_tramo_de_la_api_sin_cobrar_por_token(monkeypatch):
+    """Antes `tarifa` salía de `precio`, que en el plan es None: compactaba al 90 % de 1,05M (945.000)."""
+    from alfalfa import catalogo
+    precio = {'entrada': 2, 'salida': 10, 'cache_lectura': 0.1,
+              'tramo': {'desde': 272_000, 'entrada': 4, 'salida': 15, 'cache_lectura': 0.2}}
+    fichas = {'gpt-6.2-sol': {'id': 'gpt-6.2-sol', 'nombre': 'GPT-6.2 Sol', 'precio': precio}}
+    monkeypatch.setattr(catalogo, 'ficha', lambda p, m, *a, **k: fichas.get(m) if p == 'openai' else None)
+    plan = chatgpt.ChatGPT()
+    esperada = {'desde': 272_000, 'entrada': 2.0, 'salida': 1.5, 'orientativa': True}
+    assert plan.precio('gpt-6.2-sol') is None and plan.precio_de_referencia('gpt-6.2-sol') == precio
+    assert plan.tarifa('gpt-6.2-sol') == esperada
+    assert plan._tramo('gpt-6.2-sol', 1_050_000) == {'barato_hasta': 272_000,
+                                                     'tarifa_larga': {'entrada': 2.0, 'salida': 1.5}}
+    assert plan._tramo('gpt-6.2-sol', 272_000) == {}
+    # Un catálogo que aún no trae el modelo: la tabla propia. Un modelo que nadie describe: sin inventar tramo.
+    fichas.clear()
+    assert plan.tarifa('gpt-6.2-sol') == esperada and plan.precio_de_referencia('gpt-6.2-sol') is None
+    assert plan.tarifa('gpt-desconocido') is None

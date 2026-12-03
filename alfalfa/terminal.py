@@ -773,7 +773,7 @@ class TerminalManager:
                 self.task['context_umbral'] = limite(ventana, self.compact_limit,
                                                      tarifa['desde'] if modo == AHORRO else None)
             caro = 'a partir de ' + tokens_cortos(tarifa['desde']) + ' tokens cada petición cuesta ' \
-                + catalogo.veces(tarifa)
+                + ('en la API ' if tarifa.get('orientativa') else '') + catalogo.veces(tarifa)
             texto = ('Ahorro: compactaré antes de llegar a ' + tokens_cortos(tarifa['desde']) + ' tokens ('
                      + caro + ').' if modo == AHORRO else
                      'Contexto completo: uso la ventana entera; ' + caro + '.')
@@ -1358,7 +1358,7 @@ def desglose_de(task):
             extra[clave] = valor
     tarifa = task.get('context_tarifa')
     if isinstance(tarifa, dict) and isinstance(tarifa.get('desde'), int):
-        extra['tarifa'] = {k: tarifa[k] for k in ('desde', 'entrada', 'salida', 'modo') if k in tarifa}
+        extra['tarifa'] = {k: tarifa[k] for k in ('desde', 'entrada', 'salida', 'modo', 'orientativa') if k in tarifa}
     memoria = task.get('context_memoria')
     if isinstance(memoria, list):
         extra['memoria'] = [dict(ruta=f['ruta'], tokens=f['tokens']) for f in memoria[:50]

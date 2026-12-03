@@ -1,5 +1,7 @@
 """De los eventos v2 del motor a mensajes PACAI: cada mensaje del alcance, validado contra el esquema y las reglas
 de sesión. El motor se simula emitiendo sus eventos v2 reales (`herramienta` de `datos_de_inicio`/`datos_de_fin`)."""
+import json
+
 import pytest
 
 from alfalfa.pacai.traductor import archivos_del_diff, argumentos_de
@@ -59,6 +61,21 @@ async def test_un_aviso_del_sistema_dentro_de_la_ejecucion_es_un_mensaje_system_
     c.drenar()
     assert c.log[-4]['payload']['role'] == 'system'
     assert c.log[-1]['type'] == 'alfalfa.notice' and c.log[-1]['payload']['compaction'] == {'before': 9, 'after': 3}
+    await cerrar(c)
+    c.comprobar()
+
+
+async def test_sin_la_extension_la_compactacion_y_la_tarifa_llegan_como_texto_system():
+    """Un cliente del núcleo no se enteraba de que la sesión había compactado ni del aviso de contexto largo."""
+    c = Cliente(extensiones=())
+    await abrir(c)
+    c.t.emit('evento', rol='system', texto='Contexto compactado (auto)', hora=1.0, compactacion={'antes': 9})
+    c.t.emit('evento', rol='system', texto='A partir de 272K tokens…', hora=1.0, tarifa={'desde': 272000})
+    mensajes = c.drenar()
+    assert [m['payload']['role'] for m in mensajes if m['type'] == 'message_start'] == ['system', 'system']
+    textos = [m['payload']['blocks'][0]['text'] for m in mensajes if m['type'] == 'message_delta']
+    assert textos == ['Contexto compactado (auto)', 'A partir de 272K tokens…']
+    assert not [m for m in mensajes if 'alfalfa' in json.dumps(m)]
     await cerrar(c)
     c.comprobar()
 

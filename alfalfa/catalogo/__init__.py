@@ -54,6 +54,8 @@ DESDE_200K = 200_000
 #   de prompt, caché incluida, toda la petición va a 5×.
 TARIFAS_PROPIAS = {
     ('openai', 'gpt-6-luna'): {'desde': 272_000, 'entrada': 2.0, 'salida': 1.5},
+    ('openai', 'gpt-6.1-sol'): {'desde': 272_000, 'entrada': 2.0, 'salida': 1.5},
+    ('openai', 'gpt-6.2-sol'): {'desde': 272_000, 'entrada': 2.0, 'salida': 1.5},
     ('anthropic', 'claude-haiku-5-5'): {'desde': 100_000, 'entrada': 5.0, 'salida': 5.0},
 }
 
@@ -548,6 +550,11 @@ def veces(datos):
     if datos['entrada'] == datos['salida']:
         return numero(datos['entrada'])
     return numero(datos['entrada']) + ' la entrada y ' + numero(datos['salida']) + ' la salida'
+
+
+def cobra(datos):
+    """«cobra 5×»; si la tarifa es orientativa (un plan que no cobra por token), «en la API cobra 5×»."""
+    return ('en la API ' if datos.get('orientativa') else '') + 'cobra ' + veces(datos)
 
 
 def resumen(ficha_modelo, proveedor=None):

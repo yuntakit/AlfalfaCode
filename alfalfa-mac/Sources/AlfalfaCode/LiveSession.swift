@@ -479,8 +479,8 @@ final class LiveSession: ObservableObject, Identifiable {
         let mode = timeline.contextMode ?? .saving
         var rows = [InfoRow("Modo", mode.label + " · " + mode.explanation)]
         if let tier = timeline.priceTier {
-            rows.append(InfoRow("Tarifa", "a partir de \(CatalogFormat.window(tier.from)) tokens, toda la petición cuesta "
-                                + tier.multiplier))
+            rows.append(InfoRow("Tarifa", "a partir de \(CatalogFormat.window(tier.from)) tokens, toda la petición "
+                                + tier.charges))
         } else {
             rows.append(InfoRow("Tarifa", "este modelo no cobra más por contexto largo (o aún no se ha medido)"))
         }
@@ -500,7 +500,7 @@ final class LiveSession: ObservableObject, Identifiable {
             rows.append(InfoRow("Contexto", "aún sin medir"))
         }
         if let tier = timeline.priceTier {
-            rows.append(InfoRow("Tarifa", (timeline.contextMode ?? .saving).label + " · cobra " + tier.multiplier
+            rows.append(InfoRow("Tarifa", (timeline.contextMode ?? .saving).label + " · " + tier.charges
                                 + " desde " + CatalogFormat.window(tier.from)))
         }
         rows.append(InfoRow("Tokens gastados", "\(timeline.totalTokens)"))

@@ -29,13 +29,19 @@ public struct PriceTier: Equatable, Sendable {
     public var output: Double
     /// Modo de la sesión cuando llega en el evento `contexto`.
     public var mode: ContextMode?
+    /// Es la del mismo modelo por API: el plan de ChatGPT no cobra por token (`orientativa`).
+    public var indicative: Bool
 
-    public init(from: Int, input: Double, output: Double, mode: ContextMode? = nil) {
+    public init(from: Int, input: Double, output: Double, mode: ContextMode? = nil, indicative: Bool = false) {
         self.from = from
         self.input = input
         self.output = output
         self.mode = mode
+        self.indicative = indicative
     }
+
+    /// «cobra 5×», o «en la API cobra 5×» si el modelo no se cobra por token.
+    public var charges: String { (indicative ? "en la API " : "") + "cobra " + multiplier }
 
     /// «5×» o «2× la entrada y 1,5× la salida».
     public var multiplier: String {
@@ -55,7 +61,8 @@ public struct PriceTier: Equatable, Sendable {
         let input = (object["entrada"] as? NSNumber)?.doubleValue ?? 1
         let output = (object["salida"] as? NSNumber)?.doubleValue ?? 1
         return PriceTier(from: from, input: input, output: output,
-                         mode: (object["modo"] as? String).flatMap(ContextMode.init(rawValue:)))
+                         mode: (object["modo"] as? String).flatMap(ContextMode.init(rawValue:)),
+                         indicative: object["orientativa"] as? Bool ?? false)
     }
 }
 
@@ -85,14 +92,15 @@ public struct PriceWarning: Equatable, Sendable {
     static func parse(_ value: Any?, text: String) -> PriceWarning? {
         guard let tier = PriceTier.parse(value), let object = value as? [String: Any] else { return nil }
         let mode = (object["modo"] as? String).flatMap(ContextMode.init(rawValue:)) ?? .saving
-        return PriceWarning(tier: PriceTier(from: tier.from, input: tier.input, output: tier.output),
+        return PriceWarning(tier: PriceTier(from: tier.from, input: tier.input, output: tier.output,
+                                            indicative: tier.indicative),
                             mode: mode, model: object["modelo"] as? String ?? "El modelo",
                             estimate: object["estimado"] as? Int ?? 0, left: object["faltan"] as? Int, text: text)
     }
 
     /// «A partir de 100K tokens, Claude Haiku 5.5 cobra 5×.»
     public var headline: String {
-        "A partir de \(CatalogFormat.window(tier.from)) tokens, \(model) cobra \(tier.multiplier)."
+        "A partir de \(CatalogFormat.window(tier.from)) tokens, \(model) \(tier.charges)."
     }
 
     /// «Compactaré en unos 10K.» (sólo en Ahorro).

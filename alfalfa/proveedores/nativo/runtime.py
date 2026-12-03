@@ -63,7 +63,10 @@ def _tarifa_valida(valor):
         if isinstance(numero, bool) or not isinstance(numero, (int, float)) or not 1 <= numero <= 100:
             return None
         veces[clave] = float(numero)
-    return dict(veces, desde=desde) if veces['entrada'] > 1 or veces['salida'] > 1 else None
+    if veces['entrada'] <= 1 and veces['salida'] <= 1:
+        return None
+    # `orientativa`: la del mismo modelo por API, en un proveedor que no cobra por token (plan de ChatGPT).
+    return dict(veces, desde=desde, **({'orientativa': True} if valor.get('orientativa') is True else {}))
 
 
 COMPACTAR_AL = 60
@@ -2061,8 +2064,8 @@ class NativeRuntime:
         modo = self._modo_contexto()
         marca = self.task.get('runtime_compactions', 0)
         nombre = self._nombre_del_modelo()
-        precio = 'A partir de ' + tokens_cortos(tarifa['desde']) + ' tokens, ' + nombre + ' cobra ' \
-            + catalogo.veces(tarifa) + ' toda la petición.'
+        precio = 'A partir de ' + tokens_cortos(tarifa['desde']) + ' tokens, ' + nombre + ' ' \
+            + catalogo.cobra(tarifa) + ' toda la petición.'
         datos = dict(tarifa, modo=modo, estimado=usado, modelo=nombre)
         if modo == AHORRO:
             if usado < aviso_en(tarifa['desde']) or self.task.get('aviso_tarifa') == marca:
@@ -2077,7 +2080,8 @@ class NativeRuntime:
                 return
             self.task['aviso_tarifa_completo'] = marca
             texto = ('Contexto completo: vas por unos ' + tokens_cortos(usado) + ' tokens. ' + precio
-                     + ' Compacta para volver a la tarifa barata.')
+                     + (' Compacta para gastar menos del plan.' if tarifa.get('orientativa') else
+                        ' Compacta para volver a la tarifa barata.'))
         aviso = getattr(self.manager, 'aviso_tarifa', None)
         if callable(aviso):
             aviso(self.task, texto, datos)
@@ -2144,7 +2148,7 @@ class NativeRuntime:
         if not tarifa:
             return '\n[Salida recortada para no pasar a la tarifa cara. Vuelve a pedir sólo la parte que necesites.]'
         return ('\n[Salida recortada para no pasar de ' + tokens_cortos(tarifa['desde']) + ' tokens, donde '
-                + self._nombre_del_modelo() + ' cobra ' + catalogo.veces(tarifa)
+                + self._nombre_del_modelo() + ' ' + catalogo.cobra(tarifa)
                 + '. Vuelve a pedir sólo la parte que necesites.]')
 
     def _recorte(self, original, tope):  # noqa: F811 — el de fallos.py es otro, sólo se reexporta
@@ -2229,7 +2233,7 @@ class NativeRuntime:
                                                                str(recortadas) + ' salidas')
                                + ' (unos ' + tokens_cortos(quitados) + ' tokens) para que la petición no pase de '
                                + tokens_cortos(tarifa['desde']) + ', donde ' + self._nombre_del_modelo()
-                               + ' cobra ' + catalogo.veces(tarifa) + '.')
+                               + ' ' + catalogo.cobra(tarifa) + '.')
         return context
 
     async def approve(self, args):

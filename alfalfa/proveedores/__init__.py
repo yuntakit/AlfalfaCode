@@ -152,6 +152,11 @@ class Proveedor:
         from .. import catalogo
         return catalogo.tarifa(self.precio(modelo), self.id, modelo)
 
+    def precio_de_referencia(self, modelo):
+        """Lo que costaría el mismo modelo por API si este proveedor no cobra por token (el plan de
+        ChatGPT): orientativo, nunca se suma al gasto ni cuenta para un tope en dólares. None si no hay."""
+        return None
+
     def falta(self):
         """Qué falta configurar, en palabras para el usuario."""
         return ('El proveedor ' + self.nombre + ' no está configurado: añade su clave o su código en '
