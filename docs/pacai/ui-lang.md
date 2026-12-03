@@ -91,6 +91,25 @@ El motor lo traduce **exacto** al JSON de `pacai.ui/1`, y vuelve
  "period":{"$":"periodo"},"family":{"$":"familia"},"query":{"tipo":"totales","campo":"subieron"}}}
 ```
 
+**Con sangría.** En una pantalla nueva el árbol también puede ir en la sangría, sin listas `>`: una línea cuelga de la
+última que tiene encima con menos sangría. Son dos espacios por nivel (un tabulador cuenta como dos) y da los mismos
+nodos, en el mismo orden (`test_con_sangria_salen_los_mismos_nodos_y_en_el_mismo_orden`):
+
+```text
+root Stack direction=vertical gap=medium
+  filtros Filters
+  cifras Grid columns=4
+    c_subieron Stat "Subieron" icon=subio query={"tipo":"totales","campo":"subieron"}
+    c_bajaron Stat "Bajaron" icon=bajo query={"tipo":"totales","campo":"bajaron"}
+  p_bajo Panel "Lo que más bajó"
+    bajo_top PriceBars query={"tipo":"productos","orden":"baja","limite":6}
+  fuente Text "Fuente: MIDAGRI · Gran Mercado Mayorista de Lima." style=caption
+```
+
+El prompt todavía enseña `>`; el lector entiende las dos formas. Las dos pueden ir juntas: un id que nombra la lista `>`
+de algún nodo va donde dice la lista (`test_un_hijo_que_nombra_una_lista_va_donde_dice_la_lista`). Con sangría cada
+línea ya dice dónde va, así que se dibuja en cuanto llega. En un cambio la sangría no cuenta (§3).
+
 **Herencia.** El catálogo puede declarar `inherit`: `Stat`, `Filters`, `PriceBars` y `PriceLines` leen
 `period={"$":"periodo"}` y `family={"$":"familia"}` sin que el modelo lo escriba. Un valor explícito gana
 (`test_un_valor_explicito_gana_a_la_herencia`).
@@ -137,6 +156,15 @@ viejo, y queda anotado (`test_un_cambio_que_nombra_un_nodo_en_otro_padre_lo_muev
 bloque, o meter un nodo dentro de sí mismo, rechaza el bloque
 (`test_un_cambio_que_deja_un_nodo_en_dos_sitios_o_dentro_de_si_mismo_se_rechaza`).
 
+**La sangría en un cambio no cuenta**, porque reescribir la línea de un padre sin `>` le quita los hijos. Si la
+sangría diría otra cosa que la lectura plana (una línea más adentro que un padre que no la nombra tras `>`), el bloque
+se rechaza y se pide plano, y la pantalla se queda como estaba
+(`test_un_cambio_con_sangria_que_quitaria_hijos_se_rechaza_y_la_pantalla_queda_igual`). Si sólo repite lo que dicen las
+listas, o el bloque entero va sangrado igual, se lee plano
+(`test_un_cambio_cuya_sangria_no_dice_nada_nuevo_se_lee_plano`). Un bloque que empieza por `root`, lleva sangría y
+ninguna lista `>` ni baja es la pantalla entera escrita de nuevo: la sustituye en vez de dejar `root` sin hijos
+(`test_reescribirla_entera_desde_root_con_sangria_la_sustituye_y_no_la_vacia`).
+
 ## 4. Lo que el motor arregla solo y lo que rechaza
 
 El motor no adivina. Una línea que no cumple el catálogo se rechaza y se le pide al modelo que la corrija, una sola
@@ -156,6 +184,8 @@ reparaciones:
 | **Vallas de tildes o de dos puntos** (`~~~`, `:::`). | `~~~pacai-ui-lang view=resumen` | `test_un_bloque_con_valla_de_tildes_o_de_dos_puntos_tambien_vale` |
 | **Un `rev` del modelo** se ignora. | `view=v rev=…` | `test_la_revision_la_pone_el_motor_y_un_rev_del_modelo_se_ignora` |
 | **Un `>` sin nada detrás** es un nodo sin hijos. Una lista empezada (`> a,`) sigue siendo un error. | `ahora Card "Ahora" >` | `test_un_mayor_que_sin_hijos_es_como_no_ponerlo` |
+| **Con sangría, una línea al margen después de `root`** cuelga de `root`. Sin ninguna sangría en el bloque sigue sin colgar de nadie. | `root Stack`, `  a Text "A"`, `b Text "B"` | `test_una_linea_al_margen_despues_de_root_cuelga_de_root_si_el_bloque_usa_sangria` |
+| **Con sangría, un hijo con el mismo id que el nodo que lo contiene** es otro nodo y se numera: un nodo no puede estar dentro de sí mismo. Los demás ids repetidos siguen la regla de la última línea. | `nota Form …` y debajo `nota Input …` → `nota_2` | `test_un_hijo_con_el_mismo_id_que_su_padre_es_otro_nodo_y_se_numera` |
 | **Ids con tildes, eñes o mayúsculas** se leen sin tildes y en minúsculas, en la línea, en los hijos y en las bajas. Dos ids que sólo cambian en eso (también contra los de la pantalla en un cambio) son un error. | `previsión_panel` → `prevision_panel` | `test_ids_con_tildes_o_mayusculas_se_leen_en_ascii_si_son_coherentes` y `test_dos_ids_que_solo_cambian_en_tildes_no_se_juntan` |
 
 Lo que **se rechaza**, entre otras cosas (`test_una_linea_mala_se_descarta_sin_corregirla` y
@@ -165,6 +195,7 @@ Lo que **se rechaza**, entre otras cosas (`test_una_linea_mala_se_descarta_sin_c
 t Texto "a"                       Texto no está en el catálogo
 t Text style=caption "tarde"      el posicional va justo después del componente
 t Text "a" > b                    Text no admite hijos
+  b Text "b"                      con sangría, debajo de un Text: tampoco (y lo que va debajo de b no sube)
 t Text "a" query={"tipo":         JSON mal cerrado
 nuevo Text "suelto"               en un cambio: no cuelga de ningún nodo
 -root                             root no se borra
@@ -176,6 +207,12 @@ El motor publica cada nodo en cuanto llegan él y sus ancestros hasta `root`. As
 válido que sólo crece. La línea que aún está llegando se publica cerrada (`cerrar_cola` termina el texto y los
 corchetes) y se sustituye al completarse
 (`test_la_linea_que_aun_llega_se_publica_cerrada_y_luego_se_sustituye`).
+
+Con sangría, la línea que aún llega ya cuelga de su padre, porque la sangría llega antes que el resto
+(`test_la_linea_que_aun_llega_ya_cuelga_de_su_padre`). Partida en cualquier punto, acaba igual que leída de una vez y
+lo publicado sólo crece (`test_partida_en_cualquier_punto_acaba_igual_y_lo_publicado_solo_crece`). Si hay que pedir
+correcciones, con sangría se pide el bloque entero y se lee desde cero: una línea suelta con sangría no dice de quién
+cuelga (`test_con_sangria_se_pide_el_bloque_entero_y_se_lee_desde_cero`).
 
 ## 6. Mediciones frente a PACAI JSON
 

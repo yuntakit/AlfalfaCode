@@ -490,7 +490,7 @@ def partir(texto: str, lang: bool = False) -> list[tuple]:
             trozos.append(('ui', *ui))
             ui = None
         elif linea.strip():
-            ui[1].append(linea.strip())
+            ui[1].append(linea.rstrip())           # la sangría se queda: en PACAI UI Lang dice de quién cuelga
     if ui is not None:
         trozos.append(('ui', *ui))
     if texto_actual:
@@ -789,7 +789,7 @@ class Vistas:
         """Un bloque ```pacai-ui-lang view=… (prototipo, versión 3). Si la vista ya existe es un cambio atómico contra
         la última revisión que se le enseñó al modelo; si no, un alta completa. El modelo nunca escribe `rev`: si lo
         pone, se ignora y queda anotado en `reparaciones`. Sin el flag se rechaza y el modelo debe usar el JSON."""
-        from .ui_lang import Flujo, aplicar_cambio
+        from .ui_lang import Flujo, aplicar_cambio, lectura_de_cambio
 
         self.reparaciones = []
         if not self.catalogo.lang:
@@ -816,7 +816,14 @@ class Vistas:
             self.reparaciones.append(f'El bloque de {nombre} se volvió a abrir sin cerrarse: vale el último.')
         texto = '\n'.join(lineas)
         vista = self.vistas.get(nombre)
-        if vista is not None and vista.nodos:
+        forma = lectura_de_cambio(lineas) if vista is not None and vista.nodos else 'plano'
+        if forma == 'ambiguo':
+            return None, ['En un cambio la sangría no cuenta: escribe cada línea al margen y, para tocar los hijos de '
+                          'un nodo, su línea entera con > y la lista completa. Para rehacer la pantalla entera, '
+                          'empieza por root y escríbela toda con su sangría.']
+        if forma == 'pantalla':
+            self.reparaciones.append(f'{nombre} se escribió entera desde root con sangría: sustituye a la anterior.')
+        if vista is not None and vista.nodos and forma == 'plano':
             cambio, diagnosticos = aplicar_cambio(vista.nodos, texto, self.catalogo)
             if cambio is None:
                 return None, [d.texto() for d in diagnosticos]

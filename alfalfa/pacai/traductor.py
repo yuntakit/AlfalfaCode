@@ -454,7 +454,7 @@ class Traductor:
         # Perfil `ui`: el texto sale como texto; cada bloque ```pacai-ui, como un `patch` de su vista; al cerrar,
         # la foto (`replace`) de cada vista que tocó el mensaje.
         tocadas: list[str] = []
-        trozos = ([('ui', sin_valla, [x.strip() for x in texto.splitlines() if x.strip()])] if sin_valla
+        trozos = ([('ui', sin_valla, [x.rstrip() for x in texto.splitlines() if x.strip()])] if sin_valla
                   else partir(texto, lang=self.vistas.catalogo.lang))
         for trozo in trozos:
             if trozo[0] == 'text':

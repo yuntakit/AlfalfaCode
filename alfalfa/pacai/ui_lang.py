@@ -13,6 +13,10 @@ Una línea por nodo, en DFS desde `root`:
   (`Text.text`, `Panel.title`…). Nombrarla además, o ponerlo en un componente que no lo declara, es un error.
 - Valores: JSON (`"texto"`, números, `true`, objetos, listas: `query` va como JSON compacto), una palabra suelta es
   un enum (`direction=vertical`) y `$clave` lee el estado (`{"$": "clave"}`). `@evento=` lleva las acciones.
+- Sangría (sólo en un alta): el árbol también puede ir en la sangría, sin `> hijos`. Una línea cuelga de la última con
+  menos sangría que tiene encima; un id que nombra la lista `>` de algún nodo va donde dice la lista. En un cambio no
+  cuenta: si diría otra cosa que la lectura plana se rechaza, y la pantalla entera escrita desde root la sustituye
+  (`lectura_de_cambio`).
 - Herencia: el catálogo declara `inherit` (`{"period": "periodo"}`) y el motor pone `{"$": "periodo"}` si la prop
   falta. Un valor explícito prevalece.
 
@@ -456,6 +460,83 @@ class Flujo:
         self.primero: str | None = None            # el id de la primera línea si valió; '' si no valió
         self.provisional: dict[str, dict] = {}     # el nodo de la línea que aún no llegó entera, si ya se lee
         self.alias = Alias()                       # ids escritos con tildes o mayúsculas, y cómo
+        self._empezar_sangria()
+
+    def _empezar_sangria(self) -> None:
+        """El árbol que dice la sangría: una línea más adentro cuelga de la última con menos sangría que tiene encima.
+        Se suma a las listas `>`: un hijo que nombra la lista de algún nodo va donde dice esa lista."""
+        self.base: int | None = None               # la sangría de la primera línea (el bloque puede ir sangrado entero)
+        self.pila: list[tuple[int, str | None]] = []   # (sangría, id) de las líneas leídas, válidas o no
+        self.implicitos: dict[str, list[str]] = {}  # padre → hijos que dice la sangría, en orden de llegada
+        self.al_margen: set[str] = set()           # líneas sin sangría después de root: sólo cuelgan de él con sangría
+        self.con_sangria = False                   # alguna línea va más adentro que la primera
+        self.hay_root = False                      # ya llegó la línea de root (aunque no valiera)
+        self.provisional_padre: str | None = None  # de quién cuelga la línea que aún llega
+
+    def _situar(self, sangria_linea: int, ident: str | None) -> tuple[int, str | None, bool]:
+        """La sangría relativa de una línea, el padre que le da la sangría (None si no tiene) y si va al margen
+        después de root (entonces cuelga de root, pero sólo si el bloque usa la sangría). No cambia nada."""
+        base = sangria_linea if self.base is None else self.base
+        relativa = max(0, sangria_linea - base)
+        if ident == 'root':
+            return relativa, None, False
+        pila = list(self.pila)
+        while pila and pila[-1][0] >= relativa:
+            pila.pop()
+        if pila:
+            return relativa, pila[-1][1], False
+        if relativa == 0 and self.hay_root:
+            return relativa, 'root', True
+        return relativa, None, False
+
+    def _apilar(self, relativa: int, ident: str | None) -> None:
+        while self.pila and self.pila[-1][0] >= relativa:
+            self.pila.pop()
+        self.pila.append((relativa, ident))
+        self.con_sangria = self.con_sangria or relativa > 0
+        self.hay_root = self.hay_root or ident == 'root'
+
+    def _colgar(self, padre: str | None, hijo: str, al_margen: bool) -> None:
+        """`hijo` pasa a colgar, por la sangría, de `padre`: la última línea de un id decide dónde va."""
+        for hijos in self.implicitos.values():
+            if hijo in hijos:
+                hijos.remove(hijo)
+        self.al_margen.discard(hijo)
+        if padre is None:
+            return
+        self.implicitos.setdefault(padre, []).append(hijo)
+        if al_margen:
+            self.al_margen.add(hijo)
+        if padre not in self.nodos:
+            self.hijos_rechazados.add(hijo)        # su padre no valió: no sube a una raíz nueva
+
+    def _puede_colgar(self, padre: str, hijo: str) -> None:
+        """`ErrorDeLinea` si el nodo `padre` no admite a `hijo` debajo (no tiene hijos, o el catálogo lo rechaza)."""
+        nodo = self.nodos.get(padre)
+        if nodo is None:
+            return
+        hijos = [h for h in self._materializar({padre: nodo})[padre].get('children', []) if h != hijo]
+        errores = self.catalogo.errores_del_nodo(dict(nodo, children=[*hijos, hijo]))
+        if errores:
+            raise ErrorDeLinea(f'{hijo} va más adentro que {padre}, pero ' + '; '.join(errores[:2]).rstrip('.')
+                               + ': sácalo de su sangría o ponlo dentro de un contenedor.', hijo)
+
+    def _materializar(self, nodos: dict[str, dict], extra: tuple[str, str] | None = None) -> dict[str, dict]:
+        """Los nodos con los hijos que dice la sangría añadidos tras los de su lista `>`. Un id que nombra la lista
+        de algún nodo no se añade por la sangría; los que van al margen, sólo si el bloque usa la sangría."""
+        implicitos = {p: list(h) for p, h in self.implicitos.items()}
+        if extra is not None:
+            implicitos.setdefault(extra[0], []).append(extra[1])
+        if not any(implicitos.values()):
+            return nodos
+        nombrados = {h for nodo in nodos.values() for h in nodo.get('children', [])}
+        salida = {}
+        for ident, nodo in nodos.items():
+            propios = list(nodo.get('children', []))
+            mas = [h for h in implicitos.get(ident, []) if h not in nombrados and h not in propios
+                   and (h not in self.al_margen or self.con_sangria)]
+            salida[ident] = dict(nodo, children=propios + mas) if mas else nodo
+        return salida
 
     def alimentar(self, trozo: str) -> list[list[dict]]:
         """Las publicaciones que deja este trozo. Una línea entera se valida y se queda; la que todavía llega se lee
@@ -465,7 +546,7 @@ class Flujo:
         publicaciones = []
         while '\n' in self.pendiente:
             linea, self.pendiente = self.pendiente.split('\n', 1)
-            self.provisional = {}
+            self.provisional, self.provisional_padre = {}, None
             publicacion = self._linea(linea)
             if publicacion:
                 publicaciones.append(publicacion)
@@ -483,7 +564,14 @@ class Flujo:
             leida = leer_linea(cerrar_cola(texto))
             if leida.tipo != 'alta' or leida.ident in self.nodos:
                 return {}                          # nunca pisa una línea entera
-            return {leida.ident: nodo_de(leida, self.catalogo, self.tabla, reparaciones=[])}
+            nodo = nodo_de(leida, self.catalogo, self.tabla, reparaciones=[])
+            _, padre, al_margen = self._situar(sangria(self.pendiente), leida.ident)
+            if al_margen and not self.con_sangria:
+                padre = None
+            if padre is not None:
+                self._puede_colgar(padre, leida.ident)
+            self.provisional_padre = padre         # la sangría llega antes que el resto: ya se sabe dónde va
+            return {leida.ident: nodo}
         except ErrorDeLinea:
             # A medias de una palabra (`style=capt`) no se lee: se queda la última lectura buena de esta línea, para
             # que la pantalla no retroceda. Se va si la línea entera no vale.
@@ -494,8 +582,13 @@ class Flujo:
             return []
         self.n += 1
         leida = None
+        sangria_linea = sangria(linea)
+        if self.base is None:
+            self.base = sangria_linea
+        relativa, padre, al_margen = self._situar(sangria_linea, None)
         try:
             leida = leer_linea(linea)
+            relativa, padre, al_margen = self._situar(sangria_linea, leida.ident)
             if leida.tipo != 'alta':
                 raise ErrorDeLinea('En una pantalla nueva sólo van líneas de nodo (para borrar, la vista tiene que '
                                    'existir).',
@@ -503,10 +596,22 @@ class Flujo:
             for nota in self.alias.comprobar(leida):
                 if f'{nota}: los ids van en a-z, 0-9 y _.' not in self.reparaciones:
                     self.reparaciones.append(f'{nota}: los ids van en a-z, 0-9 y _.')
+            if padre == leida.ident and padre in self.nodos:
+                # Por la sangría va dentro de otro nodo con su mismo id (`nota Form` y, debajo, `nota Input`): un nodo
+                # no puede estar dentro de sí mismo, así que es otro y se numera. Lo demás repetido sigue igual.
+                viejo, n = leida.ident, 2
+                while f'{viejo}_{n}' in self.nodos:
+                    n += 1
+                leida.ident = f'{viejo}_{n}'
+                self.reparaciones.append(f'{viejo} va dentro de otro {viejo}: el de dentro se llama {leida.ident}.')
             nodo = nodo_de(leida, self.catalogo, self.tabla, reparaciones=self.reparaciones)
+            if padre is not None and padre != leida.ident and not al_margen:
+                self._puede_colgar(padre, leida.ident)
             if leida.ident in self.nodos:
                 if self.nodos[leida.ident] == nodo:
-                    return []                      # la misma línea otra vez: no cambia nada
+                    self._apilar(relativa, leida.ident)    # la misma línea otra vez: sólo cuenta su sitio
+                    self._colgar(padre, leida.ident, al_margen)
+                    return self._publicar()
                 # La última línea de un id gana (también en el reintento, donde el modelo reenvía el bloque).
                 if not self.reintentado:
                     self.reparaciones.append(f'{leida.ident} va dos veces: vale la línea {self.n}.')
@@ -519,16 +624,26 @@ class Flujo:
                 self.root_rechazado = True
             if leida is not None and leida.tipo == 'alta' and leida.ident not in self.nodos:
                 self.hijos_rechazados.update(leida.hijos)
+            # Lo que va más adentro que una línea rechazada cuelga de ella (y tampoco se ve), no de su abuelo.
+            ident = leida.ident if leida is not None and leida.ident not in self.nodos else None
+            self._apilar(relativa, ident)
+            if ident is not None and padre is not None and padre != ident:
+                self._colgar(padre, ident, al_margen)
             return []
         self.nodos[nodo['id']] = nodo
         if self.primero is None:
             self.primero = nodo['id']
+        self._apilar(relativa, nodo['id'])
+        self._colgar(padre if padre != nodo['id'] else None, nodo['id'], al_margen)
         return self._publicar()
 
     def _visible(self) -> tuple[list[str], dict[str, list[str]], dict[str, dict]]:
         orden: list[str] = []
         hijos: dict[str, list[str]] = {}
-        nodos = {**self.provisional, **self.nodos}
+        extra = None
+        if self.provisional and self.provisional_padre is not None:
+            extra = (self.provisional_padre, next(iter(self.provisional)))
+        nodos = self._materializar({**self.provisional, **self.nodos}, extra)
 
         def recorrer(ident: str, profundidad: int) -> None:
             orden.append(ident)
@@ -557,7 +672,7 @@ class Flujo:
 
     def cerrar(self) -> tuple[list[dict], list[Diagnostico]]:
         """El árbol final (hijos que no llegaron, fuera) y los diagnósticos que quedan."""
-        self.provisional = {}
+        self.provisional, self.provisional_padre = {}, None
         if self.pendiente.strip():
             self._linea(self.pendiente)
         self.pendiente = ''
@@ -566,7 +681,7 @@ class Flujo:
 
     def _final(self) -> tuple[list[dict], list[Diagnostico]]:
         diagnosticos = list(self.diagnosticos)
-        nodos = dict(self.nodos)
+        nodos = self._materializar(dict(self.nodos))
         if self.catalogo.piezas:
             descartados = set()
             for ident, motivo in piezas.errores_del_arbol(nodos, self.catalogo.consultas):
@@ -635,21 +750,75 @@ class Flujo:
         return ''
 
     def peticion(self, diagnosticos: list[Diagnostico]) -> str:
-        """Lo que se le pide al modelo: sólo esas líneas, una vez."""
+        """Lo que se le pide al modelo, una vez: sólo esas líneas o, si el bloque usa la sangría, el bloque entero
+        (una línea suelta con sangría no dice de quién cuelga)."""
+        if self.con_sangria:
+            return ('Reescribe el bloque entero de PACAI UI Lang, con su sangría, corrigiendo esto:\n'
+                    + '\n'.join('- ' + d.texto() for d in diagnosticos))
         return ('Rehaz sólo estas líneas de PACAI UI Lang, sin repetir las que ya valen:\n'
                 + '\n'.join('- ' + d.texto() for d in diagnosticos))
 
     def reintentar(self, texto: str) -> tuple[list[dict], list[Diagnostico]]:
         """Las líneas que manda el modelo tras `peticion`, una sola vez. Una línea idéntica a una que ya valía se
-        ignora y la de un id que ya existe lo sustituye: el modelo suele reenviar el bloque entero."""
+        ignora y la de un id que ya existe lo sustituye: el modelo suele reenviar el bloque entero. Con sangría se le
+        pidió el bloque entero, así que se lee desde cero."""
         if self.reintentado:
             raise RuntimeError('Sólo se pide una vez.')
         self.reintentado = True
+        if self.con_sangria:
+            self.nodos, self.reparaciones, self.hijos_rechazados = {}, [], set()
+            self.root_rechazado, self.primero, self.n = False, None, 0
+        self._empezar_sangria()
         self.alias = Alias()                       # el reintento reenvía el bloque entero
         self.diagnosticos = []
         for linea in texto.splitlines():
             self._linea(linea)
         return self._final()
+
+
+def sangria(linea: str) -> int:
+    """Los espacios al principio de la línea; un tabulador cuenta como dos."""
+    blancos = linea[:len(linea) - len(linea.lstrip(' \t'))]
+    return len(blancos) + blancos.count('\t')
+
+
+def lectura_de_cambio(lineas: Iterable[str]) -> str:
+    """Cómo leer, según su sangría, un bloque escrito sobre una vista que ya existe:
+
+    - `plano`: como siempre (sin sangría, o una sangría que sólo repite lo que dicen las listas `>`);
+    - `pantalla`: empieza por root, lleva sangría y ninguna lista `>` ni baja: es la pantalla entera escrita de nuevo
+      (leída como cambio, root se quedaría sin hijos y la pantalla, vacía);
+    - `ambiguo`: la sangría mete una línea dentro de un padre cuya línea no la nombra tras `>`. Un cambio no lee la
+      sangría y esa línea del padre le quitaría los demás hijos, así que se pide plano."""
+    filas = []
+    for linea in lineas:
+        if not linea.strip():
+            continue
+        try:
+            leida: Linea | None = leer_linea(linea)
+        except ErrorDeLinea:
+            leida = None
+        filas.append((sangria(linea), leida))
+    if not filas:
+        return 'plano'
+    base = filas[0][0]
+    relativas = [(max(0, s - base), leida) for s, leida in filas]
+    if not any(s for s, _ in relativas):
+        return 'plano'
+    primera = relativas[0][1]
+    if primera is not None and primera.tipo == 'alta' and primera.ident == 'root' \
+            and all(x is not None and x.tipo == 'alta' and not x.operador for _, x in relativas):
+        return 'pantalla'
+    pila: list[tuple[int, Linea | None]] = []
+    for s, leida in relativas:
+        while pila and pila[-1][0] >= s:
+            pila.pop()
+        if pila and s:
+            padre = pila[-1][1]
+            if padre is None or leida is None or leida.ident not in padre.hijos:
+                return 'ambiguo'
+        pila.append((s, leida))
+    return 'plano'
 
 
 def cerrar_cola(texto: str) -> str:

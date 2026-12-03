@@ -453,7 +453,8 @@ p_bajo Panel "Lo que más bajó" > bajo_top
 bajo_top PriceBars query={"tipo":"productos","orden":"baja","limite":6}
 ```
 
-- Una línea por nodo, `id Comp ["posicional"] clave=valor … > hijo,hijo`, en DFS desde `root`, en una valla
+- Una línea por nodo, `id Comp ["posicional"] clave=valor … > hijo,hijo` (o, en un alta, con el árbol en la sangría:
+  §10.10), en DFS desde `root`, en una valla
   ```` ```pacai-ui-lang view=nombre ````. El posicional es la prop que declara el catálogo (`positional` en un
   componente propio; en los base, `Text.text`, `Card.title`, `Button.label`…), un solo valor: un texto o un enlace
   `$clave`. `query`, objetos y listas van en JSON compacto; una palabra suelta es un enum; `$clave` es
@@ -1006,3 +1007,33 @@ un error. También se aceptaba meter un nodo dentro de uno de los que lleva dent
 - Pruebas: `test_un_cambio_que_nombra_un_nodo_en_otro_padre_lo_mueve`,
   `test_un_cambio_que_deja_un_nodo_en_dos_sitios_o_dentro_de_si_mismo_se_rechaza` y
   `test_en_el_json_un_cambio_tampoco_deja_un_nodo_en_dos_sitios`.
+
+### 10.10 Pantallas nuevas con sangría (3 de diciembre de 2026)
+
+El lector entiende una pantalla nueva con el árbol en la sangría, sin listas `>`. **El prompt no cambia**: sigue
+enseñando `>`. Es el primer paso para enseñarla después, si las medidas lo confirman.
+
+- **Cómo se lee.** Una línea cuelga de la última con menos sangría que tiene encima. La primera línea marca el margen (el
+  bloque entero puede ir sangrado), un tabulador cuenta como dos espacios y un nivel saltado cuenta como uno. Los hijos
+  de la sangría van detrás de los de la lista `>`, y un id que nombra la lista de algún nodo va donde dice la lista. Sin
+  sangría, todo es como antes.
+- **La sangría llega al lector.** `partir` y la pantalla sin valla guardaban cada línea con `strip()`; ahora sólo se
+  quita el final.
+- **Errores.** Un hijo debajo de un nodo que no admite hijos es un error de esa línea, y lo que va debajo de una línea
+  rechazada cuelga de ella (no se ve ni sube a su abuelo ni a un `root` nuevo).
+- **Tolerancias**, anotadas en las reparaciones: una línea al margen después de `root` cuelga de `root` si el bloque usa
+  la sangría, y un hijo con el mismo id que el nodo que lo contiene (`nota Form` y debajo `nota Input`) se llama
+  `nota_2`. Los demás ids repetidos siguen la regla de la última línea (§10.3), que también decide dónde va el nodo.
+- **Streaming.** Cada línea se publica al llegar, colgada de su padre, y la que aún llega también. Partida en cualquier
+  punto acaba igual que leída de una vez.
+- **Correcciones.** Con sangría, `Flujo.peticion` pide el bloque entero y `reintentar` lo lee desde cero.
+- **En un cambio la sangría no cuenta** (`lectura_de_cambio`). Si diría otra cosa que la lectura plana, el bloque se
+  rechaza y la pantalla queda igual: leído plano, la línea del padre sin `>` le quitaría los demás hijos. Si sólo repite
+  las listas, se lee plano como siempre. Un bloque que empieza por `root` con sangría y sin ninguna lista `>` ni baja es
+  la pantalla entera: la sustituye (antes la dejaba con `root` vacío).
+- **Medido sin gastar**, sobre 276 respuestas con sangría ya guardadas (46 encargos en inglés, tres modelos, dos veces):
+  253 válidas con el lector del motor. Las que faltan para igualar el lector de pruebas son las de `Metric` con un número
+  sin comillas, que no está en el catálogo base, y un `kind` distinto de `text` en un `Select`, que sigue siendo error.
+- **Pendiente:** enseñar la sangría en el prompt, `Metric` en los clientes, qué hacer con el resto de ids repetidos (hoy
+  gana la última línea) y si mezclar sangría y `>` en un cambio debe rechazarse siempre.
+- Pruebas: `tests/test_pacai_ui_sangria.py`.
