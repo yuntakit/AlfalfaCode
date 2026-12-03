@@ -75,13 +75,17 @@ struct PacaiTranscript {
     static func normalized(_ events: [AlfalfaMessage]) -> [String] {
         var names: [String: String] = [:]
         // La respuesta a trozos es sólo de PACAI (v2 no la tiene): el trozo en vivo y el id del mensaje que lo
-        // enlaza con el evento final no se comparan.
-        let comparable = events.compactMap { event -> AlfalfaMessage? in
+        // enlaza con el evento final no se comparan. Tampoco la «vista enriquecida» que anuncia la sesión: sólo
+        // existe con el perfil `ui` negociado, y v2 no tiene pantallas.
+        let comparable = closedAfterAFailedTurn(events).compactMap { event -> AlfalfaMessage? in
             switch event {
             case .partialMessage: return nil
             case var .event(agent) where agent.messageID != nil:
                 agent.messageID = nil
                 return .event(agent)
+            case var .session(info) where info.richView != nil:
+                info.richView = nil
+                return .session(info)
             default: return event
             }
         }
@@ -92,7 +96,8 @@ struct PacaiTranscript {
             }
             // La pasada PACAI negocia el perfil `ui`: su prompt de sistema lleva el catálogo de pantallas y v2 no.
             // Los tamaños en tokens, que lo cuentan, no se comparan; todo lo demás, sí.
-            for pattern in [#"\b(tokens|tools|before|after|estimate): (Optional\()?[0-9]+"#] {
+            for pattern in [#"\b(tokens|tools|before|after|estimate): (Optional\()?[0-9]+"#,
+                            #"(ContextBreakdown\(system): ()[0-9]+"#] {
                 text = text.replacingOccurrences(of: pattern, with: "$1: $2N", options: .regularExpression)
             }
             text = text.replacingOccurrences(of: #"unos [0-9]+ → [0-9]+ tokens"#, with: "unos N → M tokens",
@@ -111,6 +116,19 @@ struct PacaiTranscript {
     }
 
     // MARK: - Métodos privados
+
+    /// Diferencia intencionada al cerrar una sesión cuyo último turno falló. v2 sale con código 1 y, antes del
+    /// `fin`, manda «La sesión no terminó correctamente.» (lo exige `test_alfalfa_stdio.py`, y hay quien lee ese
+    /// código desde un script o un IDE). PACAI sale con 0 y sin ese error (`stdio.py`: «PACAI publica el resultado del
+    /// turno en run_finished»): cada turno ya informó de su propio fallo. Sólo se iguala ese final exacto, el `error`
+    /// seguido del último `finished` fallido con código 1; cualquier otra diferencia sigue contando.
+    private static func closedAfterAFailedTurn(_ events: [AlfalfaMessage]) -> [AlfalfaMessage] {
+        guard events.count >= 2, case .error("La sesión no terminó correctamente.") = events[events.count - 2],
+              case var .finished(outcome) = events[events.count - 1], outcome.state == "failed",
+              outcome.exitCode == 1 else { return events }
+        outcome.exitCode = 0
+        return events.dropLast(2) + [.finished(outcome)]
+    }
 
     private static func text(_ value: Any) throws -> String {
         let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])

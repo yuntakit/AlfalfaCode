@@ -6,12 +6,45 @@
     "recibido": {
      "version": 2,
      "tipo": "sesion",
-     "id": "15aab8f84cbf4a5c",
+     "id": "66fd5a8c32b5471f",
      "cwd": "/proyecto",
      "modelo": "deepseek-v4.1-flash:cloud",
      "esfuerzo": "medium",
      "modo": "auto",
      "contexto": "ahorro",
+     "modos": [
+      {
+       "modo": "auto",
+       "nombre": "Auto",
+       "resumen": "Las órdenes normales corren en el sandbox; pregunta las peligrosas"
+      },
+      {
+       "modo": "manual",
+       "nombre": "Manual",
+       "resumen": "Pregunta antes de cada cambio: órdenes y ediciones"
+      },
+      {
+       "modo": "ediciones",
+       "nombre": "Aceptar ediciones",
+       "resumen": "Edita sin preguntar; pregunta antes de cada orden"
+      },
+      {
+       "modo": "plan",
+       "nombre": "Plan",
+       "resumen": "Sólo lee y propone un plan antes de cambiar nada"
+      },
+      {
+       "modo": "turbo",
+       "nombre": "Turbo",
+       "resumen": "Permite borrados forzados del proyecto sin confirmar. Mantiene el sandbox y los demás permisos."
+      },
+      {
+       "modo": "omitir",
+       "nombre": "Omitir permisos",
+       "resumen": "Aprueba todo sin preguntar, también fuera del sandbox",
+       "confirmar": true
+      }
+     ],
      "tokens": 0
     }
    },
@@ -37,7 +70,7 @@
      "resumen": "El modelo deepseek-v4.1-flash:cloud no ve imágenes, así que no se pueden adjuntar. Cambia a uno que sí las ve, como minimax-m3.1-flash:cloud, mimo-v2.6-pro:cloud, gemma4:31b-cloud, o quita las imágenes.",
      "codigo_salida": 1,
      "tokens": 0,
-     "turno": "54e8c7aeb9c945e3",
+     "turno": "38b59da8f18a4486",
      "tokens_turno": 0
     }
    },
@@ -74,9 +107,9 @@
      "tipo": "evento",
      "rol": "user",
      "texto": "<image name=[Image #1] path=\"/proyecto/otra.png\"></image>\ny esta otra",
-     "hora": 1795539761.447724,
+     "hora": 1796333332.1408188,
      "id_cola": "cola-ocho-0008",
-     "turno": "d522dddfb99d497e"
+     "turno": "2634bcc9376a4098"
     }
    },
    {
@@ -94,7 +127,7 @@
      "resumen": "El modelo deepseek-v4.1-flash:cloud no ve imágenes, así que no se pueden adjuntar. Cambia a uno que sí las ve, como minimax-m3.1-flash:cloud, mimo-v2.6-pro:cloud, gemma4:31b-cloud, o quita las imágenes.",
      "codigo_salida": 1,
      "tokens": 0,
-     "turno": "d522dddfb99d497e",
+     "turno": "2634bcc9376a4098",
      "tokens_turno": 0
     }
    },
@@ -247,12 +280,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_5761a950bf16145d",
+     "id": "m_a7bacfe63881f3c8",
      "type": "hello",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 1,
-     "time": "2026-11-24T17:02:44.938Z",
+     "time": "2026-12-03T21:28:56.308Z",
      "payload": {
       "versions": [
        "0.3"
@@ -266,7 +299,7 @@
       ],
       "implementation": {
        "name": "alfalfa",
-       "version": "0.99.28"
+       "version": "0.101.0"
       }
      }
     }
@@ -274,12 +307,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_740033f6b317dab7",
+     "id": "m_1b214ecc77c5be63",
      "type": "session_started",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 2,
-     "time": "2026-11-24T17:02:44.938Z",
+     "time": "2026-12-03T21:28:56.308Z",
      "payload": {
       "version": "0.3",
       "profiles": [
@@ -291,7 +324,7 @@
       ],
       "agent": {
        "name": "alfalfa",
-       "version": "0.99.28"
+       "version": "0.101.0"
       }
      },
      "reply_to": "c_0000000000000001"
@@ -300,32 +333,66 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_d593e3c408aa93f3",
+     "id": "m_85e217ec882f419b",
      "type": "alfalfa.session",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 3,
-     "time": "2026-11-24T17:02:44.938Z",
+     "time": "2026-12-03T21:28:56.311Z",
      "payload": {
-      "id": "a8433ff51a324d05",
+      "id": "36d11694abbc4163",
       "cwd": "/proyecto",
       "model": "deepseek-v4.1-flash:cloud",
       "effort": "medium",
       "mode": "auto",
       "context": "saving",
-      "tokens": 0
+      "modes": [
+       {
+        "mode": "auto",
+        "name": "Auto",
+        "summary": "Las órdenes normales corren en el sandbox; pregunta las peligrosas"
+       },
+       {
+        "mode": "manual",
+        "name": "Manual",
+        "summary": "Pregunta antes de cada cambio: órdenes y ediciones"
+       },
+       {
+        "mode": "accept_edits",
+        "name": "Aceptar ediciones",
+        "summary": "Edita sin preguntar; pregunta antes de cada orden"
+       },
+       {
+        "mode": "plan",
+        "name": "Plan",
+        "summary": "Sólo lee y propone un plan antes de cambiar nada"
+       },
+       {
+        "mode": "turbo",
+        "name": "Turbo",
+        "summary": "Permite borrados forzados del proyecto sin confirmar. Mantiene el sandbox y los demás permisos."
+       },
+       {
+        "mode": "bypass_permissions",
+        "name": "Omitir permisos",
+        "summary": "Aprueba todo sin preguntar, también fuera del sandbox",
+        "confirm": true
+       }
+      ],
+      "tokens": 0,
+      "rich_view": true
      }
     }
    },
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_e0a45492e7a03719",
+     "id": "m_dc1ce50ed8d8c753",
      "type": "run_started",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 4,
-     "time": "2026-11-24T17:02:44.973Z",
+     "time": "2026-12-03T21:28:56.626Z",
      "payload": {
       "input_id": "c_0000000000000002"
      }
@@ -334,12 +401,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_0fb1276e546ce4e1",
+     "id": "m_f32c4b4a9aac6f3c",
      "type": "alfalfa.awake",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 5,
-     "time": "2026-11-24T17:02:44.982Z",
+     "time": "2026-12-03T21:28:56.640Z",
      "payload": {
       "active": true
      }
@@ -348,12 +415,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_e3847e7b0b4d420a",
+     "id": "m_56eff60256f93627",
      "type": "alfalfa.awake",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 6,
-     "time": "2026-11-24T17:02:46.018Z",
+     "time": "2026-12-03T21:28:57.866Z",
      "payload": {
       "active": false
      }
@@ -362,19 +429,19 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_2113423d3e3807ac",
+     "id": "m_9fe5addeb4ac9f18",
      "type": "alfalfa.closing",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 7,
-     "time": "2026-11-24T17:02:46.018Z",
+     "time": "2026-12-03T21:28:57.867Z",
      "payload": {
-      "run_id": "m_e0a45492e7a03719",
+      "run_id": "m_dc1ce50ed8d8c753",
       "status": "failed",
       "summary": "El modelo deepseek-v4.1-flash:cloud no ve imágenes, así que no se pueden adjuntar. Cambia a uno que sí las ve, como minimax-m3.1-flash:cloud, mimo-v2.6-pro:cloud, gemma4:31b-cloud, o quita las imágenes.",
       "exit_code": 1,
       "tokens": 0,
-      "turn": "78385fd605a64459",
+      "turn": "ffec5936d9e74c6b",
       "turn_tokens": 0
      }
     }
@@ -382,14 +449,14 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_094c47984576ae41",
+     "id": "m_2360a12d52601c1f",
      "type": "run_finished",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 8,
-     "time": "2026-11-24T17:02:46.018Z",
+     "time": "2026-12-03T21:28:57.867Z",
      "payload": {
-      "run_id": "m_e0a45492e7a03719",
+      "run_id": "m_dc1ce50ed8d8c753",
       "outcome": "failed",
       "detail": "El modelo deepseek-v4.1-flash:cloud no ve imágenes, así que no se pueden adjuntar. Cambia a uno que sí las ve, como minimax-m3.1-flash:cloud, mimo-v2.6-pro:cloud, gemma4:31b-cloud, o quita las imágenes."
      }
@@ -433,12 +500,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_6cac52b91239dfbd",
+     "id": "m_e39660f105781d17",
      "type": "run_started",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 9,
-     "time": "2026-11-24T17:02:46.024Z",
+     "time": "2026-12-03T21:28:58.112Z",
      "payload": {
       "input_id": "cola-ocho-0008"
      }
@@ -447,12 +514,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_8315d690cae6baed",
+     "id": "m_9fd3d45f9ce94919",
      "type": "alfalfa.awake",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 10,
-     "time": "2026-11-24T17:02:46.032Z",
+     "time": "2026-12-03T21:28:58.131Z",
      "payload": {
       "active": true
      }
@@ -461,28 +528,28 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_8a2790b2e8580645",
+     "id": "m_48eeeae7febdfd97",
      "type": "alfalfa.user_message",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 11,
-     "time": "2026-11-24T17:02:46.036Z",
+     "time": "2026-12-03T21:28:58.142Z",
      "payload": {
       "text": "<image name=[Image #1] path=\"/proyecto/otra.png\"></image>\ny esta otra",
       "input_id": "cola-ocho-0008",
-      "turn": "d50d4b3715f84d0c"
+      "turn": "59019684566d4631"
      }
     }
    },
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_242ec05b4e3180ac",
+     "id": "m_a61af3ee7e176e5e",
      "type": "alfalfa.awake",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 12,
-     "time": "2026-11-24T17:02:46.099Z",
+     "time": "2026-12-03T21:28:58.348Z",
      "payload": {
       "active": false
      }
@@ -491,19 +558,19 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_abe26518ef6db840",
+     "id": "m_0ba8de54581df258",
      "type": "alfalfa.closing",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 13,
-     "time": "2026-11-24T17:02:46.099Z",
+     "time": "2026-12-03T21:28:58.349Z",
      "payload": {
-      "run_id": "m_6cac52b91239dfbd",
+      "run_id": "m_e39660f105781d17",
       "status": "failed",
       "summary": "El modelo deepseek-v4.1-flash:cloud no ve imágenes, así que no se pueden adjuntar. Cambia a uno que sí las ve, como minimax-m3.1-flash:cloud, mimo-v2.6-pro:cloud, gemma4:31b-cloud, o quita las imágenes.",
       "exit_code": 1,
       "tokens": 0,
-      "turn": "d50d4b3715f84d0c",
+      "turn": "59019684566d4631",
       "turn_tokens": 0
      }
     }
@@ -511,14 +578,14 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_9c903a243af855e4",
+     "id": "m_fe7dcdf7a3b04ae2",
      "type": "run_finished",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 14,
-     "time": "2026-11-24T17:02:46.099Z",
+     "time": "2026-12-03T21:28:58.350Z",
      "payload": {
-      "run_id": "m_6cac52b91239dfbd",
+      "run_id": "m_e39660f105781d17",
       "outcome": "failed",
       "detail": "El modelo deepseek-v4.1-flash:cloud no ve imágenes, así que no se pueden adjuntar. Cambia a uno que sí las ve, como minimax-m3.1-flash:cloud, mimo-v2.6-pro:cloud, gemma4:31b-cloud, o quita las imágenes."
      }
@@ -527,39 +594,24 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_c54c906b6a60928d",
-     "type": "error",
-     "session": "s_0123456789abcdef0123456789abcdef",
-     "sender": "agent",
-     "seq": 15,
-     "time": "2026-11-24T17:02:49.029Z",
-     "payload": {
-      "code": "alfalfa.engine_error",
-      "message": "La sesión no terminó correctamente."
-     }
-    }
-   },
-   {
-    "recibido": {
-     "pacai": "0.3",
-     "id": "m_17936d06d6f3caeb",
+     "id": "m_9df71e5960cb0860",
      "type": "close",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
-     "seq": 16,
-     "time": "2026-11-24T17:02:49.029Z",
+     "seq": 15,
+     "time": "2026-12-03T21:29:00.880Z",
      "payload": {
       "reason": "El modelo deepseek-v4.1-flash:cloud no ve imágenes, así que no se pueden adjuntar. Cambia a uno que sí las ve, como minimax-m3.1-flash:cloud, mimo-v2.6-pro:cloud, gemma4:31b-cloud, o quita las imágenes.",
       "alfalfa": {
        "status": "failed",
        "summary": "El modelo deepseek-v4.1-flash:cloud no ve imágenes, así que no se pueden adjuntar. Cambia a uno que sí las ve, como minimax-m3.1-flash:cloud, mimo-v2.6-pro:cloud, gemma4:31b-cloud, o quita las imágenes.",
-       "exit_code": 1,
+       "exit_code": 0,
        "tokens": 0
       }
      }
     }
    }
   ],
-  "salida": 1
+  "salida": 0
  }
 }

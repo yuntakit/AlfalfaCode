@@ -6,12 +6,45 @@
     "recibido": {
      "version": 2,
      "tipo": "sesion",
-     "id": "19f12688fe8a4376",
+     "id": "f0de8e031a6f4459",
      "cwd": "/proyecto",
      "modelo": "deepseek-v4.1-flash:cloud",
      "esfuerzo": "medium",
      "modo": "auto",
      "contexto": "ahorro",
+     "modos": [
+      {
+       "modo": "auto",
+       "nombre": "Auto",
+       "resumen": "Las órdenes normales corren en el sandbox; pregunta las peligrosas"
+      },
+      {
+       "modo": "manual",
+       "nombre": "Manual",
+       "resumen": "Pregunta antes de cada cambio: órdenes y ediciones"
+      },
+      {
+       "modo": "ediciones",
+       "nombre": "Aceptar ediciones",
+       "resumen": "Edita sin preguntar; pregunta antes de cada orden"
+      },
+      {
+       "modo": "plan",
+       "nombre": "Plan",
+       "resumen": "Sólo lee y propone un plan antes de cambiar nada"
+      },
+      {
+       "modo": "turbo",
+       "nombre": "Turbo",
+       "resumen": "Permite borrados forzados del proyecto sin confirmar. Mantiene el sandbox y los demás permisos."
+      },
+      {
+       "modo": "omitir",
+       "nombre": "Omitir permisos",
+       "resumen": "Aprueba todo sin preguntar, también fuera del sandbox",
+       "confirmar": true
+      }
+     ],
      "tokens": 0
     }
    },
@@ -44,7 +77,19 @@
     "recibido": {
      "version": 2,
      "tipo": "uso_sesion",
-     "tokens": 3
+     "tokens": 3,
+     "tokens_desglose": {
+      "entrada_nueva": 2,
+      "salida": 1,
+      "sin_medir": [
+       "cache_leidos",
+       "cache_escritos"
+      ]
+     },
+     "tokens_peticion": {
+      "entrada_nueva": 2,
+      "salida": 1
+     }
     }
    },
    {
@@ -53,8 +98,8 @@
      "tipo": "evento",
      "rol": "tool",
      "texto": "Inicio run_command · {'argv': ['git', 'ls-remote', 'https://ejemplo.com/Prueba-orden-red'], 'purpose': 'Ver las ramas remotas', 'needs_network': True}",
-     "hora": 1795539733.5804532,
-     "turno": "1a2748200aca47f9",
+     "hora": 1796333289.4235032,
+     "turno": "fb73b2bedb874bbf",
      "herramienta": {
       "nombre": "run_command",
       "fase": "inicio",
@@ -68,7 +113,7 @@
     "recibido": {
      "version": 2,
      "tipo": "permiso",
-     "id": "c58ad20a2a314b94b99b6e8568dc8d07",
+     "id": "baed75f149574ad691583f97286fbcd3",
      "argv": [
       "git",
       "ls-remote",
@@ -79,7 +124,7 @@
      "motivos": [
       "red"
      ],
-     "intento": "cc5501e5e33f4191",
+     "intento": "fc203595b4404c9f",
      "red": true,
      "para_sesion": true,
      "prefijo": [
@@ -103,7 +148,7 @@
     "recibido": {
      "version": 2,
      "tipo": "permiso_resuelto",
-     "id": "c58ad20a2a314b94b99b6e8568dc8d07",
+     "id": "baed75f149574ad691583f97286fbcd3",
      "aprobado": false,
      "motivo": "Sesión interrumpida"
     }
@@ -122,7 +167,15 @@
      "estado": "interrupted",
      "resumen": "Sesión interrumpida; puedes reanudarla.",
      "codigo_salida": 130,
-     "tokens": 3
+     "tokens": 3,
+     "tokens_desglose": {
+      "entrada_nueva": 2,
+      "salida": 1,
+      "sin_medir": [
+       "cache_leidos",
+       "cache_escritos"
+      ]
+     }
     }
    }
   ],
@@ -241,12 +294,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_9664beae6fc36d85",
+     "id": "m_99624e3aaa4aa634",
      "type": "hello",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 1,
-     "time": "2026-11-24T17:02:13.985Z",
+     "time": "2026-12-03T21:28:10.298Z",
      "payload": {
       "versions": [
        "0.3"
@@ -260,7 +313,7 @@
       ],
       "implementation": {
        "name": "alfalfa",
-       "version": "0.99.28"
+       "version": "0.101.0"
       }
      }
     }
@@ -268,12 +321,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_01cf7eb418e30ab7",
+     "id": "m_7eca3792663ddd08",
      "type": "session_started",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 2,
-     "time": "2026-11-24T17:02:13.985Z",
+     "time": "2026-12-03T21:28:10.298Z",
      "payload": {
       "version": "0.3",
       "profiles": [
@@ -285,7 +338,7 @@
       ],
       "agent": {
        "name": "alfalfa",
-       "version": "0.99.28"
+       "version": "0.101.0"
       }
      },
      "reply_to": "c_0000000000000001"
@@ -294,32 +347,66 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_ef4a45e11538f8eb",
+     "id": "m_3a05f1e9fcb4f822",
      "type": "alfalfa.session",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 3,
-     "time": "2026-11-24T17:02:13.985Z",
+     "time": "2026-12-03T21:28:10.301Z",
      "payload": {
-      "id": "6a270b21a1504f44",
+      "id": "00bbcd3c2d1745d4",
       "cwd": "/proyecto",
       "model": "deepseek-v4.1-flash:cloud",
       "effort": "medium",
       "mode": "auto",
       "context": "saving",
-      "tokens": 0
+      "modes": [
+       {
+        "mode": "auto",
+        "name": "Auto",
+        "summary": "Las órdenes normales corren en el sandbox; pregunta las peligrosas"
+       },
+       {
+        "mode": "manual",
+        "name": "Manual",
+        "summary": "Pregunta antes de cada cambio: órdenes y ediciones"
+       },
+       {
+        "mode": "accept_edits",
+        "name": "Aceptar ediciones",
+        "summary": "Edita sin preguntar; pregunta antes de cada orden"
+       },
+       {
+        "mode": "plan",
+        "name": "Plan",
+        "summary": "Sólo lee y propone un plan antes de cambiar nada"
+       },
+       {
+        "mode": "turbo",
+        "name": "Turbo",
+        "summary": "Permite borrados forzados del proyecto sin confirmar. Mantiene el sandbox y los demás permisos."
+       },
+       {
+        "mode": "bypass_permissions",
+        "name": "Omitir permisos",
+        "summary": "Aprueba todo sin preguntar, también fuera del sandbox",
+        "confirm": true
+       }
+      ],
+      "tokens": 0,
+      "rich_view": true
      }
     }
    },
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_d5b5cbc2cbc380aa",
+     "id": "m_c4b100ff2bd23c36",
      "type": "run_started",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 4,
-     "time": "2026-11-24T17:02:13.991Z",
+     "time": "2026-12-03T21:28:10.318Z",
      "payload": {
       "input_id": "c_0000000000000002"
      }
@@ -328,12 +415,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_4e98b370d0cc7786",
+     "id": "m_c1f79536e8908af6",
      "type": "alfalfa.awake",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 5,
-     "time": "2026-11-24T17:02:13.999Z",
+     "time": "2026-12-03T21:28:10.336Z",
      "payload": {
       "active": true
      }
@@ -342,14 +429,14 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_fc6a3eb39eab016e",
+     "id": "m_c50d24f1ce079944",
      "type": "usage",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 6,
-     "time": "2026-11-24T17:02:14.050Z",
+     "time": "2026-12-03T21:28:10.739Z",
      "payload": {
-      "run_id": "m_d5b5cbc2cbc380aa",
+      "run_id": "m_c4b100ff2bd23c36",
       "context_tokens": 2,
       "context_limit": 1048576
      }
@@ -358,17 +445,17 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_8436f2697b8b8356",
+     "id": "m_1682812d6fdd49f5",
      "type": "alfalfa.context",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 7,
-     "time": "2026-11-24T17:02:14.050Z",
+     "time": "2026-12-03T21:28:10.739Z",
      "payload": {
       "tokens": 2,
       "limit": 1048576,
       "breakdown": {
-       "system": 0,
+       "system": 1,
        "tools": 1,
        "mcp": 0,
        "messages": 0,
@@ -383,15 +470,27 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_dbd33e660a83e7e3",
+     "id": "m_2cf1c111f3bffeac",
      "type": "usage",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 8,
-     "time": "2026-11-24T17:02:14.050Z",
+     "time": "2026-12-03T21:28:10.739Z",
      "payload": {
       "alfalfa": {
-       "total_tokens": 3
+       "total_tokens": 3,
+       "token_breakdown": {
+        "uncached_input": 2,
+        "output": 1,
+        "unmeasured": [
+         "cache_read",
+         "cache_written"
+        ]
+       },
+       "request_tokens": {
+        "uncached_input": 2,
+        "output": 1
+       }
       }
      }
     }
@@ -399,14 +498,14 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_0bed2f1ab7fdf2f4",
+     "id": "m_f67b1d0cd9e7c0d2",
      "type": "tool_start",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 9,
-     "time": "2026-11-24T17:02:14.055Z",
+     "time": "2026-12-03T21:28:10.753Z",
      "payload": {
-      "run_id": "m_d5b5cbc2cbc380aa",
+      "run_id": "m_c4b100ff2bd23c36",
       "name": "run_command",
       "arguments": {
        "argv": [
@@ -428,7 +527,7 @@
         "ongoing": "Viendo las ramas remotas",
         "command": "git ls-remote https://ejemplo.com/Prueba-orden-red"
        },
-       "turn": "f5d56989ac884282"
+       "turn": "ed11a0f7d0804f8d"
       }
      }
     }
@@ -436,15 +535,15 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_bc51a5f02bc530a1",
+     "id": "m_3f73be19d6d426b6",
      "type": "approval_request",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 10,
-     "time": "2026-11-24T17:02:14.067Z",
+     "time": "2026-12-03T21:28:10.789Z",
      "payload": {
-      "run_id": "m_d5b5cbc2cbc380aa",
-      "tool_call_id": "m_0bed2f1ab7fdf2f4",
+      "run_id": "m_c4b100ff2bd23c36",
+      "tool_call_id": "m_f67b1d0cd9e7c0d2",
       "name": "run_command",
       "arguments": {
        "argv": [
@@ -472,7 +571,7 @@
        "reasons": [
         "network"
        ],
-       "attempt": "01399294f4344fc6",
+       "attempt": "6892490835424834",
        "network": true,
        "prefix": [
         "git",
@@ -504,28 +603,28 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_94187b1d783b667a",
+     "id": "m_edb157e21b88a1d8",
      "type": "approval_result",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 11,
-     "time": "2026-11-24T17:02:14.068Z",
+     "time": "2026-12-03T21:28:10.792Z",
      "payload": {
       "decision": "cancelled",
       "reason": "Sesión interrumpida"
      },
-     "reply_to": "m_bc51a5f02bc530a1"
+     "reply_to": "m_3f73be19d6d426b6"
     }
    },
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_71176e5113f4891d",
+     "id": "m_8da5a78507c0f64a",
      "type": "alfalfa.awake",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 12,
-     "time": "2026-11-24T17:02:14.085Z",
+     "time": "2026-12-03T21:28:10.811Z",
      "payload": {
       "active": false
      }
@@ -534,14 +633,14 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_a39e926d74c2903f",
+     "id": "m_e023f88810464b1b",
      "type": "tool_end",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 13,
-     "time": "2026-11-24T17:02:14.087Z",
+     "time": "2026-12-03T21:28:10.817Z",
      "payload": {
-      "tool_call_id": "m_0bed2f1ab7fdf2f4",
+      "tool_call_id": "m_f67b1d0cd9e7c0d2",
       "status": "cancelled"
      }
     }
@@ -549,14 +648,14 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_396501de6923d1c5",
+     "id": "m_38134f0b5ed02bc1",
      "type": "run_finished",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 14,
-     "time": "2026-11-24T17:02:14.087Z",
+     "time": "2026-12-03T21:28:10.817Z",
      "payload": {
-      "run_id": "m_d5b5cbc2cbc380aa",
+      "run_id": "m_c4b100ff2bd23c36",
       "outcome": "interrupted"
      }
     }
@@ -564,19 +663,27 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_4df855339ce153cf",
+     "id": "m_40221ca7569d7563",
      "type": "close",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 15,
-     "time": "2026-11-24T17:02:14.087Z",
+     "time": "2026-12-03T21:28:10.817Z",
      "payload": {
       "reason": "Sesión interrumpida; puedes reanudarla.",
       "alfalfa": {
        "status": "interrupted",
        "summary": "Sesión interrumpida; puedes reanudarla.",
        "exit_code": 130,
-       "tokens": 3
+       "tokens": 3,
+       "token_breakdown": {
+        "uncached_input": 2,
+        "output": 1,
+        "unmeasured": [
+         "cache_read",
+         "cache_written"
+        ]
+       }
       }
      }
     }

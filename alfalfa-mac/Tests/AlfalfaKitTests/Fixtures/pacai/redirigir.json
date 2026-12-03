@@ -6,12 +6,45 @@
     "recibido": {
      "version": 2,
      "tipo": "sesion",
-     "id": "c33ab2b38154442b",
+     "id": "40c1228c77eb4393",
      "cwd": "/proyecto",
      "modelo": "deepseek-v4.1-flash:cloud",
      "esfuerzo": "medium",
      "modo": "auto",
      "contexto": "ahorro",
+     "modos": [
+      {
+       "modo": "auto",
+       "nombre": "Auto",
+       "resumen": "Las órdenes normales corren en el sandbox; pregunta las peligrosas"
+      },
+      {
+       "modo": "manual",
+       "nombre": "Manual",
+       "resumen": "Pregunta antes de cada cambio: órdenes y ediciones"
+      },
+      {
+       "modo": "ediciones",
+       "nombre": "Aceptar ediciones",
+       "resumen": "Edita sin preguntar; pregunta antes de cada orden"
+      },
+      {
+       "modo": "plan",
+       "nombre": "Plan",
+       "resumen": "Sólo lee y propone un plan antes de cambiar nada"
+      },
+      {
+       "modo": "turbo",
+       "nombre": "Turbo",
+       "resumen": "Permite borrados forzados del proyecto sin confirmar. Mantiene el sandbox y los demás permisos."
+      },
+      {
+       "modo": "omitir",
+       "nombre": "Omitir permisos",
+       "resumen": "Aprueba todo sin preguntar, también fuera del sandbox",
+       "confirmar": true
+      }
+     ],
      "tokens": 0
     }
    },
@@ -44,7 +77,19 @@
     "recibido": {
      "version": 2,
      "tipo": "uso_sesion",
-     "tokens": 3
+     "tokens": 3,
+     "tokens_desglose": {
+      "entrada_nueva": 2,
+      "salida": 1,
+      "sin_medir": [
+       "cache_leidos",
+       "cache_escritos"
+      ]
+     },
+     "tokens_peticion": {
+      "entrada_nueva": 2,
+      "salida": 1
+     }
     }
    },
    {
@@ -53,8 +98,8 @@
      "tipo": "evento",
      "rol": "tool",
      "texto": "Inicio run_command · {'argv': ['sleep', '3'], 'purpose': 'Esperar'}",
-     "hora": 1795539741.944674,
-     "turno": "0e613c8998c747bc",
+     "hora": 1796333301.937593,
+     "turno": "1bd124dd0c704f44",
      "herramienta": {
       "nombre": "run_command",
       "fase": "inicio",
@@ -93,9 +138,9 @@
      "version": 2,
      "tipo": "evento",
      "rol": "tool",
-     "texto": "run_command\n{\"exit_code\": 0, \"output\": \"\", \"truncated\": false, \"output_storage_truncated\": false, \"execution_complete\": true, \"sandbox\": \"seatbelt\", \"intento\": \"026fba2f1c0e4a8e\", \"permisos\": [], \"red\": false, \"argv\": [\"sleep\", \"3\"], \"cwd\": \"/proyecto\", \"purpose\": \"Esperar\", \"classification\": {\"status\": \"passed\", \"disposition\": \"pass\", \"cause\": \"exit_zero\", \"message\": \"La operación terminó con código 0.\"}, \"operation_id\": \"operation-000001\"}",
-     "hora": 1795539745.031713,
-     "turno": "0e613c8998c747bc",
+     "texto": "run_command\n{\"exit_code\": 0, \"output\": \"\", \"truncated\": false, \"output_storage_truncated\": false, \"execution_complete\": true, \"sandbox\": \"seatbelt\", \"intento\": \"e3ce2b5835ac48e7\", \"permisos\": [], \"red\": false, \"red_por_dominio\": true, \"argv\": [\"sleep\", \"3\"], \"cwd\": \"/proyecto\", \"purpose\": \"Esperar\", \"classification\": {\"status\": \"passed\", \"disposition\": \"pass\", \"cause\": \"exit_zero\", \"message\": \"La operación terminó con código 0.\"}, \"operation_id\": \"operation-000001\"}",
+     "hora": 1796333305.110698,
+     "turno": "1bd124dd0c704f44",
      "herramienta": {
       "nombre": "run_command",
       "fase": "fin",
@@ -113,9 +158,9 @@
      "tipo": "evento",
      "rol": "user",
      "texto": "mira esto ya",
-     "hora": 1795539745.0368,
+     "hora": 1796333305.1281128,
      "id_cola": "cola-cinco-0005",
-     "turno": "0e613c8998c747bc"
+     "turno": "1bd124dd0c704f44"
     }
    },
    {
@@ -140,7 +185,19 @@
     "recibido": {
      "version": 2,
      "tipo": "uso_sesion",
-     "tokens": 6
+     "tokens": 6,
+     "tokens_desglose": {
+      "entrada_nueva": 4,
+      "salida": 2,
+      "sin_medir": [
+       "cache_leidos",
+       "cache_escritos"
+      ]
+     },
+     "tokens_peticion": {
+      "entrada_nueva": 2,
+      "salida": 1
+     }
     }
    },
    {
@@ -149,8 +206,8 @@
      "tipo": "evento",
      "rol": "agent",
      "texto": "Hecho: mira esto ya",
-     "hora": 1795539745.041955,
-     "turno": "0e613c8998c747bc"
+     "hora": 1796333305.1433558,
+     "turno": "1bd124dd0c704f44"
     }
    },
    {
@@ -168,8 +225,24 @@
      "resumen": "Hecho: mira esto ya",
      "codigo_salida": 0,
      "tokens": 6,
-     "turno": "0e613c8998c747bc",
-     "tokens_turno": 6
+     "turno": "1bd124dd0c704f44",
+     "tokens_turno": 6,
+     "tokens_desglose_turno": {
+      "entrada_nueva": 4,
+      "salida": 2,
+      "sin_medir": [
+       "cache_leidos",
+       "cache_escritos"
+      ]
+     },
+     "tokens_desglose": {
+      "entrada_nueva": 4,
+      "salida": 2,
+      "sin_medir": [
+       "cache_leidos",
+       "cache_escritos"
+      ]
+     }
     }
    },
    {
@@ -179,7 +252,15 @@
      "estado": "completed",
      "resumen": "Hecho: mira esto ya",
      "codigo_salida": 0,
-     "tokens": 6
+     "tokens": 6,
+     "tokens_desglose": {
+      "entrada_nueva": 4,
+      "salida": 2,
+      "sin_medir": [
+       "cache_leidos",
+       "cache_escritos"
+      ]
+     }
     }
    }
   ],
@@ -298,12 +379,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_96b98c618a4a554b",
+     "id": "m_a30d652a17fe1967",
      "type": "hello",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 1,
-     "time": "2026-11-24T17:02:25.467Z",
+     "time": "2026-12-03T21:28:26.325Z",
      "payload": {
       "versions": [
        "0.3"
@@ -317,7 +398,7 @@
       ],
       "implementation": {
        "name": "alfalfa",
-       "version": "0.99.28"
+       "version": "0.101.0"
       }
      }
     }
@@ -325,12 +406,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_c4d91204e8210d96",
+     "id": "m_fd2bc43e53807e70",
      "type": "session_started",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 2,
-     "time": "2026-11-24T17:02:25.467Z",
+     "time": "2026-12-03T21:28:26.325Z",
      "payload": {
       "version": "0.3",
       "profiles": [
@@ -342,7 +423,7 @@
       ],
       "agent": {
        "name": "alfalfa",
-       "version": "0.99.28"
+       "version": "0.101.0"
       }
      },
      "reply_to": "c_0000000000000001"
@@ -351,32 +432,66 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_94aab97f46312dc8",
+     "id": "m_444a46802d126580",
      "type": "alfalfa.session",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 3,
-     "time": "2026-11-24T17:02:25.468Z",
+     "time": "2026-12-03T21:28:26.327Z",
      "payload": {
-      "id": "83a04861bc5c4010",
+      "id": "43f4bbecedc3431c",
       "cwd": "/proyecto",
       "model": "deepseek-v4.1-flash:cloud",
       "effort": "medium",
       "mode": "auto",
       "context": "saving",
-      "tokens": 0
+      "modes": [
+       {
+        "mode": "auto",
+        "name": "Auto",
+        "summary": "Las órdenes normales corren en el sandbox; pregunta las peligrosas"
+       },
+       {
+        "mode": "manual",
+        "name": "Manual",
+        "summary": "Pregunta antes de cada cambio: órdenes y ediciones"
+       },
+       {
+        "mode": "accept_edits",
+        "name": "Aceptar ediciones",
+        "summary": "Edita sin preguntar; pregunta antes de cada orden"
+       },
+       {
+        "mode": "plan",
+        "name": "Plan",
+        "summary": "Sólo lee y propone un plan antes de cambiar nada"
+       },
+       {
+        "mode": "turbo",
+        "name": "Turbo",
+        "summary": "Permite borrados forzados del proyecto sin confirmar. Mantiene el sandbox y los demás permisos."
+       },
+       {
+        "mode": "bypass_permissions",
+        "name": "Omitir permisos",
+        "summary": "Aprueba todo sin preguntar, también fuera del sandbox",
+        "confirm": true
+       }
+      ],
+      "tokens": 0,
+      "rich_view": true
      }
     }
    },
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_e1b8d7d9638deeda",
+     "id": "m_959554613eac5871",
      "type": "run_started",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 4,
-     "time": "2026-11-24T17:02:25.474Z",
+     "time": "2026-12-03T21:28:26.339Z",
      "payload": {
       "input_id": "c_0000000000000002"
      }
@@ -385,12 +500,12 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_aa0d8e53a397d68f",
+     "id": "m_596e66748747a9ab",
      "type": "alfalfa.awake",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 5,
-     "time": "2026-11-24T17:02:25.482Z",
+     "time": "2026-12-03T21:28:26.351Z",
      "payload": {
       "active": true
      }
@@ -399,14 +514,14 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_36df4d32b25cd755",
+     "id": "m_76902d9ec40bf013",
      "type": "usage",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 6,
-     "time": "2026-11-24T17:02:25.534Z",
+     "time": "2026-12-03T21:28:26.513Z",
      "payload": {
-      "run_id": "m_e1b8d7d9638deeda",
+      "run_id": "m_959554613eac5871",
       "context_tokens": 2,
       "context_limit": 1048576
      }
@@ -415,17 +530,17 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_51509757510de7f9",
+     "id": "m_a8711f264ecf906f",
      "type": "alfalfa.context",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 7,
-     "time": "2026-11-24T17:02:25.534Z",
+     "time": "2026-12-03T21:28:26.513Z",
      "payload": {
       "tokens": 2,
       "limit": 1048576,
       "breakdown": {
-       "system": 0,
+       "system": 1,
        "tools": 1,
        "mcp": 0,
        "messages": 0,
@@ -440,15 +555,27 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_95ce32eaec1fa8db",
+     "id": "m_92290c73264645d8",
      "type": "usage",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 8,
-     "time": "2026-11-24T17:02:25.534Z",
+     "time": "2026-12-03T21:28:26.513Z",
      "payload": {
       "alfalfa": {
-       "total_tokens": 3
+       "total_tokens": 3,
+       "token_breakdown": {
+        "uncached_input": 2,
+        "output": 1,
+        "unmeasured": [
+         "cache_read",
+         "cache_written"
+        ]
+       },
+       "request_tokens": {
+        "uncached_input": 2,
+        "output": 1
+       }
       }
      }
     }
@@ -456,14 +583,14 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_d8f8bdedbc6cce25",
+     "id": "m_d671613c6b6d95e6",
      "type": "tool_start",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 9,
-     "time": "2026-11-24T17:02:25.538Z",
+     "time": "2026-12-03T21:28:26.521Z",
      "payload": {
-      "run_id": "m_e1b8d7d9638deeda",
+      "run_id": "m_959554613eac5871",
       "name": "run_command",
       "arguments": {
        "argv": [
@@ -483,7 +610,7 @@
         "ongoing": "Esperando",
         "command": "sleep 3"
        },
-       "turn": "531f4a271afe4b74"
+       "turn": "21fe78507793487c"
       }
      }
     }
@@ -511,7 +638,7 @@
         }
        ],
        "mode": "steer",
-       "run_id": "m_e1b8d7d9638deeda",
+       "run_id": "m_959554613eac5871",
        "alfalfa": {
         "redirect": false
        }
@@ -539,19 +666,19 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_ee1584313fae0ef2",
+     "id": "m_2f6d2ce29db894f9",
      "type": "tool_end",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 10,
-     "time": "2026-11-24T17:02:28.599Z",
+     "time": "2026-12-03T21:28:29.615Z",
      "payload": {
-      "tool_call_id": "m_d8f8bdedbc6cce25",
+      "tool_call_id": "m_d671613c6b6d95e6",
       "status": "success",
       "output": [
        {
         "type": "text",
-        "text": "{\"exit_code\": 0, \"output\": \"\", \"truncated\": false, \"output_storage_truncated\": false, \"execution_complete\": true, \"sandbox\": \"seatbelt\", \"intento\": \"7c927928056a480a\", \"permisos\": [], \"red\": false, \"argv\": [\"sleep\", \"3\"], \"cwd\": \"/proyecto\", \"purpose\": \"Esperar\", \"classification\": {\"status\": \"passed\", \"disposition\": \"pass\", \"cause\": \"exit_zero\", \"message\": \"La operación terminó con código 0.\"}, \"operation_id\": \"operation-000001\"}"
+        "text": "{\"exit_code\": 0, \"output\": \"\", \"truncated\": false, \"output_storage_truncated\": false, \"execution_complete\": true, \"sandbox\": \"seatbelt\", \"intento\": \"d017ab433d8b4802\", \"permisos\": [], \"red\": false, \"red_por_dominio\": true, \"argv\": [\"sleep\", \"3\"], \"cwd\": \"/proyecto\", \"purpose\": \"Esperar\", \"classification\": {\"status\": \"passed\", \"disposition\": \"pass\", \"cause\": \"exit_zero\", \"message\": \"La operación terminó con código 0.\"}, \"operation_id\": \"operation-000001\"}"
        }
       ],
       "alfalfa": {
@@ -564,7 +691,7 @@
          "status": "passed"
         }
        },
-       "turn": "531f4a271afe4b74"
+       "turn": "21fe78507793487c"
       }
      }
     }
@@ -572,30 +699,30 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_8b10e79c03eeb4bb",
+     "id": "m_bcac576d32d62e37",
      "type": "alfalfa.user_message",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 11,
-     "time": "2026-11-24T17:02:28.604Z",
+     "time": "2026-12-03T21:28:29.627Z",
      "payload": {
       "text": "mira esto ya",
       "input_id": "cola-cinco-0005",
-      "turn": "531f4a271afe4b74"
+      "turn": "21fe78507793487c"
      }
     }
    },
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_de858dd85a1b5fc5",
+     "id": "m_340107a168fe4ead",
      "type": "usage",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 12,
-     "time": "2026-11-24T17:02:28.606Z",
+     "time": "2026-12-03T21:28:29.633Z",
      "payload": {
-      "run_id": "m_e1b8d7d9638deeda",
+      "run_id": "m_959554613eac5871",
       "context_tokens": 2,
       "context_limit": 1048576
      }
@@ -604,17 +731,17 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_e445065c4658a35b",
+     "id": "m_63cb9aab2545b9c2",
      "type": "alfalfa.context",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 13,
-     "time": "2026-11-24T17:02:28.606Z",
+     "time": "2026-12-03T21:28:29.633Z",
      "payload": {
       "tokens": 2,
       "limit": 1048576,
       "breakdown": {
-       "system": 0,
+       "system": 1,
        "tools": 1,
        "mcp": 0,
        "messages": 0,
@@ -629,15 +756,27 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_764c9d211ebcbfa7",
+     "id": "m_c82b395724acc971",
      "type": "usage",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 14,
-     "time": "2026-11-24T17:02:28.607Z",
+     "time": "2026-12-03T21:28:29.633Z",
      "payload": {
       "alfalfa": {
-       "total_tokens": 6
+       "total_tokens": 6,
+       "token_breakdown": {
+        "uncached_input": 4,
+        "output": 2,
+        "unmeasured": [
+         "cache_read",
+         "cache_written"
+        ]
+       },
+       "request_tokens": {
+        "uncached_input": 2,
+        "output": 1
+       }
       }
      }
     }
@@ -645,17 +784,17 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_773b8f7dca6a2cda",
+     "id": "m_d70012d57440bfe1",
      "type": "message_start",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 15,
-     "time": "2026-11-24T17:02:28.608Z",
+     "time": "2026-12-03T21:28:29.637Z",
      "payload": {
-      "run_id": "m_e1b8d7d9638deeda",
+      "run_id": "m_959554613eac5871",
       "role": "assistant",
       "alfalfa": {
-       "turn": "531f4a271afe4b74"
+       "turn": "21fe78507793487c"
       }
      }
     }
@@ -663,14 +802,14 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_28fc8f1e123dbb1e",
+     "id": "m_224d6f5cb464f4e7",
      "type": "message_delta",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 16,
-     "time": "2026-11-24T17:02:28.608Z",
+     "time": "2026-12-03T21:28:29.638Z",
      "payload": {
-      "message_id": "m_773b8f7dca6a2cda",
+      "message_id": "m_d70012d57440bfe1",
       "blocks": [
        {
         "type": "text",
@@ -683,26 +822,26 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_af7b639f82e679f7",
+     "id": "m_088d4df76953cb45",
      "type": "message_end",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 17,
-     "time": "2026-11-24T17:02:28.608Z",
+     "time": "2026-12-03T21:28:29.638Z",
      "payload": {
-      "message_id": "m_773b8f7dca6a2cda"
+      "message_id": "m_d70012d57440bfe1"
      }
     }
    },
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_fd8e1ceda006fbf7",
+     "id": "m_0e41a200112ed68a",
      "type": "alfalfa.awake",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 18,
-     "time": "2026-11-24T17:02:28.628Z",
+     "time": "2026-12-03T21:28:29.653Z",
      "payload": {
       "active": false
      }
@@ -711,14 +850,14 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_930af6ebb72ae3af",
+     "id": "m_a9862f7c0d9b9ce5",
      "type": "usage",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 19,
-     "time": "2026-11-24T17:02:28.628Z",
+     "time": "2026-12-03T21:28:29.654Z",
      "payload": {
-      "run_id": "m_e1b8d7d9638deeda",
+      "run_id": "m_959554613eac5871",
       "alfalfa": {
        "turn_tokens": 6
       }
@@ -728,34 +867,50 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_27b4da885a3d19af",
+     "id": "m_816cc47c2f87b682",
      "type": "alfalfa.closing",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 20,
-     "time": "2026-11-24T17:02:28.628Z",
+     "time": "2026-12-03T21:28:29.654Z",
      "payload": {
-      "run_id": "m_e1b8d7d9638deeda",
+      "run_id": "m_959554613eac5871",
       "status": "completed",
       "summary": "Hecho: mira esto ya",
       "exit_code": 0,
       "tokens": 6,
-      "turn": "531f4a271afe4b74",
-      "turn_tokens": 6
+      "turn": "21fe78507793487c",
+      "turn_tokens": 6,
+      "turn_token_breakdown": {
+       "uncached_input": 4,
+       "output": 2,
+       "unmeasured": [
+        "cache_read",
+        "cache_written"
+       ]
+      },
+      "token_breakdown": {
+       "uncached_input": 4,
+       "output": 2,
+       "unmeasured": [
+        "cache_read",
+        "cache_written"
+       ]
+      }
      }
     }
    },
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_28ecd817c5800014",
+     "id": "m_d577289ef0b1f8a0",
      "type": "run_finished",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 21,
-     "time": "2026-11-24T17:02:28.628Z",
+     "time": "2026-12-03T21:28:29.654Z",
      "payload": {
-      "run_id": "m_e1b8d7d9638deeda",
+      "run_id": "m_959554613eac5871",
       "outcome": "success"
      }
     }
@@ -763,19 +918,27 @@
    {
     "recibido": {
      "pacai": "0.3",
-     "id": "m_319cbf60f59c8877",
+     "id": "m_cb83ed2751e54374",
      "type": "close",
      "session": "s_0123456789abcdef0123456789abcdef",
      "sender": "agent",
      "seq": 22,
-     "time": "2026-11-24T17:02:28.634Z",
+     "time": "2026-12-03T21:28:29.666Z",
      "payload": {
       "reason": "Hecho: mira esto ya",
       "alfalfa": {
        "status": "completed",
        "summary": "Hecho: mira esto ya",
        "exit_code": 0,
-       "tokens": 6
+       "tokens": 6,
+       "token_breakdown": {
+        "uncached_input": 4,
+        "output": 2,
+        "unmeasured": [
+         "cache_read",
+         "cache_written"
+        ]
+       }
       }
      }
     }
