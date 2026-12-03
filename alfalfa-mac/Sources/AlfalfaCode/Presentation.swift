@@ -20,7 +20,8 @@ enum Presentation {
     }
 
     /// Estado guardado en disco de una sesión que esta app no tiene abierta.
-    static func stored(_ state: String) -> (label: String, tone: SidebarRow.Tone) {
+    static func stored(_ state: String, waiting: SessionWait? = nil) -> (label: String, tone: SidebarRow.Tone) {
+        if waiting != nil { return ("te espera", .attention) }
         switch state {
         case "completed": return ("completada", .done)
         case "failed": return ("fallida", .problem)

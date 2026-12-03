@@ -20,6 +20,8 @@ public struct SessionSummary: Equatable, Identifiable, Sendable {
     /// Coste estimado en USD con los precios de models.dev; nil sin precio conocido.
     public var cost: Double?
     public var brainstorm: BrainstormConfiguration? = nil
+    /// Lo que espera de ti ahora, si trabaja en otro proceso; nil si no espera nada.
+    public var waiting: SessionWait? = nil
 
     /// El título propio si lo hay; si no, el encargo.
     public var displayTitle: String? { title ?? task }

@@ -406,7 +406,7 @@ struct PastSessionInfo: View {
 
     var body: some View {
         if let summary = model.summaries.first(where: { $0.id == summaryID }) {
-            let (label, _) = Presentation.stored(summary.state)
+            let (label, _) = Presentation.stored(summary.state, waiting: summary.waiting)
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 10) {

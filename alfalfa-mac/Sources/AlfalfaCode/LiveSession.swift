@@ -96,6 +96,8 @@ final class LiveSession: ObservableObject, Identifiable {
     @Published private(set) var resumableWithoutMessage = false
     /// Otro proceso (la terminal, un cliente PACAI…) la tiene en marcha: se mira, pero no se reanuda ni se le escribe.
     @Published var runningElsewhere = false
+    /// Lo que espera de ti la sesión que trabaja en otro proceso.
+    @Published var externalWait: SessionWait?
     /// Mientras trabaja fuera: su transcripción, para añadir cada paso nuevo según llega.
     var externalLog: SessionLogTail?
 

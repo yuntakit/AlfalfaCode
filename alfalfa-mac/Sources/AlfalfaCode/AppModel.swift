@@ -228,6 +228,7 @@ final class AppModel: ObservableObject {
 
     /// Vigila la carpeta de sesiones del motor: lo que cambia fuera de la app (un encargo lanzado desde la terminal o
     /// un cliente PACAI) se ve sin reabrirla.
+    private let waitingNotifier = WaitingNotifier()
     private var sessionsWatcher: SessionsWatcher?
     private var refreshingSessions = false
     private var touchedSessions: Set<String> = []
@@ -238,6 +239,19 @@ final class AppModel: ObservableObject {
             MainActor.assumeIsolated { self?.sessionsChanged(ids) }
         }
         if watcher.start() { sessionsWatcher = watcher }
+        waitingNotifier.start { [weak self] in self?.waitingSessions ?? [] }
+    }
+
+    /// Las sesiones que esperan tu respuesta: las de esta app y las que trabajan en otro proceso.
+    private var waitingSessions: [(id: String, since: Double?, title: String)] {
+        let own = live.filter { $0.timeline.status == .waitingPermission }
+            .map { (id: $0.id.uuidString, since: Double?.none, title: $0.title) }
+        let liveIDs = Set(live.compactMap(\.sessionID))
+        let others = summaries.filter { !liveIDs.contains($0.id) }.compactMap { summary in
+            summary.waiting.map { (id: summary.id, since: Double?.some($0.since),
+                                   title: summary.displayTitle ?? "Sesión \(summary.id)") }
+        }
+        return own + others
     }
 
     private func sessionsChanged(_ ids: Set<String>) {
@@ -278,6 +292,7 @@ final class AppModel: ObservableObject {
                 guard let summary = summaries.first(where: { $0.id == id }) else { continue }
                 let wasRunning = session.runningElsewhere
                 session.runningElsewhere = summary.isRunningElsewhere
+                session.externalWait = summary.waiting
                 if session.runningElsewhere { session.updateExternalTotals(tokens: summary.tokens, cost: summary.cost) }
                 // Los pasos llegan por la transcripción (`followExternal`). El historial entero, sólo al empezar o
                 // terminar fuera (para ver el final y poder continuarla) o si se perdió el hilo de la transcripción.
@@ -660,6 +675,7 @@ final class AppModel: ObservableObject {
         session.pendingDraft = pendingDrafts.removeValue(forKey: summary.id)
         session.searchAnchor = pendingAnchors.removeValue(forKey: summary.id)
         session.runningElsewhere = summary.isRunningElsewhere
+        session.externalWait = summary.waiting
         let resumable = Presentation.resumable(summary.state)
         Task { await loadHistory(summary.id, into: session, launcher: launcher, resumable: resumable) }
     }
@@ -841,7 +857,7 @@ final class AppModel: ObservableObject {
             rows[session.cwd.path, default: []].append(row(for: session, stored: session.sessionID.flatMap { byID[$0] }))
         }
         for summary in summaries where !liveIDs.contains(summary.id) {
-            let (label, tone) = Presentation.stored(summary.state)
+            let (label, tone) = Presentation.stored(summary.state, waiting: summary.waiting)
             rows[summary.cwd ?? "Sin carpeta", default: []].append(
                 SidebarRow(id: summary.id, title: summary.displayTitle ?? "Sesión \(summary.id)", status: label,
                            tone: tone, route: .past(summary.id), date: summary.date, sessionID: summary.id,

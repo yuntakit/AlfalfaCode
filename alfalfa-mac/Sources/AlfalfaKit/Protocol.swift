@@ -1245,7 +1245,7 @@ public enum AlfalfaMessage: Equatable, Sendable {
                               title: text(row["titulo"]), pinned: bool(row["fijada"]) ?? false,
                               archived: bool(row["archivada"]) ?? false, mode: text(row["modo"]),
                               parent: text(row["padre"]), cost: amount(row["coste"]),
-                              brainstorm: brainstormSummary(row))
+                              brainstorm: brainstormSummary(row), waiting: SessionWait(object: row["te_espera"]))
     }
 
     private static func brainstormSummary(_ row: [String: Any]) -> BrainstormConfiguration? {

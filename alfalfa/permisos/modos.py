@@ -18,6 +18,7 @@ cambiar entre turnos.
 from __future__ import annotations
 
 import re
+import time
 
 AUTO, MANUAL, EDICIONES, PLAN, TURBO, OMITIR = 'auto', 'manual', 'ediciones', 'plan', 'turbo', 'omitir'
 MODOS = (AUTO, MANUAL, EDICIONES, PLAN, TURBO, OMITIR)
@@ -121,4 +122,51 @@ class AprobacionConModo:
             self.manager.event(self.manager.task, 'system',
                                'Aprobado por el modo Omitir permisos' + origen + ': ' + orden[:300])
             return None
-        return await self.interior(args)
+        with _Espera(self.manager, args):
+            return await self.interior(args)
+
+
+class _Espera:
+    """Apunta en la sesión (`task['espera']`) que espera una respuesta, para que se vea también desde otro proceso:
+    la app sólo podía decir «En marcha en otro proceso» mientras un permiso llevaba media hora sin contestar. Al
+    segundo, para no escribir por lo que se concede solo. El estado de la sesión no cambia."""
+
+    RETRASO = 1.0
+
+    def __init__(self, manager, args):
+        self.manager, self.args, self.plazo, self.fila = manager, args, None, None
+
+    def __enter__(self):
+        import asyncio
+        if isinstance(getattr(self.manager, 'esperas', None), list):
+            self.plazo = asyncio.get_running_loop().call_later(self.RETRASO, self._apuntar)
+        return self
+
+    def _apuntar(self):
+        self.fila = {'desde': time.time() - self.RETRASO, 'proposito': str(self.args.get('purpose') or '')[:200],
+                     'motivo': str(self.args.get('motivo') or '')[:60]}
+        transport = getattr(self.manager, 'transport', None)
+        if transport is not None:
+            transport.limpiar_en_sitio(self.fila)
+        self.manager.esperas.append(self.fila)
+        self._guardar()
+
+    def _guardar(self):
+        """La más antigua manda: es la que más lleva parada."""
+        esperas, task = self.manager.esperas, self.manager.task
+        if esperas:
+            task['espera'] = dict(esperas[0], cuantas=len(esperas))
+        else:
+            task.pop('espera', None)
+        try:
+            self.manager.save()
+        except (OSError, ValueError):
+            pass  # sin poder apuntarlo, el permiso se pide igual
+
+    def __exit__(self, *_):
+        if self.plazo is not None:
+            self.plazo.cancel()
+        if self.fila is not None:
+            self.manager.esperas[:] = [f for f in self.manager.esperas if f is not self.fila]
+            self._guardar()
+        return False

@@ -98,7 +98,12 @@ struct SessionView: View {
     }
 
     @ViewBuilder private var dormantHint: some View {
-        if session.runningElsewhere {
+        if session.runningElsewhere, let wait = session.externalWait {
+            Label(wait.text, systemImage: "hand.raised")
+                .font(.system(size: 12)).foregroundStyle(Theme.warning).lineLimit(1)
+                .help("Trabaja en otro proceso y espera una respuesta. Contéstala donde la lanzaste "
+                      + "(la terminal, Claude Code…): \(wait.text)")
+        } else if session.runningElsewhere {
             Label("En marcha en otro proceso", systemImage: "arrow.triangle.2.circlepath")
                 .font(.system(size: 12)).foregroundStyle(Theme.secondary)
                 .help("Un encargo lanzado fuera de la app (la terminal, Claude Code…) trabaja en esta sesión. "

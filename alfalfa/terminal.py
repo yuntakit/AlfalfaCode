@@ -462,6 +462,9 @@ class TerminalManager:
             if transport:
                 self.approval = transport.approval(self.task['cwd'], auto)
             # «Omitir permisos» concede sin preguntar; los demás modos deciden antes, en la política.
+            # Lo que espera respuesta ahora (`_Espera`); un proceso que murió esperando no deja la marca.
+            self.esperas = []
+            self.task.pop('espera', None)
             self.approval = modos.AprobacionConModo(self.approval, self)
             # Reglas de órdenes del usuario ($ALFALFA_HOME/reglas.toml): un archivo
             # inválido no arranca la sesión, para no perder una prohibición en silencio.

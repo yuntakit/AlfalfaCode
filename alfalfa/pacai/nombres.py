@@ -116,6 +116,7 @@ CAMPOS = {
     'tokens_desglose': 'token_breakdown', 'tokens_peticion': 'request_tokens',
     'tokens_desglose_turno': 'turn_token_breakdown', 'equivalente_api': 'api_equivalent',
     'entrada_nueva': 'uncached_input',
+    'te_espera': 'waiting_for', 'cuantas': 'count',
     'cache_leidos': 'cache_read', 'cache_escritos': 'cache_written', 'sin_desglose': 'unclassified',
     'sin_medir': 'unmeasured', 'es_minimo': 'is_minimum',
     'titulo': 'title', 'tokens_contados': 'counted_tokens', 'tokens_sesion': 'session_tokens',

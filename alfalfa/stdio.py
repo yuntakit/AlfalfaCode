@@ -1217,6 +1217,10 @@ def sessions():
                 if row['estado'] in ('running', 'waiting', 'starting') and not _en_ejecucion(directory):
                     # Nadie tiene su cerrojo: el proceso que la dejó así ya no existe.
                     row['estado'] = 'interrupted'
+                elif row['estado'] == 'running' and isinstance(task.get('espera'), dict):
+                    # Espera una respuesta: `desde`, `proposito`, `motivo` y `cuantas`. El estado sigue
+                    # siendo `running`, como lo leen los clientes de antes.
+                    row['te_espera'] = task['espera']
             except (OSError, ValueError, KeyError, TypeError):
                 row = dict(id=directory.name, encargo=None, cwd=None, estado='corrupta',
                            modelo=None, esfuerzo=None, fecha=0, tokens=0)
