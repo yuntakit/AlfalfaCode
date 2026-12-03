@@ -4,10 +4,11 @@ from __future__ import annotations
 import asyncio
 import json
 import subprocess
+import threading
 from pathlib import Path
 from uuid import uuid4
 
-from .encargos_worktrees import QUITADO
+from .encargos_worktrees import QUITADO, RAMA_CONSERVADA
 from .permisos.modos import TURBO
 
 MAX_ENCARGOS = 20
@@ -179,12 +180,16 @@ class ColaEncargos:
                 fila.setdefault('carpeta', str(carpeta / ident))
                 fila.setdefault('rama', 'alfalfa/cola-' + self.datos['id'] + '-' + ident)
                 self.avisar()
+                parar = threading.Event()
                 creando = asyncio.create_task(asyncio.to_thread(encargos_worktrees.preparar,
-                    self.manager.task['cwd'], fila['carpeta'], fila['rama'], self.datos['base_git']))
+                    self.manager.task['cwd'], fila['carpeta'], fila['rama'], self.datos['base_git'],
+                    sin_usar=not fila.get('sesion'), parar=parar))
                 try:
                     await asyncio.shield(creando)
                 except asyncio.CancelledError:
-                    await creando  # No deja una creación de Git suelta detrás de la cancelación.
+                    # No deja una creación de Git suelta detrás de la cancelación, ni la espera entera.
+                    parar.set()
+                    await asyncio.gather(creando, return_exceptions=True)
                     raise
             cwd = fila.get('carpeta') or self.manager.task['cwd']
             transporte = self._transporte(ident) if self.manager.transport else None
@@ -269,17 +274,18 @@ class ColaEncargos:
         raiz, base, rama_base = self.manager.task['cwd'], self.datos['base_git'], self.datos.get('rama_base')
         cola = self.datos['id']
         propia = self.manager.home.with_name(self.manager.home.name + '-worktrees') / cola
-        trabajo = [(f['id'], f['carpeta'], f['rama']) for f in limpiables]
+        trabajo = [(f['id'], f['carpeta'], f['rama'], not f.get('sesion')) for f in limpiables]
 
         def limpiar_todo():
             resultados = {}
-            for ident, carpeta, rama in trabajo:
+            for ident, carpeta, rama, sin_usar in trabajo:
                 # Sólo lo que creó esta cola: su carpeta y su nombre de rama, aunque task.json diga otra cosa.
                 if (Path(carpeta).parent.resolve() != propia.resolve()
                         or rama != 'alfalfa/cola-' + cola + '-' + Path(carpeta).name):
                     resultados[ident] = (encargos_worktrees.CONSERVADO, 'no es un worktree creado por esta cola')
                     continue
-                resultados[ident] = encargos_worktrees.limpiar(raiz, carpeta, rama, base, rama_base)
+                resultados[ident] = encargos_worktrees.limpiar(raiz, carpeta, rama, base, rama_base,
+                                                               sin_usar)
             try:
                 propia.rmdir()  # Sólo si ya está vacía.
             except OSError:
@@ -328,6 +334,9 @@ class ColaEncargos:
                 limpieza = fila['limpieza']
                 if limpieza['estado'] == QUITADO:
                     lineas.append('- ' + fila['titulo'] + ': worktree y rama quitados.')
+                elif limpieza['estado'] == RAMA_CONSERVADA:
+                    lineas.append('- ' + fila['titulo'] + ': rama ' + fila['rama'] + ' conservada: '
+                                  + (limpieza.get('motivo') or ''))
                 else:
                     lineas.append('- ' + fila['titulo'] + ': se conserva ' + fila['carpeta'] + ' (' + fila['rama']
                                   + '): ' + (limpieza.get('motivo') or ''))
@@ -378,6 +387,8 @@ class ColaEncargos:
                 if limpieza.get('estado') == encargos_worktrees.QUITADO:
                     texto += ('\nWorktree y rama quitados (no guardaban trabajo sin integrar): ' + fila['carpeta']
                               + ', ' + fila['rama'])
+                elif limpieza.get('estado') == RAMA_CONSERVADA:
+                    texto += '\nRama: ' + fila['rama'] + '\nSe conserva la rama: ' + (limpieza.get('motivo') or '')
                 else:
                     texto += '\nWorktree: ' + fila['carpeta'] + '\nRama: ' + fila['rama']
                     if limpieza.get('motivo'):

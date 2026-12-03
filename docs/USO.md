@@ -981,16 +981,26 @@ condiciones:
   (los ignorados por `.gitignore`, como compilaciones o `node_modules`, se borran
   con la carpeta), sigue en su rama y no está bloqueado con `git worktree lock`;
 - la rama no tiene commits propios: todos están ya en el punto del que salió, en
-  la rama base (la que tenía el proyecto al empezar la cola) o en la rama actual
-  del proyecto.
+  la rama base (la que tenía el proyecto al empezar la cola), en la rama actual
+  del proyecto o en las remotas ya bajadas (la base y la principal, por ejemplo
+  `origin/main`; la limpieza no usa la red: haz antes `git fetch`). También vale
+  que sus cambios se integraran con squash o rebase.
+
+Si se integró así, o sólo en la remota, se quita la carpeta pero la rama suele
+quedarse, porque Git no la da por fusionada (`rama_conservada`).
 
 Si algo no se cumple, se conserva y la cola dice por qué («tiene 3 commits sin
 integrar en main», «tiene 2 cambios sin confirmar»…). Nunca usa `--force` ni
 `git branch -D`: Git vuelve a comprobarlo al quitar y, si se niega, también se
-conserva. Si borraste a mano la carpeta de un worktree, se quita sólo su registro
-en Git (como `git worktree prune`, pero sin tocar otros worktrees tuyos) y la rama
-sigue la misma regla. El repositorio del proyecto no cambia: ni su rama, ni su
-HEAD, ni su índice.
+conserva. La única excepción es un worktree que quedó a medio crear (se cerró la
+app durante la copia) y en el que no empezó ninguna sesión: se quita, y al reanudar
+se crea de nuevo. Si una sesión ya empezó en él, no se toca y la cola pide revisarlo.
+Crear un worktree puede tardar hasta 10 minutos; «Detener ahora» lo corta.
+
+Si borraste a mano la carpeta de un worktree, se quita sólo su registro en Git
+(como `git worktree prune`, pero sin tocar otros worktrees tuyos) y la rama sigue
+la misma regla. El repositorio del proyecto no cambia: ni su rama, ni su HEAD, ni
+su índice.
 
 La limpieza se hace al terminar o detener la cola, al cancelarla, al reabrir la
 sesión de la cola (por si integraste ramas desde entonces) y con la orden

@@ -1,9 +1,14 @@
 """Worktrees de una cola: sólo Git local, sin hooks, fsmonitor ni filtros de checkout."""
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
+import time
 from pathlib import Path
 
+# Un proyecto grande tarda en copiarse; detener la cola corta la creación sin esperar a este tope.
+MAX_CREACION = 600
 OPCIONES = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false']
 
 
@@ -31,8 +36,71 @@ def base_limpia(raiz):
     return git(raiz, 'rev-parse', '--verify', 'HEAD^{commit}')
 
 
-def preparar(raiz, destino, rama, base):
+def _incompleto(registro, carpeta):
+    """¿Git no llegó a terminar el checkout? Mientras crea un worktree lo tiene bloqueado, y sólo escribe
+    su índice al acabar de copiar los archivos. No mira el motivo del bloqueo: Git lo traduce."""
+    if registro is None or 'locked' not in registro:
+        return False
+    codigo, gitdir, _ = _correr(carpeta, 'rev-parse', '--absolute-git-dir')
+    return codigo == 0 and bool(gitdir) and not (Path(gitdir) / 'index').exists()
+
+
+def _descartar_incompleto(raiz, destino):
+    """Quita un worktree a medio crear en el que no trabajó nadie. Es el único sitio con --force (doble,
+    porque Git lo dejó bloqueado): quien llama ya comprobó `_incompleto` y que ninguna sesión empezó ahí."""
+    codigo, _, error = _correr(raiz, 'worktree', 'remove', '--force', '--force', str(destino), timeout=MAX_CREACION)
+    if codigo:
+        raise ValueError('No se pudo quitar el worktree a medio crear: ' + (error or 'operación rechazada')[:300])
+
+
+def _crear(raiz, destino, rama, base, parar):
+    """`git worktree add`, que se puede cortar. Devuelve el error, o None si terminó."""
+    codigo, punta, _ = _correr(raiz, 'rev-parse', '--verify', '-q', 'refs/heads/' + rama + '^{commit}')
+    # Un intento cortado pudo dejar la rama ya creada; sólo se aprovecha si sigue en el punto de partida.
+    final = [str(destino), rama] if codigo == 0 and punta == base else ['-b', rama, str(destino), base]
+    proceso = subprocess.Popen(['git', *opciones_seguras(raiz), '-C', str(raiz), 'worktree', 'add', *final],
+                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, start_new_session=True)
+    limite = time.monotonic() + MAX_CREACION
+    motivo = None
+    while True:
+        try:
+            _, error = proceso.communicate(timeout=.1)
+            break
+        except subprocess.TimeoutExpired:
+            if parar is not None and parar.is_set():
+                motivo = 'se detuvo la cola'
+            elif time.monotonic() > limite:
+                motivo = 'tardó más de ' + str(MAX_CREACION) + ' s'
+            if motivo:
+                _cortar(proceso)
+                break
+    if motivo:
+        return motivo
+    return (error.strip()[:400] or 'operación rechazada') if proceso.returncode else None
+
+
+def _cortar(proceso):
+    # Todo el grupo: el checkout lo hace un git hijo. Con SIGTERM, Git borra él mismo lo que llevaba.
+    for senal, espera in ((signal.SIGTERM, 30), (signal.SIGKILL, None)):
+        try:
+            os.killpg(proceso.pid, senal)
+        except ProcessLookupError:
+            pass
+        try:
+            proceso.communicate(timeout=espera)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
+def preparar(raiz, destino, rama, base, sin_usar=False, parar=None):
+    """Crea el worktree o comprueba el que ya hay. `sin_usar`: ninguna sesión llegó a empezar en él, así que
+    si quedó a medio crear se rehace. `parar` (threading.Event) corta la creación."""
     destino = Path(destino)
+    if sin_usar and (destino / '.git').is_file() and not destino.is_symlink():
+        if _incompleto(_registros(raiz).get(str(destino.resolve())), destino):
+            _descartar_incompleto(raiz, destino)
     if destino.exists():
         # Reanudar no pisa ni regenera el trabajo que ya hay.
         if (destino.is_symlink() or not (destino / '.git').is_file()
@@ -43,27 +111,31 @@ def preparar(raiz, destino, rama, base):
             raise ValueError('La carpeta guardada no pertenece al repositorio de la cola.')
         if git(destino, 'symbolic-ref', '--short', 'HEAD') != rama:
             raise ValueError('La rama del worktree cambió; revísala antes de reanudar la cola.')
+        if _incompleto(_registros(raiz).get(str(destino.resolve())), destino):
+            raise ValueError('El worktree quedó a medio crear y una sesión ya empezó en él; revisa su carpeta y '
+                             'quítalo antes de reanudar la cola.')
         return
     # Un .gitattributes puede activar filtros del config al hacer checkout. Desactivarlos
     # evita ejecutar programas del proyecto sólo por elegir «En paralelo».
-    opciones = opciones_seguras(raiz)
-    resultado = subprocess.run(['git', *opciones, '-C', str(raiz), 'worktree', 'add', '-b', rama,
-                               str(destino), base], capture_output=True, text=True, timeout=30)
-    if resultado.returncode:
-        raise ValueError('No se pudo crear el worktree; se conserva cualquier trabajo existente. '
-                         + resultado.stderr.strip()[:400])
+    error = _crear(raiz, destino, rama, base, parar)
+    if error:
+        if destino.exists() and _incompleto(_registros(raiz).get(str(destino.resolve())), destino):
+            _descartar_incompleto(raiz, destino)
+        raise ValueError('No se pudo crear el worktree; se conserva cualquier trabajo existente. ' + error)
 
 
 # Limpieza. Sólo se quita un worktree de la cola (y su rama) si no guarda nada que no esté ya en otro sitio:
 # sin cambios ni archivos nuevos sin seguimiento (los ignorados se van con la carpeta), en su rama y sin commits
-# que no estén ya en el punto de partida, la rama base o la rama actual del repositorio. Nunca `--force` ni
+# que no estén ya en el punto de partida, la rama base, la rama actual del repositorio o lo último que se bajó de
+# la rama base remota y la principal. También cuentan los cambios integrados con squash o rebase; entonces la rama
+# se queda, porque `branch -d` se niega. Nunca `--force` (salvo un worktree a medio crear que nadie usó) ni
 # `branch -D`: si Git se niega, se conserva y se dice por qué.
 QUITADO, CONSERVADO, RAMA_CONSERVADA = 'quitado', 'conservado', 'rama_conservada'
 
 
-def _correr(raiz, *args):
+def _correr(raiz, *args, timeout=30):
     from .git_arnes import run
-    resultado = run(raiz, *args, capture_output=True, text=True, timeout=30)
+    resultado = run(raiz, *args, capture_output=True, text=True, timeout=timeout)
     return resultado.returncode, resultado.stdout.strip(), resultado.stderr.strip()
 
 
@@ -112,31 +184,85 @@ def _sin_confirmar(carpeta):
 
 
 def _commits_propios(raiz, punta, base, rama_base):
-    """Cuántos commits de `punta` no están en el punto de partida, la rama base ni la rama actual."""
+    """Cuántos commits de `punta` no están en el punto de partida ni integrados en la rama base, la actual
+    o las remotas (las que ya están bajadas: aquí no se usa la red)."""
     contra = [base]
-    for ref in ([('refs/heads/' + rama_base)] if rama_base else []) + ['HEAD']:
+    patrones = ['refs/remotes/*/HEAD'] + (['refs/remotes/*/' + rama_base] if rama_base else [])
+    remotas = _correr(raiz, 'for-each-ref', '--format=%(refname)', *patrones)[1].splitlines()
+    for ref in ([('refs/heads/' + rama_base)] if rama_base else []) + ['HEAD'] + remotas:
         codigo, sha, _ = _correr(raiz, 'rev-parse', '--verify', '-q', ref + '^{commit}')
         if codigo == 0 and sha:
             contra.append(sha)
     codigo, salida, error = _correr(raiz, 'rev-list', '--count', punta, '--not', *contra)
     if codigo or not salida.isdigit():
         raise ValueError('Git no pudo comparar la rama (' + (error or 'sin detalle')[:200] + ')')
+    if int(salida) and any(_mismos_cambios(raiz, punta, sha) for sha in dict.fromkeys(contra[1:])):
+        return 0
     return int(salida)
 
 
-def limpiar(raiz, carpeta, rama, base, rama_base=None):
+def _mismos_cambios(raiz, punta, destino):
+    """¿Los cambios de `punta` ya están en `destino` con otros commits (rebase, cherry-pick o squash)?
+    Ante la duda, no. Un falso sí no pierde commits: la rama sólo se borra con `branch -d`."""
+    try:
+        codigo, merges, _ = _correr(raiz, 'rev-list', '--merges', '--count', punta, '--not', destino)
+        if codigo:
+            return False
+        if merges == '0':  # `git cherry` no mira los commits de fusión.
+            codigo, salida, _ = _correr(raiz, 'cherry', destino, punta)
+            if codigo == 0 and salida and all(linea.startswith('-') for linea in salida.splitlines()):
+                return True
+        codigo, origen, _ = _correr(raiz, 'merge-base', destino, punta)
+        if codigo or not origen:
+            return False
+        codigo, nombres, _ = _correr(raiz, 'diff', '--name-only', '--no-renames', '-z', origen, punta)
+        rutas = [n for n in nombres.split('\0') if n]
+        if codigo or not rutas:
+            return False
+        # Squash: un solo commit de `destino` con el mismo parche que toda la rama junta.
+        junto = _parches(raiz, 'diff', *_PARCHE, origen, punta)
+        # Basta mirar los commits que tocan uno de sus archivos, con su parche entero.
+        return bool(junto) and bool(junto & _parches(raiz, 'log', '-p', '--no-merges', '--full-diff', *_PARCHE,
+                                                     origen + '..' + destino, '--', ':(literal)' + rutas[0]))
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return False
+
+
+_PARCHE = ('--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', '--binary', '--full-index')
+
+
+def _parches(raiz, *args):
+    """Los patch-id de lo que escribe esa orden de Git."""
+    from .git_arnes import entorno
+    orden = ['git', *opciones_seguras(raiz), '-C', str(raiz)]
+    origen = subprocess.Popen([*orden, *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, env=entorno())
+    try:
+        resultado = subprocess.run([*orden, 'patch-id', '--stable'], stdin=origen.stdout, capture_output=True,
+                                   text=True, timeout=30, env=entorno())
+    finally:
+        origen.stdout.close()
+        origen.kill()
+        origen.wait()
+    return {linea.split()[0] for linea in resultado.stdout.splitlines() if linea.strip()}
+
+
+def limpiar(raiz, carpeta, rama, base, rama_base=None, sin_usar=False):
     """Quita el worktree `carpeta` y su `rama` si no guardan trabajo propio. Devuelve (estado, motivo)."""
     try:
-        return _limpiar(Path(raiz).resolve(), Path(carpeta), rama, base, rama_base)
+        return _limpiar(Path(raiz).resolve(), Path(carpeta), rama, base, rama_base, sin_usar)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         return CONSERVADO, 'no se pudo comprobar: ' + str(exc)[:300]
 
 
-def _limpiar(raiz, carpeta, rama, base, rama_base):
+def _limpiar(raiz, carpeta, rama, base, rama_base, sin_usar):
     if Path(_correr(raiz, 'rev-parse', '--show-toplevel')[1] or '/').resolve() != raiz:
         return CONSERVADO, 'la carpeta del proyecto ya no es la raíz de su repositorio'
     registro = _registros(raiz).get(str(carpeta.resolve()))
     existe = carpeta.exists() or carpeta.is_symlink()
+    if sin_usar and existe and not carpeta.is_symlink() and _incompleto(registro, carpeta):
+        _descartar_incompleto(raiz, carpeta)
+        registro, existe = None, False
     if registro is not None and 'locked' in registro:
         return CONSERVADO, 'el worktree está bloqueado (git worktree lock)'
     if existe:

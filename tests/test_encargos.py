@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from alfalfa import encargos_worktrees
 from alfalfa.encargos import ColaEncargos, leer_archivo, validar
 from alfalfa.stdio import Transport, history
 from alfalfa.terminal import TerminalManager
@@ -549,6 +550,158 @@ async def test_limpieza_conserva_la_rama_con_commits_sin_integrar_y_la_quita_al_
     assert foto_del_repo(root) == foto
     eventos = [json.loads(linea) for linea in (m.directory / (m.task['id'] + '.jsonl')).read_text().splitlines()]
     assert any(e['role'] == 'system' and e['text'].startswith('Limpieza de los worktrees') for e in eventos)
+
+
+def dos_commits(root):
+    commit('uno')(root)
+    (root / 'base.txt').write_text('base\ncambiada\n')
+    git(root, 'commit', '-qam', 'dos')
+
+
+async def test_limpieza_reconoce_un_squash_y_conserva_la_rama(demo, ejecutor):
+    m, root = demo
+    repo_de_prueba(root)
+    ejecutor[1]['hacer'] = {'A': dos_commits}
+    cola = await cola_en_paralelo(m, ['A'])
+    fila = cola.datos['encargos'][0]
+    assert fila['limpieza'] == {'estado': 'conservado', 'motivo': 'tiene 2 commits sin integrar en main'}
+    punta = git(root, 'rev-parse', fila['rama'])
+    (root / 'otro.txt').write_text('main avanzó')
+    git(root, 'add', '.')
+    git(root, 'commit', '-qm', 'Otro cambio')
+    git(root, 'merge', '-q', '--squash', fila['rama'])
+    git(root, 'commit', '-qm', 'Todo junto')
+    texto = await cola.limpiar()
+    assert fila['limpieza']['estado'] == 'rama_conservada', fila
+    assert 'rama ' + fila['rama'] + ' conservada' in texto
+    # Los commits no están en main tal cual: la carpeta se va, la rama no.
+    assert not Path(fila['carpeta']).exists() and git(root, 'rev-parse', fila['rama']) == punta
+    # Repetirlo da lo mismo.
+    await cola.limpiar()
+    assert fila['limpieza']['estado'] == 'rama_conservada'
+
+
+async def test_limpieza_no_toma_por_integrado_medio_trabajo(demo, ejecutor):
+    m, root = demo
+    repo_de_prueba(root)
+    ejecutor[1]['hacer'] = {'A': dos_commits}
+    cola = await cola_en_paralelo(m, ['A'])
+    fila = cola.datos['encargos'][0]
+    (root / 'otro.txt').write_text('main avanzó')
+    git(root, 'add', '.')
+    git(root, 'commit', '-qm', 'Otro cambio')
+    git(root, 'cherry-pick', fila['rama'] + '~1')
+    await cola.limpiar()
+    assert fila['limpieza']['estado'] == 'conservado' and Path(fila['carpeta']).exists()
+
+
+async def test_limpieza_mira_la_rama_remota_aunque_la_local_este_vieja(demo, ejecutor):
+    m, root = demo
+    repo_de_prueba(root)
+    ejecutor[1]['hacer'] = {'A': commit('Trabajo del agente')}
+    cola = await cola_en_paralelo(m, ['A'])
+    fila = cola.datos['encargos'][0]
+    assert fila['limpieza']['estado'] == 'conservado'
+    foto = foto_del_repo(root)
+    punta = git(root, 'rev-parse', fila['rama'])
+    git(root, 'update-ref', 'refs/remotes/origin/main', punta)
+    await cola.limpiar()
+    assert fila['limpieza']['estado'] == 'rama_conservada', fila
+    assert not Path(fila['carpeta']).exists() and git(root, 'rev-parse', fila['rama']) == punta
+    assert foto_del_repo(root) == foto
+
+
+def a_medias(root, carpeta, rama):
+    """Lo que deja un `git worktree add` muerto durante el checkout."""
+    git(root, 'worktree', 'add', '-q', '-b', rama, str(carpeta), 'HEAD')
+    git(root, 'worktree', 'lock', '--reason', 'inicializando', str(carpeta))
+    (Path(git(carpeta, 'rev-parse', '--absolute-git-dir')) / 'index').unlink()
+    (carpeta / 'base.txt').unlink()
+
+
+def test_un_worktree_a_medio_crear_se_rehace_solo_si_nadie_lo_uso(demo, tmp_path):
+    _, root = demo
+    repo_de_prueba(root)
+    base, carpeta = git(root, 'rev-parse', 'HEAD'), tmp_path / 'wt'
+    a_medias(root, carpeta, 'alfalfa/x')
+    (carpeta / 'mio.txt').write_text('trabajo')
+    with pytest.raises(ValueError, match='a medio crear'):
+        encargos_worktrees.preparar(root, carpeta, 'alfalfa/x', base)
+    assert (carpeta / 'mio.txt').read_text() == 'trabajo'
+    assert encargos_worktrees.limpiar(root, carpeta, 'alfalfa/x', base, 'main')[0] == 'conservado'
+    encargos_worktrees.preparar(root, carpeta, 'alfalfa/x', base, sin_usar=True)
+    assert (carpeta / 'base.txt').read_text() == 'base\n' and git(carpeta, 'status', '--porcelain') == ''
+    # Uno completo que bloqueó el usuario no es «a medio crear».
+    git(root, 'worktree', 'lock', str(carpeta))
+    (carpeta / 'mio.txt').write_text('trabajo')
+    encargos_worktrees.preparar(root, carpeta, 'alfalfa/x', base, sin_usar=True)
+    assert (carpeta / 'mio.txt').exists()
+    assert encargos_worktrees.limpiar(root, carpeta, 'alfalfa/x', base, 'main', sin_usar=True)[0] == 'conservado'
+
+
+def test_la_limpieza_quita_un_worktree_a_medio_crear_que_nadie_uso(demo, tmp_path):
+    _, root = demo
+    repo_de_prueba(root)
+    base, carpeta = git(root, 'rev-parse', 'HEAD'), tmp_path / 'wt'
+    a_medias(root, carpeta, 'alfalfa/x')
+    assert encargos_worktrees.limpiar(root, carpeta, 'alfalfa/x', base, 'main', sin_usar=True) == ('quitado', None)
+    assert not carpeta.exists() and not hay_rama(root, 'alfalfa/x')
+
+
+@pytest.fixture
+def git_lento(tmp_path, monkeypatch):
+    """Un `git` que se queda a mitad del checkout de `worktree add`, hasta que se quite el archivo `lento`."""
+    real, carpeta = shutil.which('git'), tmp_path / 'bin'
+    carpeta.mkdir()
+    lento, empezado = tmp_path / 'lento', tmp_path / 'empezado'
+    lento.touch()
+    (carpeta / 'git').write_text(f"""#!/bin/sh
+case "$*" in *"worktree add"*) if [ -e '{lento}' ]; then
+  '{real}' "$@" || exit 1
+  for d in "$PWD"/.git/worktrees/*; do rm "$d/index"; echo x > "$d/locked"; done
+  touch '{empezado}'
+  sleep 120
+fi;; esac
+exec '{real}' "$@"
+""")
+    (carpeta / 'git').chmod(0o755)
+    monkeypatch.setenv('PATH', str(carpeta) + os.pathsep + os.environ['PATH'])
+    return lento, empezado
+
+
+def test_crear_demasiado_lento_no_deja_restos_y_se_puede_repetir(demo, tmp_path, monkeypatch, git_lento):
+    _, root = demo
+    repo_de_prueba(root)
+    base, carpeta = git(root, 'rev-parse', 'HEAD'), tmp_path / 'wt'
+    with monkeypatch.context() as parche:
+        parche.setattr(encargos_worktrees, 'MAX_CREACION', 3)
+        with pytest.raises(ValueError, match='tardó más de 3 s'):
+            encargos_worktrees.preparar(root, carpeta, 'alfalfa/x', base, sin_usar=True)
+    assert git_lento[1].exists() and not carpeta.exists() and registrados(root) == [str(root.resolve())]
+    git_lento[0].unlink()
+    encargos_worktrees.preparar(root, carpeta, 'alfalfa/x', base, sin_usar=True)
+    assert (carpeta / 'base.txt').exists() and git(carpeta, 'status', '--porcelain') == ''
+
+
+async def test_detener_la_cola_corta_la_creacion_y_reanudar_la_repite(demo, ejecutor, git_lento):
+    m, root = demo
+    repo_de_prueba(root)
+    cola = m.cola_encargos
+    cola.preparar(['A'], 'paralelo', 1)
+    cola.iniciar()
+    for _ in range(1000):
+        if git_lento[1].exists():
+            break
+        await asyncio.sleep(.01)
+    assert git_lento[1].exists()
+    await asyncio.wait_for(cola.detener(), 20)
+    fila = cola.datos['encargos'][0]
+    assert fila['estado'] == 'interrumpido' and not fila.get('sesion') and not Path(fila['carpeta']).exists()
+    git_lento[0].unlink()
+    cola.iniciar()
+    await cola.worker
+    assert cola.datos['estado'] == 'completada', cola.datos
+    assert (Path(fila['carpeta']) / 'base.txt').exists()
 
 
 async def test_limpieza_conserva_los_worktrees_que_la_cola_va_a_reanudar(demo, ejecutor):
