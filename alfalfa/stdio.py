@@ -759,6 +759,9 @@ async def run(args, transport):
         if getattr(args, 'titulo', None) and not args.reanudar:
             manager.save()
             marcar(manager.task['id'], 'titulo', args.titulo)
+        if getattr(args, 'sin_notas', False):
+            manager.task['sin_notas'] = True
+            manager.save()
         if getattr(args, 'contexto', None):
             manager.elegir_contexto(args.contexto)
         if esperar:

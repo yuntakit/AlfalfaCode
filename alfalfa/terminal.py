@@ -1507,6 +1507,9 @@ async def execute(args):
                               lluvia_participantes=getattr(args, 'lluvia_participantes', None),
                               prototipo=getattr(args, 'prototipo', False))
     loop = asyncio.get_running_loop()
+    if getattr(args, 'sin_notas', False):
+        manager.task['sin_notas'] = True
+        manager.save()
     if getattr(args, 'contexto', None):
         manager.elegir_contexto(args.contexto)
     current = asyncio.current_task()
@@ -1630,6 +1633,9 @@ def parser_de_la_orden():
                         help='Tope de tokens de la sesión (caché incluida), con sus subagentes; vale también para '
                              'los modelos de un plan. Avisa a la mitad y, al llegar, la sesión queda en pausa '
                              '(50M, 500K…; también ALFALFA_TOPE_TOKENS; 0 lo quita)')
+    parser.add_argument('--no-learning', '--sin-notas', dest='sin_notas', action='store_true',
+                        help='Que este encargo no proponga notas de memoria ni habilidades (queda guardado con la '
+                             'sesión; la memoria que ya hay se sigue leyendo)')
     parser.add_argument('--no-diagnostics', '--sin-diagnosticos', dest='sin_diagnosticos', action='store_true',
                         help='No consultar servidores de lenguaje ni linters tras cada edición '
                              '(también ALFALFA_DIAGNOSTICOS=0 o {"diagnosticos": false} en .alfalfa/ajustes.json)')

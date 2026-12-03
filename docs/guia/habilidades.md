@@ -33,9 +33,12 @@ repositorio, así que un repo no puede plantarlo. El agente los cambia con la he
 Al pasarse del tope la herramienta da error con las entradas y el agente consolida en una
 sola llamada.
 
-Cada escritura, en cualquiera de los tres almacenes, **siempre** pide la tarjeta con el
-diff, en cualquier modo (también «Omitir permisos»), y no hay ajuste que la quite: un
-README, un `AGENTS.md` o una página que «enseñen» algo al agente no llegan a la memoria
+Cada nota, en cualquiera de los tres almacenes, queda **propuesta** con su diff y no se
+guarda hasta que la apruebas, en cualquier modo (también «Omitir permisos»); no hay ajuste
+que lo quite. No para el trabajo: el agente sigue, y las revisas juntas en sus tarjetas o con
+`alfalfa --learned pendientes`, `aplicar ID` y `descartar ID`. Guardar una no pierde las
+demás. `--no-learning` (`--sin-notas`) abre un encargo que no propone ninguna, ni
+habilidades. Una habilidad aprendida sí espera la tarjeta. Así, un README, un `AGENTS.md` o una página que «enseñen» algo al agente no llegan a la memoria
 sin que lo apruebes.
 
 Antes de guardar, como defensa secundaria, se rechazan: inyecciones de prompt y órdenes de

@@ -115,6 +115,26 @@ class Pendientes:
             filas.append(propuesta)
         return sorted(filas, key=lambda f: f.get('creada', 0))
 
+    def _rehacer(self, propuesta):
+        """Las mismas operaciones sobre lo que se acaba de guardar: base y diff nuevos. Antes, aprobar una nota
+        descartaba en silencio las demás del mismo almacén. False si ya no encajan (se descarta)."""
+        memoria = Memoria(self.home, Path(propuesta['cwd']))
+        almacen = propuesta['almacen']
+        base = memoria.texto(almacen)
+        if huella(base) == propuesta['base']:
+            return True  # otro proyecto: su almacén no cambió
+        try:
+            entradas, _ = memoria.planear(almacen, propuesta['operaciones'])
+            diff = memoria.diff(almacen, entradas)
+        except (ValueError, OSError):
+            diff = ''
+        if not diff:
+            self.descartar(propuesta['id'])
+            return False
+        escribir_privado(self.home, self._ruta(propuesta['id']),
+                         json.dumps(dict(propuesta, base=huella(base), diff=diff), ensure_ascii=False))
+        return True
+
     def descartar(self, ident):
         ruta = self._ruta(ident)
         if not ruta.exists():
@@ -135,8 +155,16 @@ class Pendientes:
         if propuesta.get('tipo') == 'memoria':
             memoria = Memoria(self.home, cwd)
             almacen = propuesta['almacen']
+            antes = memoria.texto(almacen)
+            # Verificadas contra lo que hay ahora: sólo éstas se pueden rehacer después.
+            hermanas = [p for p in self.listar() if p.get('tipo') == 'memoria' and p['id'] != ident
+                        and p.get('almacen') == almacen and Memoria(self.home, Path(p['cwd'])).texto(almacen) == antes]
             memoria.aplicar(almacen, propuesta['operaciones'])
             texto = 'Guardado en la memoria ' + almacen + '.'
+            perdidas = sum(not self._rehacer(p) for p in hermanas)
+            if perdidas:
+                texto += (' Otra propuesta ya no encaja y se descartó.' if perdidas == 1 else
+                          ' Otras ' + str(perdidas) + ' propuestas ya no encajan y se descartaron.')
         elif propuesta.get('tipo') == 'habilidad':
             cambio = propuesta['cambio']
             tocados = Habilidades(self.home, cwd).aplicar(cambio, propuesta.get('origen')).get('tocados', [])

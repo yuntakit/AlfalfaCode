@@ -98,9 +98,12 @@ def test_pendientes_aplicar_y_descartar(cli):
     assert [p['id'] for p in fila['pendientes']] == [una['id'], otra['id']]
     assert fila['pendientes'][0]['clase'] == 'memoria' and fila['pendientes'][0]['motivo'] == 'Lo dijo.'
     _, fila = cli('--aprendido', 'aplicar', una['id'])
-    # La otra partía de la memoria de antes: ya no vale y deja de listarse.
-    assert fila['texto'] == 'Guardado en la memoria usuario.' and fila['pendientes'] == []
-    # La base cambió desde la propuesta: no se aplica a ciegas (y deja de listarse).
+    # La otra se rehace sobre lo recién guardado: las mismas operaciones, con el diff de ahora.
+    assert fila['texto'] == 'Guardado en la memoria usuario.'
+    quedan, = fila['pendientes']
+    assert quedan['id'] == otra['id'] and ' Prefiere pytest -q.' in quedan['diff'] and '+Otra.' in quedan['diff']
+    # Si la memoria cambia por otro lado, no se aplica a ciegas (y deja de listarse).
+    cli('--memoria', 'vaciar', 'usuario')
     codigo, fila = cli('--aprendido', 'aplicar', otra['id'])
     assert codigo == 1 and ('cambió desde la propuesta' in fila['texto'] or 'No hay ninguna' in fila['texto'])
     codigo, fila = cli('--aprendido', 'descartar', '../../etc')

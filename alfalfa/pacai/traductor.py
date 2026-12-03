@@ -911,6 +911,17 @@ class Traductor:
         # solo mensaje, traiga o no detalle (sin él, el núcleo ya basta).
         return salida + self._ext('context', {k: v for k, v in campos.items() if k != 'version'})
 
+    def _v2_aprendizaje_propuesto(self, campos: dict) -> list[dict]:
+        """Con la extensión, la tarjeta. Sin ella, un texto `system`: la nota espera y se revisa con `--learned`."""
+        if 'alfalfa' in self.extensiones:
+            return self._ext(TIPOS['aprendizaje_propuesto'], {k: v for k, v in campos.items() if k != 'version'})
+        if not self._abierta(self.raiz):
+            return []
+        ident = str(campos.get('id') or '')
+        return self._mensaje(self.raiz, 'system', 'Nota propuesta, sin guardar hasta que la apruebes:\n'
+                             + str(campos.get('diff') or '') + '\nalfalfa --learned aplicar ' + ident
+                             + ' · alfalfa --learned descartar ' + ident)
+
     def _v2_uso_sesion(self, campos: dict) -> list[dict]:
         payload: dict[str, Any] = {}
         if isinstance(campos.get('coste'), (int, float)) and not isinstance(campos.get('coste'), bool):

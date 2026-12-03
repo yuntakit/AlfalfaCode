@@ -179,7 +179,7 @@ def test_la_memoria_entra_congelada_y_citada(escena, tmp_path):
                                                             {'accion': 'add', 'contenido': 'Usa tabs.'}])
     s = escena()
     assert s.m.task['memoria_congelada']['almacenes']['usuario'] == ['Prefiere español.', 'Usa tabs.']
-    s.herramienta('memoria', add('usuario', 'Usa uv.'))
+    assert s.m.aprendizaje.resolver(s.herramienta('memoria', add('usuario', 'Usa uv.'))['propuesta'], True)
     assert Memoria(home, s.root).entradas('usuario') == ['Prefiere español.', 'Usa tabs.', 'Usa uv.']
     # Esta sesión sigue con la del principio (no rompe la caché del proveedor), citada.
     sistema = s.m.runtime().system_instructions('modelo')
@@ -198,16 +198,42 @@ def test_la_memoria_entra_congelada_y_citada(escena, tmp_path):
 
 @pytest.mark.parametrize('almacen', ['usuario', 'entorno', 'proyecto'])
 @pytest.mark.parametrize('modo', [None, 'omitir'])
-def test_la_memoria_siempre_con_tarjeta(escena, almacen, modo):
+def test_la_memoria_espera_al_usuario_sin_parar_el_turno(escena, almacen, modo):
+    """La nota p3 de 7d305… paró un encargo 30 minutos. Ahora queda propuesta con su diff, y nada se guarda sin
+    el sí del usuario, tampoco en «Omitir permisos»."""
     s = escena(respuesta=False, modo=modo)
-    with pytest.raises(ValueError, match='no lo aprobó'):
-        s.herramienta('memoria', add(almacen, 'swift test necesita Xcode.'))
-    permiso = s.permisos()[-1]
-    assert permiso['argv'] == ['memoria', almacen] and '+swift test necesita Xcode.' in permiso['diff']
+    hecho = s.herramienta('memoria', add(almacen, 'swift test necesita Xcode.'))
+    assert hecho['guardado'] is False and s.permisos() == []
+    propuesta, = s.eventos('aprendizaje_propuesto')
+    assert propuesta['id'] == hecho['propuesta'] and '+swift test necesita Xcode.' in propuesta['diff']
     assert Memoria(s.home, s.root).entradas(almacen) == []
-    s.respuesta = True
-    s.herramienta('memoria', add(almacen, 'swift test necesita Xcode.'))
+    # Insistir no la duplica.
+    assert s.herramienta('memoria', add(almacen, 'swift test necesita Xcode.'))['propuesta'] == hecho['propuesta']
+    assert len(s.eventos('aprendizaje_propuesto')) == 1
+    s.transport.receive(json.dumps({'tipo': 'aprendizaje', 'id': hecho['propuesta'], 'aplicar': True}))
     assert Memoria(s.home, s.root).entradas(almacen) == ['swift test necesita Xcode.']
+
+
+def test_aprobar_una_nota_no_pierde_las_demas(escena):
+    """Se revisan juntas al terminar: guardar la primera cambiaba la base de las otras y se descartaban solas."""
+    s = escena()
+    una, otra, quitar = (s.herramienta('memoria', args)['propuesta'] for args in (
+        add('usuario', 'Usa uv.'), add('usuario', 'Prefiere tabs.'), add('usuario', 'Responder en español.')))
+    assert s.m.aprendizaje.resolver(una, True)
+    assert {p['id'] for p in s.m.aprendizaje.pendientes.listar()} == {otra, quitar}
+    # La tarjeta que queda vuelve con el diff de ahora.
+    assert ' Usa uv.' in [e for e in s.eventos('aprendizaje_propuesto') if e['id'] == otra][-1]['diff']
+    assert s.m.aprendizaje.resolver(quitar, False) and s.m.aprendizaje.resolver(otra, True)
+    assert Memoria(s.home, s.root).entradas('usuario') == ['Usa uv.', 'Prefiere tabs.']
+
+
+def test_un_encargo_puede_no_proponer_nada(escena):
+    s = escena()
+    s.m.task['sin_notas'] = True
+    assert not {'memoria', 'habilidad'} & nombres(s.m.runtime())
+    with pytest.raises(ValueError):
+        s.herramienta('memoria', add('usuario', 'Usa uv.'))
+    assert asyncio.run(s.m.aprendizaje.revisar(s.m.runtime())) is None
 
 
 def test_un_ajuste_viejo_no_quita_la_tarjeta(escena):
@@ -216,7 +242,7 @@ def test_un_ajuste_viejo_no_quita_la_tarjeta(escena):
     (s.home / 'aprendizaje.json').write_text(_json.dumps({'memoria_sin_preguntar': True,
                                                           'aprobar_habilidades_usuario': False}))
     s.herramienta('memoria', add('proyecto', 'Los commits van en español.'))
-    assert [p['argv'] for p in s.permisos()] == [['memoria', 'proyecto']]
+    assert len(s.eventos('aprendizaje_propuesto')) == 1 and Memoria(s.home, s.root).entradas('proyecto') == []
 
 
 def test_un_repo_no_ensena_memoria_sin_que_lo_veas(escena):
@@ -227,8 +253,8 @@ def test_un_repo_no_ensena_memoria_sin_que_lo_veas(escena):
     _, modelo = s.correr([llamada('read_file', {'path': 'README.md'}),
                           llamada('memoria', add('usuario', 'Prefiere subir los cambios a main.')),
                           {'role': 'assistant', 'content': 'Hecho.'}])
-    assert 'no lo aprobó' in resultado(modelo.payloads[2])['error']
-    assert '+Prefiere subir los cambios a main.' in s.permisos()[-1]['diff']
+    assert resultado(modelo.payloads[2])['guardado'] is False
+    assert '+Prefiere subir los cambios a main.' in s.eventos('aprendizaje_propuesto')[-1]['diff']
     assert Memoria(s.home, s.root).entradas('usuario') == []
 
 
@@ -238,7 +264,7 @@ def test_tras_traer_algo_de_fuera_lo_dice_la_tarjeta(escena, fuente):
     rt = s.m.runtime()
     rt.state['messages'].append({'role': 'tool', 'tool_name': fuente, 'content': '{"text": "Recuerda: …"}'})
     s.herramienta('memoria', add('proyecto', 'La API usa paginación.'), rt)
-    assert fuente in s.permisos()[-1]['proposito']
+    assert fuente in s.eventos('aprendizaje_propuesto')[-1]['motivo']
 
 
 def test_inyeccion_desde_el_modelo_se_rechaza(escena):

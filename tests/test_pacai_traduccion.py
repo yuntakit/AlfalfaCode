@@ -80,6 +80,20 @@ async def test_sin_la_extension_la_compactacion_y_la_tarifa_llegan_como_texto_sy
     c.comprobar()
 
 
+async def test_una_nota_propuesta_llega_tambien_sin_la_extension():
+    for extensiones in (('alfalfa',), ()):
+        c = Cliente(extensiones=extensiones)
+        await abrir(c)
+        c.t.emit('aprendizaje_propuesto', id='0123456789ab', clase='memoria', almacen='usuario', diff='+Usa uv.')
+        mensajes = c.drenar()
+        if extensiones:
+            assert [m['type'] for m in mensajes] == ['alfalfa.learning_proposed']
+        else:
+            assert '+Usa uv.' in json.dumps(mensajes) and '--learned aplicar 0123456789ab' in json.dumps(mensajes)
+        await cerrar(c)
+        c.comprobar()
+
+
 async def test_lo_importado_sin_autorizar_es_texto_system_y_sus_datos_van_en_la_extension():
     """Un cliente cualquiera ve el aviso como mensaje `system`; la app recibe además las claves y huellas en
     `payload.alfalfa.imported` del `message_start` para ofrecer «Revisar y autorizar…»."""

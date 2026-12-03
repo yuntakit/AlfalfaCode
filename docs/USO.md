@@ -40,6 +40,7 @@ de las opciones siguen siendo los de siempre (`--permission-mode ediciones`, `--
 | `--budget` | `--presupuesto` |
 | `--monthly-budget` | `--presupuesto-mes` |
 | `--token-budget` | `--tope-tokens` |
+| `--no-learning` | `--sin-notas` |
 | `--no-diagnostics` | `--sin-diagnosticos` |
 | `--swift-diagnostics` | `--diagnosticos-swift` |
 | `--no-co-author` | `--sin-firma` |
