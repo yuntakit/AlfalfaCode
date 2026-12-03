@@ -110,6 +110,16 @@ El prompt todavía enseña `>`; el lector entiende las dos formas. Las dos puede
 de algún nodo va donde dice la lista (`test_un_hijo_que_nombra_una_lista_va_donde_dice_la_lista`). Con sangría cada
 línea ya dice dónde va, así que se dibuja en cuanto llega. En un cambio la sangría no cuenta (§3).
 
+**Cifras.** La app de Mac, VS Code y la demo web declaran además `Metric`, una cifra cualquiera ya escrita, con su
+texto posicional `label` (`docs/pacai/ejemplos/componente-metric.json`):
+
+```text
+abiertos Metric "Tickets abiertos" value="128" detail="12 más que ayer"
+```
+
+Un número sin comillas donde va texto (`value=7`) se lee como `"7"` y queda anotado
+(`test_un_numero_sin_comillas_donde_va_texto_se_lee_como_texto_y_se_anota`).
+
 **Herencia.** El catálogo puede declarar `inherit`: `Stat`, `Filters`, `PriceBars` y `PriceLines` leen
 `period={"$":"periodo"}` y `family={"$":"familia"}` sin que el modelo lo escriba. Un valor explícito gana
 (`test_un_valor_explicito_gana_a_la_herencia`).

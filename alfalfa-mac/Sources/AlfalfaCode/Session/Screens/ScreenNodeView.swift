@@ -32,6 +32,7 @@ struct ScreenNodeView: View {
         case "Chart": ScreenChart(node: node, context: context)
         case "Image": ScreenImage(node: node, context: context)
         case "Code": code
+        case "Metric": metric
         default: EmptyView()
         }
     }
@@ -106,6 +107,22 @@ struct ScreenNodeView: View {
             context.fire("press", node, nil)
         }
         .disabled(node.prop("disabled", in: context.state)?.bool == true)
+    }
+
+    /// `Metric`, el componente propio que declara la app: la etiqueta, la cifra grande y una nota.
+    private var metric: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(context.text("label", of: node) ?? "").font(.system(size: 12.5)).foregroundStyle(Theme.muted)
+            Text(context.text("value", of: node) ?? "")
+                .font(.system(size: 22, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.text)
+                .textSelection(.enabled)
+            if let detail = context.text("detail", of: node) {
+                Text(detail).font(.system(size: 12.5)).foregroundStyle(Theme.muted)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
     }
 
     private var code: some View {

@@ -99,3 +99,14 @@ test('el JSON crudo es un replace que rehace la misma pantalla', async () => {
     assert.equal(data.alt, 'Tickets');
     assert.equal(data.placement, undefined);
 });
+
+test('una cifra Metric sale en una línea con su etiqueta, su valor y su nota', async () => {
+    const { textoDePantalla } = await import(pathToFileURL(COPIA).href);
+    const nodos = pantalla([
+        { id: 'root', component: 'Stack', children: ['a', 'b'] },
+        { id: 'a', component: 'Metric', props: { label: 'Tickets abiertos', value: '128', detail: '12 más que ayer' } },
+        { id: 'b', component: 'Metric', props: { label: 'Vencidos', value: { $: 'vencidos' } } },
+    ]);
+    assert.equal(textoDePantalla(nodos, { vencidos: 7 }),
+        '**Tickets abiertos:** 128 · 12 más que ayer\n\n**Vencidos:** 7');
+});

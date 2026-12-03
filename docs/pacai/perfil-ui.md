@@ -1037,3 +1037,27 @@ enseñando `>`. Es el primer paso para enseñarla después, si las medidas lo co
 - **Pendiente:** enseñar la sangría en el prompt, `Metric` en los clientes, qué hacer con el resto de ids repetidos (hoy
   gana la última línea) y si mezclar sangría y `>` en un cambio debe rechazarse siempre.
 - Pruebas: `tests/test_pacai_ui_sangria.py`.
+
+### 10.11 `Metric`, una cifra cualquiera, en los clientes de AlfalfaCode (3 de diciembre de 2026)
+
+El catálogo base no tiene un componente para una cifra suelta («128 tickets», «S/ 248 600»), y los modelos acababan
+usando un `Card` con el valor en `detail` o un componente de la app que no venía a cuento. `Metric` (`label`, `value` y
+`detail`, todos texto) cubre ese hueco.
+
+- **No entra en el catálogo base.** Este perfil promete doce componentes a quien declara `catalog: "base"`, y la app de
+  Mac publicada pinta un hueco con uno que no conoce. Cada cliente lo declara en `components` cuando sabe dibujarlo: la
+  app de Mac, la extensión de VS Code y la demo web. Un cliente que no lo declara nunca lo recibe y el modelo no lo ve.
+- **Una sola declaración**, `docs/pacai/ejemplos/componente-metric.json`. La demo web la lee; la app de Mac
+  (`PacaiClient.metric`) y VS Code (`lib/pacai.js`) llevan una copia, y una prueba de cada uno comprueba que es igual.
+  Meterlo después en el catálogo base exigiría otra versión del perfil, porque un componente propio no puede llamarse
+  como uno base.
+- **Dibujo.** La etiqueta pequeña, la cifra grande y la nota debajo, en un recuadro. En la web y en VS Code lo dibuja
+  `ui.js` (el mismo archivo en los dos); en la app, `ScreenNodeView`. Copiado como texto sale en una línea:
+  `**Tickets abiertos:** 128 · 12 más que ayer`, igual en `ui.js` y en `ScreenText`.
+- **Un número sin comillas donde un componente propio pide texto** (`Metric "Vencidos" value=7`) se lee como el mismo
+  texto y queda en las reparaciones, en un alta y en un cambio. Un booleano, una lista o un objeto siguen siendo un
+  error. Vale para cualquier componente propio, no sólo `Metric`.
+- **El prompt no cambia de forma:** el modelo ve la firma de `Metric` y su ejemplo, como con cualquier componente propio.
+- Pruebas: `tests/test_pacai_ui_metric.py`, `ScreenTextTests` y `PacaiClientTests` en la app, y `ui.test.js` y
+  `pacai.test.js` en VS Code.
+

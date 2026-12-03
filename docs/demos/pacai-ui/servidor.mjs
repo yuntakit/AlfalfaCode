@@ -14,6 +14,8 @@ import { parseArgs } from 'node:util';
 
 const VERSION = '0.3';
 const AQUI = dirname(fileURLToPath(import.meta.url));
+// Los componentes propios que esta demo sabe dibujar (ui.js): hoy, `Metric`.
+const PROPIOS = JSON.parse(await readFile(join(AQUI, '..', '..', 'pacai', 'ejemplos', 'componente-metric.json'), 'utf8'));
 const RAIZ = join(AQUI, '..', '..', '..');
 const AYUDA = `Uso: node docs/demos/pacai-ui/servidor.mjs [opciones]
 
@@ -112,7 +114,7 @@ function difundir(mensaje) {
 enviar('hello', {
     versions: [VERSION], profiles: ['work', 'ui'], extensions: ['alfalfa'],
     render: { ui: { version: '1', catalog: 'base', actions: ['send', 'set', 'open_url'],
-                    limits: { max_nodes: 300, max_depth: 12 },
+                    limits: { max_nodes: 300, max_depth: 12 }, components: PROPIOS,
                     ...(opciones['ui-lang'] && { pieces: true, queries: CONSULTAS }) } },
     implementation: { name: 'pacai-ui-demo', version: '0.1.0' },
 });

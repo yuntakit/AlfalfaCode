@@ -366,6 +366,16 @@ def nodo_de(linea: Linea, catalogo: Catalogo, tabla: dict[str, Ficha], ficha: Fi
         defecto = (esquema.get('properties') or {}).get(prop, {})
         if prop not in props and 'default' in defecto:
             props[prop] = copy.deepcopy(defecto['default'])     # sólo los defaults que declara el catálogo
+    for prop, valor in list(props.items()):
+        # Un número sin comillas donde el componente propio pide texto (`Metric "Vencidos" value=7`) se lee como el
+        # mismo texto: se ve igual y no cambia lo pedido. Cualquier otra cosa sigue validándose tal cual.
+        tipo = ((esquema.get('properties') or {}).get(prop) or {}).get('type')
+        if tipo == 'string' and isinstance(valor, (int, float)) and not isinstance(valor, bool):
+            props[prop] = json.dumps(valor)
+            notas = reparaciones if avisos is None else avisos
+            nota = f'{linea.ident}: {prop}={props[prop]} se lee como texto.'
+            if notas is not None and nota not in notas:
+                notas.append(nota)
     if isinstance(props.get('name'), str) and ascii_de(props['name']) != props['name']:
         # El campo y las acciones que lo leen (`with`) pasan a ASCII igual, como en JSON (`ui._normalizar_nodo`).
         if reparaciones is not None:

@@ -355,4 +355,8 @@ tr.ui-pulsable:hover, li.ui-pulsable:hover, .ui-card.ui-pulsable:hover { backgro
 .ui-card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .ui-chip { font-size: .8em; padding: 1px 7px; border-radius: 999px; background: var(--codigo); }
 .ui-card-detalle summary { cursor: pointer; color: var(--vscode-textLink-foreground); }
+.ui-metric { border: 1px solid var(--borde); border-radius: var(--radio); padding: 10px 12px; display: grid; gap: 2px; align-content: start; }
+.ui-metric p { margin: 0; }
+.ui-metric-etiqueta, .ui-metric-detalle { font-size: .85em; color: var(--suave); }
+.ui-metric-valor { font-size: 1.5em; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .ui-card-detalle p { margin: 4px 0 0; white-space: pre-wrap; }

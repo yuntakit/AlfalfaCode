@@ -7,6 +7,20 @@ final class PacaiClientTests: XCTestCase {
 
     // MARK: - Métodos
 
+    func testTheHelloDeclaresMetricExactlyAsTheSharedDeclaration() throws {
+        let shared = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent(
+            "../../../docs/pacai/ejemplos/componente-metric.json").standardizedFileURL
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: shared.path), "sin el repositorio entero")
+        let lines = try PacaiClient(opening: .init(task: "Hola")).start().lines.map(parsed)
+        let hello = try XCTUnwrap(lines.first?["payload"] as? [String: Any])
+        let ui = try XCTUnwrap((hello["render"] as? [String: Any])?["ui"] as? [String: Any])
+        let declared = try JSONSerialization.data(withJSONObject: try XCTUnwrap(ui["components"]), options: .sortedKeys)
+        let expected = try JSONSerialization.data(
+            withJSONObject: JSONSerialization.jsonObject(with: Data(contentsOf: shared)), options: .sortedKeys)
+        XCTAssertEqual(String(decoding: declared, as: UTF8.self), String(decoding: expected, as: UTF8.self),
+                       "PacaiClient.metric es una copia de docs/pacai/ejemplos/componente-metric.json")
+    }
+
     func testTheHelloDeclaresTheBrowserAndTheTaskGoesWithoutEchoAndWithItsAttachments() throws {
         let client = PacaiClient(opening: .init(task: "Mira esto", attachments: ["/p/captura.png", "/p/informe.pdf"]))
         let lines = try client.start().lines.map(parsed)

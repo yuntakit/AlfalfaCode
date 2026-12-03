@@ -26,6 +26,18 @@ final class ScreenTextTests: XCTestCase {
         """, "los botones no salen; las barras se escapan y los saltos de línea no rompen la fila")
     }
 
+    func testAMetricIsOneLineWithLabelValueAndNote() throws {
+        let screen = try Self.screen([
+            ["id": "root", "component": "Stack", "children": ["a", "b"]],
+            ["id": "a", "component": "Metric", "props": [
+                "label": "Tickets abiertos", "value": "128", "detail": "12 más que ayer"
+            ]],
+            ["id": "b", "component": "Metric", "props": ["label": "Vencidos", "value": ["$": "vencidos"]]]
+        ], state: ["vencidos": 7])
+        XCTAssertEqual(screen.markdown(), "**Tickets abiertos:** 128 · 12 más que ayer\n\n**Vencidos:** 7",
+                       "lo mismo que textoDePantalla en ui.js")
+    }
+
     func testCardsInAGridAreAListWithTitleMetaAndDetail() throws {
         let screen = try Self.screen([
             ["id": "root", "component": "Stack", "props": ["direction": "grid"], "children": ["a", "b"]],

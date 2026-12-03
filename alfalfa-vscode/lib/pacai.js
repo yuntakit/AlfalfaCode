@@ -7,9 +7,24 @@ const { EventEmitter } = require('node:events');
 const { createInterface } = require('node:readline');
 
 const VERSION = '0.3';
-// Perfil `ui`: el panel dibuja las pantallas del agente con el catálogo base (media/ui.js).
+// `Metric`, el componente propio que dibuja media/ui.js. Copia de docs/pacai/ejemplos/componente-metric.json (una
+// prueba comprueba que no se separen).
+const METRIC = {
+    description: 'Una cifra cualquiera ya escrita (dinero, porcentajes, conteos, fechas): value es el texto que se '
+        + 've; detail, una nota corta.',
+    positional: 'label',
+    props: {
+        type: 'object',
+        properties: { label: { type: 'string' }, value: { type: 'string' }, detail: { type: 'string' } },
+        required: ['label', 'value'],
+        additionalProperties: false,
+    },
+    example: [{ id: 'abiertos', component: 'Metric',
+                props: { label: 'Tickets abiertos', value: '128', detail: '12 más que ayer' } }],
+};
+// Perfil `ui`: el panel dibuja las pantallas del agente con el catálogo base y `Metric` (media/ui.js).
 const CATALOGO_UI = { version: '1', catalog: 'base', actions: ['send', 'set', 'open_url'],
-    limits: { max_nodes: 300, max_depth: 12 } };
+    limits: { max_nodes: 300, max_depth: 12 }, components: { Metric: METRIC } };
 const ESQUEMA_ACCION = 'pacai.ui.action/1';
 // Los modos no se listan aquí: los anuncia el motor (`alfalfa.session` → `modes`) y él valida el que llega.
 const MODO_VALIDO = /^[a-z][a-z0-9_]{0,40}$/;

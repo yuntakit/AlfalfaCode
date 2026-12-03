@@ -1,6 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { once } = require('node:events');
 const { ClientePacai } = require('../lib/pacai');
@@ -145,3 +146,12 @@ test('una acción de pantalla va como input con su texto y su bloque, dentro del
     c.cerrar();
     await once(c, 'salida');
 });
+
+test('el panel declara Metric igual que docs/pacai/ejemplos/componente-metric.json',
+    { skip: !fs.existsSync(path.join(__dirname, '..', '..', 'docs', 'pacai', 'ejemplos', 'componente-metric.json')) },
+    () => {
+        const { CATALOGO_UI } = require('../lib/pacai');
+        const original = JSON.parse(fs.readFileSync(
+            path.join(__dirname, '..', '..', 'docs', 'pacai', 'ejemplos', 'componente-metric.json'), 'utf8'));
+        assert.deepEqual(CATALOGO_UI.components, original);
+    });

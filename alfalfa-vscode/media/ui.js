@@ -347,6 +347,18 @@ const PIEZAS = {
 // Componentes propios del cliente (los que declara en `render.ui.components`): nombre → {dibujar, hijos}.
 const PROPIOS = new Map();
 
+// `Metric` no es del catálogo base: lo declaran los clientes de AlfalfaCode (docs/pacai/ejemplos/componente-metric.json)
+// y aquí se dibuja igual en todos. Un cliente que no lo declara nunca lo recibe.
+PROPIOS.set('Metric', {
+    hijos: false,
+    dibujar(nodo, p) {
+        const el = crear('div', 'ui-metric');
+        el.append(crear('p', 'ui-metric-etiqueta', comoCelda(p.label)), crear('p', 'ui-metric-valor', comoCelda(p.value)));
+        if (p.detail) el.append(crear('p', 'ui-metric-detalle', comoCelda(p.detail)));
+        return el;
+    },
+});
+
 /**
  * Registra cómo dibuja este cliente uno de sus componentes propios. `dibujar(nodo, props, util)` devuelve un
  * elemento; `props` ya trae los enlaces `{"$": clave}` resueltos y `util` da `crear(etiqueta, clase, texto)` y
@@ -509,6 +521,11 @@ export function textoDePantalla(nodos, estado = {}, alt = '') {
             const codigo = texto(nodo, 'code');
             const valla = codigo.includes('```') ? '~~~~' : '```';
             return [valla + texto(nodo, 'language') + '\n' + codigo + '\n' + valla];
+        }
+        case 'Metric': {
+            const [etiqueta, valor, detalle] = ['label', 'value', 'detail'].map(c => enLinea(texto(nodo, c)));
+            const linea = (etiqueta ? '**' + etiqueta + ':** ' : '') + valor + (detalle ? ' · ' + detalle : '');
+            return linea.trim() ? [linea] : [];
         }
         case 'Button': return [];
         default: return hijos(nodo, prof);              // Stack, Form y los componentes propios

@@ -95,6 +95,7 @@ private struct ScreenMarkdown {
         case "Chart": return chart(node)
         case "Image": return image(node)
         case "Code": return code(node)
+        case "Metric": return metric(node)
         case "Button": return []
         default: return children(of: node, depth: depth)       // Stack, Form y los componentes propios
         }
@@ -211,6 +212,15 @@ private struct ScreenMarkdown {
         let alt = value("alt", node)
         if source.hasPrefix("https:") { return ["![" + Self.line(alt) + "](" + source + ")"] }
         return alt.isEmpty ? [] : ["*Imagen:* " + Self.line(alt)]
+    }
+
+    /// `**Etiqueta:** valor · nota`, en una línea.
+    private func metric(_ node: ScreenNode) -> [String] {
+        let label = Self.line(value("label", node))
+        let detail = Self.line(value("detail", node))
+        let text = (label.isEmpty ? "" : "**" + label + ":** ") + Self.line(value("value", node))
+            + (detail.isEmpty ? "" : " · " + detail)
+        return text.trimmingCharacters(in: .whitespaces).isEmpty ? [] : [text]
     }
 
     private func code(_ node: ScreenNode) -> [String] {
