@@ -220,7 +220,9 @@ class OnRequestPolicy:
 
         async def launch(orden, aislamiento, extra):
             if aprobado.get('sha256'):
+                # Ahora, y otra vez justo al crear el proceso (`_verificar`): entre medias puede esperar su turno.
                 guiones.comprobar(argv, carpeta_orden, aprobado['sha256'])
+                extra = dict(extra, _verificar=lambda: guiones.comprobar(argv, carpeta_orden, aprobado['sha256']))
             return await lanzar(orden, aislamiento, extra)
         command, label = list(argv), 'none'
         from . import sesion

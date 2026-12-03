@@ -100,6 +100,11 @@ Un programa que sigue abierto (un juego, una app, un servidor: swift run App,
 npm run dev) se lanza con background: true; tras unos segundos recibes su id y
 sigue vivo al acabar tu turno. Míralo o detenlo con command_status; no esperes a
 que termine ni lo lances sin background, que bloquearía el turno.
+Para saber si ya hay otra compilación u otro programa, usa find_processes: ps y
+pgrep no funcionan en el sandbox. Compila tras cada pieza, no al final de todo:
+con pocas líneas nuevas el primer error se encuentra antes. Cuando una orden
+falla, errores trae el primer fallo real; antes de repetirla, busca ese mismo
+fallo en los demás archivos nuevos.
 Para probar una app que construiste (un juego, una app de Mac), ábrela y úsala
 como un usuario: app_list, app_state para ver su ventana (árbol numerado y, con
 question, lo que se ve en la captura; wait_for espera a que salga un texto) y
@@ -1657,6 +1662,9 @@ def parser_de_la_orden():
     parser.add_argument('--no-learning', '--sin-notas', dest='sin_notas', action='store_true',
                         help='Que este encargo no proponga notas de memoria ni habilidades (queda guardado con la '
                              'sesión; la memoria que ya hay se sigue leyendo)')
+    parser.add_argument('--with-lock', '--con-candado', dest='con_candado', nargs=argparse.REMAINDER, metavar='NAME',
+                        help='Ejecutar una orden con un turno compartido: --with-lock compilacion -- swift build. Es '
+                             'el que usan las sesiones de AlfalfaCode al compilar')
     parser.add_argument('--no-diagnostics', '--sin-diagnosticos', dest='sin_diagnosticos', action='store_true',
                         help='No consultar servidores de lenguaje ni linters tras cada edición '
                              '(también ALFALFA_DIAGNOSTICOS=0 o {"diagnosticos": false} en .alfalfa/ajustes.json)')
@@ -1769,7 +1777,17 @@ def main(argv=None):
     from .proveedores import orden as orden_de_proveedores
     from .sesiones import espacio as orden_de_espacio
     parser = parser_de_la_orden()
+    dados = sys.argv[1:] if argv is None else list(argv)
+    if dados[:1] in (['--with-lock'], ['--con-candado']):
+        # Antes de argparse: lo que sigue a `--` es la orden de otro, con sus propias opciones.
+        from .compilaciones import orden as con_candado
+        try:
+            return con_candado(dados[1:] or [''], home_dir())
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
     args = parser.parse_args(argv)
+    if args.con_candado is not None:
+        parser.error('--with-lock va primero: alfalfa --with-lock compilacion -- orden')
     if args.delegacion_mcp is not None:
         if not args.delegacion_mcp.strip() or len(args.delegacion_mcp) > 256 or args.encargo:
             parser.error('--mcp-delegation requiere un único identificador de modelo')

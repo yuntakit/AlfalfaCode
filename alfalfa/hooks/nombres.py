@@ -51,6 +51,7 @@ SIN_EQUIVALENTE = {
     'apply_patch': 'Edita varios archivos con un parche; como en Codex, los filtros Edit y Write también lo eligen.',
     'wrap_up': 'El cierre de turno de Claude Code es de la app, no una herramienta que vean los hooks.',
     'propose_session': 'Las tarjetas «Nueva sesión» de Claude Code son de la app, no una herramienta de los hooks.',
+    'find_processes': 'Claude Code usa Bash con pgrep; aquí los lista el arnés, porque el sandbox no deja.',
     'command_status': 'BashOutput y KillShell de Claude Code son dos herramientas; aquí es una.',
     'delegate_antigravity': 'Delega un encargo a Antigravity por ACP con permiso explícito.',
     'delegate_copilot': 'Consulta a GitHub Copilot CLI con permiso explícito.',

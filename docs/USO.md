@@ -41,6 +41,7 @@ de las opciones siguen siendo los de siempre (`--permission-mode ediciones`, `--
 | `--monthly-budget` | `--presupuesto-mes` |
 | `--token-budget` | `--tope-tokens` |
 | `--no-learning` | `--sin-notas` |
+| `--with-lock` | `--con-candado` |
 | `--no-diagnostics` | `--sin-diagnosticos` |
 | `--swift-diagnostics` | `--diagnosticos-swift` |
 | `--no-co-author` | `--sin-firma` |
@@ -320,6 +321,18 @@ Permisos del encargo: con `prefijo`, `"en_encargo":true` (en PACAI, `alfalfa.sco
 deja de preguntar por ese prefijo sólo en esta sesión, sin escribir en reglas.toml. El evento `permisos_encargo`
 lista lo concedido (`id`, `tipo`, `texto`, `desde`) y `{"tipo":"permisos_encargo","quitar":"ID"}` lo quita
 (`alfalfa.job_permissions` con `remove`); sin `quitar`, sólo lo lista.
+
+Órdenes largas: `timeout_seconds` llega a 3600. Si pide mucho menos de lo que tardó la última vez, la orden vuelve
+al modelo con ese dato antes de pedir permiso. Cuando falla, el resultado empieza por `errores` (`linea`, `veces` y
+`origen`): los distintos por orden de aparición, los iguales agrupados y también «macro expansion», con su archivo y
+línea. Si la salida no cabe, `salida_completa` es la ruta del registro entero (hasta los 4 MB a los que se corta la
+orden), en la carpeta temporal de la sesión. `find_processes` (`names`) lista procesos por nombre exacto, sin permiso y
+sin argumentos: lo hace el motor, y el sandbox no cambia.
+
+Turno de compilación: `swift build/test/run` y `xcodebuild` toman el candado `compilacion` de `$ALFALFA_HOME/candados`;
+un script que compile lo pide con `lock: "compilacion"`. La espera no gasta el plazo de la orden. Lo respetan todas las
+sesiones de este Mac y, desde la terminal, `alfalfa --with-lock compilacion -- swift build`. Quien compile sin él no
+espera ni hace esperar: para eso está `find_processes`. `ALFALFA_CANDADO_COMPILACION=0` lo apaga.
 
 Espera: `--sessions --json` añade `te_espera` (`desde`, `proposito`, `motivo` y `cuantas`) a una sesión en marcha que
 espera una respuesta; su `estado` sigue siendo `running`. La app la enseña como «te espera», también si

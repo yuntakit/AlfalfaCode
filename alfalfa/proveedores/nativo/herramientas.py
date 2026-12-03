@@ -31,13 +31,52 @@ EDICIONES = ('write_file', 'edit_file', 'apply_patch')
 COMMAND_TIMEOUT_SECONDS = 120.0
 
 
+def compilaciones_sesion(runtime):
+    """La sesión a la que pertenece la orden (la principal, también si la lanza un subagente)."""
+    return (getattr(getattr(runtime.manager, '_padre', None), 'task', None) or runtime.task).get('id')
+
+
+class _SalidaCompleta:
+    """Todo lo que escribe una orden, en la carpeta temporal de la sesión si no cabe en el resultado. Antes sólo se
+    conservaban los últimos 16.000 bytes: el primer error, que suele ser el que cuenta, se perdía."""
+
+    GUARDADAS = 10
+
+    def __init__(self, carpeta):
+        self.datos, self.carpeta, self.ruta = bytearray(), carpeta, None
+
+    def escribir(self, trozo):
+        self.datos.extend(trozo)  # la orden se corta al pasar de 4 MB: no crece sin fin
+
+    def texto(self):
+        return self.datos.decode(errors='replace')
+
+    def cerrar(self, guardar):
+        from ...temporales import segura
+        if not guardar or self.carpeta is None or not segura(self.carpeta):
+            return False
+        nombre = 'salida-' + time.strftime('%H%M%S') + '-' + os.urandom(4).hex() + '.log'
+        try:
+            fd = os.open(Path(self.carpeta) / nombre, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'wb') as archivo:
+                archivo.write(self.datos)
+            self.ruta = Path(self.carpeta) / nombre
+            viejas = sorted(Path(self.carpeta).glob('salida-*-????????.log'), key=lambda p: p.lstat().st_mtime)
+            for vieja in viejas[:-self.GUARDADAS]:
+                vieja.unlink(missing_ok=True)
+        except OSError:
+            return False
+        return True
+
+
 class _Adoptada(Exception):
     """La orden agotó su tiempo y siguió en segundo plano: no se corta ni se trata como fallo."""
 
 # Plazo máximo que una orden puede pedir con timeout_seconds: la suite completa
 # de un proyecto grande tarda 5-7 min y con 120 s fijos se cortaba siempre; Kimi repitió
 # intentos enteros por eso (078c7c6e93, 06/11).
-MAX_COMMAND_TIMEOUT_SECONDS = 900
+# 900 s no bastaban para una compilación completa de Swift seguida de sus pruebas.
+MAX_COMMAND_TIMEOUT_SECONDS = 3600
 # Plazo del permiso aparte para ejecutar sin sandbox; vencerlo es un rechazo.
 UNSANDBOXED_APPROVAL_SECONDS = 600.0
 # El permiso de sourcekit-lsp: diagnósticos opcionales de AlfalfaCode, no una acción del agente.
@@ -318,7 +357,8 @@ ORDEN_OPCIONAL = {
                         'description': ('Optional time limit in seconds, ' + str(int(COMMAND_TIMEOUT_SECONDS))
                                         + ' by default and at most ' + str(MAX_COMMAND_TIMEOUT_SECONDS)
                                         + '. Ask for more only for a known long run, such as a full test '
-                                        'suite. ' + DESCRIPCION_NUMERICA)}}
+                                        'suite or a full build: give it at least twice what it took last time. '
+                                        + DESCRIPCION_NUMERICA)}}
 TOOLS = [
     schema('list_files', 'List project files, excluding private/dependency directories.',
            {'path': STRING}, example=TOOL_ARGUMENT_EXAMPLES['list_files']),
@@ -419,6 +459,10 @@ TOOLS = [
 # Contrato on-request de AlfalfaCode (permisos/bajo_demanda.py). Sólo lo ofrece
 # un runtime con command_policy; los agentes del integrador siguen viendo TOOLS.
 ON_REQUEST_PROPERTIES = {
+    'lock': {'type': 'string', 'maxLength': 40, 'description': (
+        'Optional shared turn for a resource of this computer, such as "compilacion": the command waits until no '
+        'other session holds it, and the wait does not count toward the time limit. swift build/test/run and '
+        'xcodebuild already take "compilacion"; send it for a script that compiles.')},
     'needs_network': {'type': 'boolean', 'description': 'true only for non-HTTP network (ssh, raw sockets): '
                       'the user is asked for this command and it gets full network; writes stay sandboxed. '
                       'Do not set it for HTTP(S): that already goes through a proxy that asks once per domain.'},
@@ -447,6 +491,13 @@ COMMAND_STATUS_TOOL = schema(
     {'process': STRING, 'wait_seconds': {'type': ['integer', 'number', 'string'], 'minimum': 0, 'maximum': 300},
      'wait_for_exit': {'type': 'boolean'}, 'stop': {'type': 'boolean'}}, ['process'],
     example={'process': 'p1', 'wait_seconds': 120, 'wait_for_exit': True})
+FIND_PROCESSES_TOOL = schema(
+    'find_processes',
+    'List running processes whose executable has exactly one of these names (like pgrep -x), for example to see '
+    'whether another build is running. Read-only and run by the harness: ps and pgrep do not work inside the '
+    'sandbox. Returns name, pid and elapsed time, never arguments.',
+    {'names': {'type': 'array', 'items': STRING, 'minItems': 1, 'maxItems': 10}}, ['names'],
+    example={'names': ['swift-build', 'swift-test', 'swift-package']})
 NUMERO = {'type': ['integer', 'number', 'string']}
 APP_LIST_TOOL = schema(
     'app_list',
@@ -750,7 +801,8 @@ def _neutral(tool):
 
 
 ON_REQUEST_TOOLS = [_neutral(_on_request(tool)) for tool in TOOLS] + [
-    APPLY_PATCH_TOOL, WRAP_UP_TOOL, PROPOSE_SESSION_TOOL, COMMAND_STATUS_TOOL] + APP_TOOLS + AGENT_TOOLS + [
+    APPLY_PATCH_TOOL, WRAP_UP_TOOL, PROPOSE_SESSION_TOOL, COMMAND_STATUS_TOOL,
+    FIND_PROCESSES_TOOL] + APP_TOOLS + AGENT_TOOLS + [
     BUSCAR_SESIONES_TOOL]
 
 # Herramientas de sesión para los complementos autorizados.
@@ -1333,6 +1385,10 @@ class WorkspaceTools:
             if name == 'close_agent':
                 return await subagentes.cerrar(args)
             return subagentes.listar()
+        if name == 'find_processes':
+            from ... import compilaciones
+            filas = await asyncio.to_thread(compilaciones.procesos, args['names'])
+            return {'procesos': filas, 'ninguno': not filas}
         if name == 'command_status':
             fondo = getattr(self.runtime.manager, 'fondo', None)
             if fondo is None:
@@ -1650,6 +1706,21 @@ class WorkspaceTools:
                              'llevaría esos caracteres y no existe. Repite la orden con argv = '
                              + json.dumps(corregido, ensure_ascii=False) + '. No se ejecutó.')
         str(args['purpose'])  # sin propósito, KeyError como antes; aquí no se usa
+        from ... import compilaciones
+        if args.get('lock') is not None and not (isinstance(args['lock'], str)
+                                                 and compilaciones.NOMBRE_DE_CANDADO.fullmatch(args['lock'])):
+            raise ValueError('lock son minúsculas, números y guiones, como «compilacion». No se ejecutó.')
+        if args.get('lock') is not None and args.get('background') is True:
+            raise ValueError('lock es para órdenes que terminan: no va con background: true. No se ejecutó.')
+        if args.get('background') is not True and (verification or args.get('timeout_seconds') is not None):
+            # Antes de pedir permiso: p4 de 7d305… pidió 24 s para compilar algo que tardaba siete minutos.
+            plazo = self.command_timeout(args)
+            tardo = compilaciones.plazo_corto(self.runtime.state, argv, cwd, plazo)
+            if tardo is not None:
+                raise ValueError('No se ejecutó: la última vez esta orden tardó ' + str(int(tardo)) + ' s o más y el '
+                                 'plazo es de ' + str(int(plazo)) + ' s. Repítela con timeout_seconds de al menos '
+                                 + str(int(min(MAX_COMMAND_TIMEOUT_SECONDS, max(60, tardo * 2)))) + '. Si de verdad '
+                                 'quieres ese plazo, vuelve a pedirla igual.')
         # La firma de AlfalfaCode en un `git commit` (alfalfa/firma.py), antes del permiso:
         # la tarjeta enseña la orden que de verdad se ejecuta.
         from ... import firma
@@ -1696,6 +1767,42 @@ class WorkspaceTools:
     async def _launch(self, args, argv, launch, sandbox, verification, revision, cwd,
                       guard_key, guard_generation, guard_attempts, extra=None):
         """Lanza un intento ya autorizado y registra su resultado."""
+        candado = await self._turno(args, argv, sandbox)
+        try:
+            return await self._launch_con_turno(args, argv, launch, sandbox, verification, revision, cwd, guard_key,
+                                                guard_generation, guard_attempts, extra, candado)
+        finally:
+            if candado is not None and not candado.adoptado:
+                candado.soltar()
+
+    async def _turno(self, args, argv, sandbox):
+        """El candado que pide la orden (`lock`, o «compilacion» si compila), ya tomado; None si no lleva. La espera
+        no cuenta para el plazo de la orden ni para el tiempo del turno."""
+        from ... import compilaciones
+        manager = self.runtime.manager
+        home = getattr(manager, 'home', None)
+        nombre = args.get('lock') or (compilaciones.COMPILACION if compilaciones.es_compilacion(argv)
+                                      and args.get('background') is not True else None)
+        if not nombre or home is None or self.runtime.command_policy is None \
+                or os.environ.get('ALFALFA_CANDADO_COMPILACION') == '0':
+            return None
+        candado = compilaciones.Candado(home, nombre)
+        candado.adoptado = False
+        sesion = compilaciones_sesion(self.runtime)
+        try:
+            espera = await candado.esperar(
+                {'quien': 'AlfalfaCode, sesión ' + str(sesion), 'sesion': sesion},
+                lambda texto: manager.event(self.runtime.task, 'system', texto))
+        except OSError as exc:
+            manager.event(self.runtime.task, 'system', 'No se pudo tomar el turno de «' + nombre + '»: '
+                          + str(exc)[:200] + '. La orden corre igual.')
+            return None
+        if espera > 1:
+            self.runtime.espera_permisos += espera
+        return candado
+
+    async def _launch_con_turno(self, args, argv, launch, sandbox, verification, revision, cwd, guard_key,
+                                guard_generation, guard_attempts, extra, candado):
         # Any arbitrary command can change source files. Invalidate prior evidence
         # before spawning, including when execution is interrupted or fails.
         previa = revision
@@ -1737,14 +1844,18 @@ class WorkspaceTools:
         # El proxy de dominios (permisos/proxy_red.py) llega en `extra` y no se registra con el resultado.
         extra = dict(extra or {})
         env.update(extra.pop('_entorno', None) or {})
+        verificar = extra.pop('_verificar', None)
         from ...seatbelt import AISLADAS
         if sandbox in AISLADAS:
             # La caché de Clang y Swift vive en ~/.cache, fuera de lo que el sandbox deja escribir.
             from ...seatbelt.compiladores import entorno_del_sandbox
             entorno_del_sandbox(env)
-        desde = time.time()
         presentes = self._own_files_present() if not verification else set()
         fondo = getattr(self.runtime.manager, 'fondo', None)
+        desde = time.time()
+        if verificar is not None:
+            # Lo último antes de lanzar: la espera del turno y la foto del espacio pueden durar mucho.
+            verificar()
         if args.get('background') is True and not verification and fondo is not None:
             return await self._launch_background(args, launch, sandbox, cwd, env, extra, fondo, revision, previa,
                                                  desde, presentes)
@@ -1772,6 +1883,7 @@ class WorkspaceTools:
             # Guardado ya: tras un kill -9 del arnés es lo único que permite recoger esta orden.
             self.runtime.save()
         captured = bytearray()
+        completa = _SalidaCompleta(self.temporal)
         total = 0
         output_limit_exceeded = False
         async def collect():
@@ -1784,6 +1896,7 @@ class WorkspaceTools:
                 if total > 4*1024*1024:
                     output_limit_exceeded = True
                     await self.runtime.manager.terminate(proc)
+                completa.escribir(chunk)
                 captured.extend(chunk)
                 if len(captured) > 16000:
                     del captured[:-16000]
@@ -1842,6 +1955,23 @@ class WorkspaceTools:
                 await asyncio.gather(collector, return_exceptions=True)
             self.runtime.manager.processes.pop(self.runtime.task['id'], None)
             self.runtime.task.pop('process_group', None)
+        from ... import compilaciones
+        if adoptado is not None and candado is not None:
+            # El turno sigue siendo de la orden mientras viva en segundo plano.
+            candado.adoptado = True
+            candado.apuntar({'quien': 'AlfalfaCode, orden ' + str(adoptado['proceso']), 'proceso': adoptado['proceso'],
+                             'sesion': compilaciones_sesion(self.runtime)})
+            fondo.al_terminar(adoptado['proceso'], candado.soltar)
+        if not result.get('exception'):
+            compilaciones.apuntar_duracion(self.runtime.state, argv, cwd, time.time() - desde,
+                                           agotada=bool(result.get('timed_out') or adoptado))
+        compilaciones.con_errores(result, completa.texto() if adoptado is None else None)
+        if adoptado is None and completa.cerrar(guardar=total > 16000):
+            result['salida_completa'] = str(completa.ruta)
+            result['nota_salida'] = ('output es sólo el final; la salida entera está en salida_completa: léela con '
+                                     'read_file o búscala con una orden (grep).')
+        elif adoptado is not None:
+            completa.cerrar(guardar=False)
         if sandbox:
             result['sandbox'] = sandbox
         result.update(extra or {})

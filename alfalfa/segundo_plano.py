@@ -241,6 +241,7 @@ class ProcesosEnSegundoPlano:
         self.evento = evento or (lambda texto: None)
         self._contador = 0
         self._vigilantes = set()
+        self._al_terminar = {}
         self._olvidados = set()
         self._recoger_restos()
 
@@ -363,9 +364,19 @@ class ProcesosEnSegundoPlano:
         if not proceso.detenido:
             self.evento('El proceso ' + proceso.id + ' (' + shlex.join(proceso.argv)[:200] + ') terminó con código '
                         + str(codigo) + '.')
+        for hacer in self._al_terminar.pop(proceso.id, ()):
+            hacer()
         self._olvidar_viejos()
         self._guardar_grupos()
         self.aviso()
+
+    def al_terminar(self, ident, hacer):
+        """Llama a `hacer()` cuando el proceso termine (ya, si ya terminó): suelta su turno de compilación."""
+        proceso = self.procesos.get(ident)
+        if proceso is None or proceso.fin is not None:
+            hacer()
+        else:
+            self._al_terminar.setdefault(ident, []).append(hacer)
 
     def _olvidar_viejos(self):
         """Sólo se pueden seguir pidiendo los MAX_TERMINADOS terminados más recientes; los demás
@@ -387,9 +398,16 @@ class ProcesosEnSegundoPlano:
             raise ValueError('No hay un proceso «' + str(ident) + '» en esta sesión (hay: ' + conocidos + ').')
         texto, fin, recortado = proceso.salida(proceso.leido)
         proceso.leido = fin
-        return {'proceso': proceso.id, 'argv': proceso.argv, 'vivo': proceso.vivo, 'exit_code': proceso.proc.returncode,
-                'segundos': round(time.time() - proceso.desde), 'salida_nueva': texto, 'truncated': recortado,
-                'detenido': proceso.detenido}
+        estado = {'proceso': proceso.id, 'argv': proceso.argv, 'vivo': proceso.vivo,
+                  'exit_code': proceso.proc.returncode, 'segundos': round(time.time() - proceso.desde),
+                  'salida_nueva': texto, 'truncated': recortado, 'detenido': proceso.detenido}
+        if not proceso.vivo and proceso.proc.returncode and not proceso.detenido:
+            # El primer error real, de toda la salida guardada y no sólo de lo nuevo.
+            from .compilaciones import errores
+            filas = errores(proceso.registro.leer(0)[0].decode(errors='replace'))
+            if filas:
+                estado = {'errores': filas, **estado}
+        return estado
 
     async def esperar(self, ident, segundos, hasta_el_final=False):
         """Espera a que el proceso termine o escriba algo nuevo, como mucho `segundos`.

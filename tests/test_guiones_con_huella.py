@@ -113,6 +113,24 @@ def test_una_linea_compuesta_que_nombra_un_script_no_se_aprueba_para_la_sesion(m
     assert 'guion' not in otra.peticiones[0] and otra.peticiones[0]['para_sesion'] is True
 
 
+def test_si_cambia_mientras_espera_su_turno_tampoco_se_ejecuta(motor, script, monkeypatch):  # noqa: F811
+    rt, llamar, lanzadas, _ = motor
+    turno = rt.tools._turno
+
+    async def cambia_mientras_espera(*args):
+        script.write_text('#!/bin/sh\necho cambiado\n')
+        return await turno(*args)
+
+    monkeypatch.setattr(type(rt.tools), '_turno', lambda self, *a: cambia_mientras_espera(*a))
+    with pytest.raises(ValueError, match='cambió después de aprobarlo'):
+        llamar(Respuesta(salir_sandbox='si'), argv=['sh', 'compilar.sh'], lock='compilacion', **FUERA)
+    assert ordenes(lanzadas) == []
+    from alfalfa.compilaciones import Candado
+    libre = Candado(rt.manager.home, 'compilacion')
+    assert libre.intentar({'quien': 'prueba'})  # y el turno quedó libre
+    libre.soltar()
+
+
 def test_lo_concedido_en_el_encargo_se_ve_y_se_quita(motor, script):  # noqa: F811
     rt, llamar, _, _ = motor
     llamar(Respuesta(salir_sandbox='sesion'), argv=['sh', 'compilar.sh'], **FUERA)

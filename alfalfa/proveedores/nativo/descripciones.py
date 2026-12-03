@@ -85,6 +85,8 @@ def descripcion(nombre, args):
         return 'Buscar en la web «' + _texto(args.get('query'), 80) + '»'
     if nombre == 'read_web':
         return 'Leer la página ' + _texto(args.get('url'), 120)
+    if nombre == 'find_processes':
+        return 'Ver si hay procesos ' + _texto(', '.join(map(str, args.get('names') or [])), 120)
     if nombre == 'command_status':
         proceso = _texto(args.get('process'), 40)
         if args.get('stop') is True:

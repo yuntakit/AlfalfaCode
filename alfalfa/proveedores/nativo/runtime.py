@@ -292,7 +292,7 @@ SIN_EFECTOS = {'read_file', 'search', 'list_files', 'inspect_image', 'web_search
                # wrap_up y propose_session sólo guardan lo que enseña la app.
                'wrap_up', 'propose_session',
                # Mirar un proceso en segundo plano; detenerlo dos veces no cambia nada.
-               'command_status',
+               'command_status', 'find_processes',
                # Mirar las apps abiertas o una ventana no cambia nada (app_action sí).
                'app_list', 'app_state',
                # Leer, mirar o desplazar la página del navegador de la app no cambia nada.

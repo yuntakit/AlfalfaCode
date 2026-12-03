@@ -370,6 +370,7 @@ public enum ToolCalls {
         case "read_web": return "Leer una página web"
         case "update_plan": return "Actualizar el plan"
         case "command_status": return "Ver cómo va un proceso"
+        case "find_processes": return "Ver si hay otros procesos"
         case "delegate_antigravity": return "Delegar a Antigravity"
         case "delegate_copilot": return "Consultar a GitHub Copilot"
         case "spawn_agent": return "Encargar a un subagente"
