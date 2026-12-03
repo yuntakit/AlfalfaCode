@@ -1,5 +1,8 @@
-Las pantallas que dibuja el agente ya no se quedan vacías mientras llega un cambio, ni cuando un cambio deja una pieza y a la vez la borra.
-Una pantalla a la que el modelo no puso nombre ya no se pierde si está claro cuál es, y una pieza no puede acabar en dos sitios.
-En una cola en paralelo, dos encargos ya no chocan al crear sus carpetas de trabajo.
-Si se corta la creación de una carpeta de trabajo, la cola no la da por buena: la rehace si nadie la usó. «Detener ahora» también corta esa creación.
-La limpieza de la cola reconoce el trabajo que ya integraste con squash o rebase, o que ya está en la rama remota bajada.
+Con los modelos del plan de ChatGPT, la conversación se resume antes de llegar al tramo caro, no al rozar el límite del modelo.
+Ves cuántos tokens son nuevos, cuántos salen de la caché y cuántos de respuesta, y cuánto habría costado por API como referencia.
+Puedes poner un tope de tokens a una sesión: avisa a la mitad y al 80 %, y se pausa al llegar hasta que decidas seguir.
+Una nota de memoria propuesta ya no detiene el trabajo: queda en pendientes para que la revises cuando quieras.
+Cuando una sesión espera tu respuesta, la barra lateral lo indica y, si pasan dos minutos, te llega una notificación.
+Al pedir permiso para un script, ves su contenido y si cambió desde la última vez; aprobarlo para la sesión vale mientras no cambie.
+Al negar un permiso puedes decir «ahora no» o «sí, si cambias esto», y el agente lo entiende como una corrección, no como un no definitivo.
+Las compilaciones de varias sesiones esperan su turno en vez de pisarse, tienen más tiempo y el primer error real aparece delante.
