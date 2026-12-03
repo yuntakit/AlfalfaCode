@@ -1,14 +1,19 @@
 """Worktrees de una cola: sólo Git local, sin hooks, fsmonitor ni filtros de checkout."""
 from __future__ import annotations
 
+import fcntl
 import os
 import signal
 import subprocess
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 # Un proyecto grande tarda en copiarse; detener la cola corta la creación sin esperar a este tope.
 MAX_CREACION = 600
+# Lo que se espera a que otros acaben con los worktrees del mismo repositorio. Quien crea puede tener delante
+# las otras tres creaciones de su cola (y deja de esperar si la detienen); la limpieza se puede repetir luego.
+ESPERA_CREAR, ESPERA_LIMPIAR = 4 * MAX_CREACION, 180
 OPCIONES = ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false']
 
 
@@ -24,6 +29,38 @@ def git(raiz, *args):
     if resultado.returncode:
         raise ValueError('Git no pudo preparar la cola: ' + (resultado.stderr.strip() or 'operación rechazada')[:400])
     return resultado.stdout.strip()
+
+
+@contextmanager
+def cerrojo(raiz, espera, parar=None):
+    """Crear, listar y quitar worktrees de un repositorio, de uno en uno entre hilos y procesos de AlfalfaCode.
+
+    `git worktree add` escribe su registro archivo a archivo, y otro git que recorra los registros en ese
+    momento muere («failed to read .git/worktrees/<id>/commondir»). El candado va sobre la propia carpeta
+    `.git` común (la misma desde cualquier worktree): no deja archivos y se suelta solo si el proceso muere.
+    Devuelve su descriptor: el `git worktree add` lo hereda y, si AlfalfaCode muere de golpe, sigue siendo suyo
+    hasta que termine de copiar; así nadie toma por abandonado lo que aún se está creando.
+    """
+    comun = git(raiz, 'rev-parse', '--path-format=absolute', '--git-common-dir')
+    fd = os.open(comun, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        limite = time.monotonic() + espera
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if parar is not None and parar.is_set():
+                    raise ValueError('No se creó el worktree: se detuvo la cola.') from None
+                if time.monotonic() > limite:
+                    raise ValueError('Otra cola está creando o quitando worktrees de este repositorio y no '
+                                     'termina.') from None
+                time.sleep(.05)
+            except OSError:
+                break  # Un disco de red sin candados de carpeta: se sigue sin él, como hace Git.
+        yield fd
+    finally:
+        os.close(fd)
 
 
 def base_limpia(raiz):
@@ -53,14 +90,14 @@ def _descartar_incompleto(raiz, destino):
         raise ValueError('No se pudo quitar el worktree a medio crear: ' + (error or 'operación rechazada')[:300])
 
 
-def _crear(raiz, destino, rama, base, parar):
+def _crear(raiz, destino, rama, base, parar, candado):
     """`git worktree add`, que se puede cortar. Devuelve el error, o None si terminó."""
     codigo, punta, _ = _correr(raiz, 'rev-parse', '--verify', '-q', 'refs/heads/' + rama + '^{commit}')
     # Un intento cortado pudo dejar la rama ya creada; sólo se aprovecha si sigue en el punto de partida.
     final = [str(destino), rama] if codigo == 0 and punta == base else ['-b', rama, str(destino), base]
     proceso = subprocess.Popen(['git', *opciones_seguras(raiz), '-C', str(raiz), 'worktree', 'add', *final],
                                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                               text=True, start_new_session=True)
+                               text=True, start_new_session=True, pass_fds=(candado,))
     limite = time.monotonic() + MAX_CREACION
     motivo = None
     while True:
@@ -97,7 +134,11 @@ def _cortar(proceso):
 def preparar(raiz, destino, rama, base, sin_usar=False, parar=None):
     """Crea el worktree o comprueba el que ya hay. `sin_usar`: ninguna sesión llegó a empezar en él, así que
     si quedó a medio crear se rehace. `parar` (threading.Event) corta la creación."""
-    destino = Path(destino)
+    with cerrojo(raiz, ESPERA_CREAR, parar) as candado:
+        _preparar(raiz, Path(destino), rama, base, sin_usar, parar, candado)
+
+
+def _preparar(raiz, destino, rama, base, sin_usar, parar, candado):
     if sin_usar and (destino / '.git').is_file() and not destino.is_symlink():
         if _incompleto(_registros(raiz).get(str(destino.resolve())), destino):
             _descartar_incompleto(raiz, destino)
@@ -117,7 +158,7 @@ def preparar(raiz, destino, rama, base, sin_usar=False, parar=None):
         return
     # Un .gitattributes puede activar filtros del config al hacer checkout. Desactivarlos
     # evita ejecutar programas del proyecto sólo por elegir «En paralelo».
-    error = _crear(raiz, destino, rama, base, parar)
+    error = _crear(raiz, destino, rama, base, parar, candado)
     if error:
         if destino.exists() and _incompleto(_registros(raiz).get(str(destino.resolve())), destino):
             _descartar_incompleto(raiz, destino)
@@ -250,7 +291,8 @@ def _parches(raiz, *args):
 def limpiar(raiz, carpeta, rama, base, rama_base=None, sin_usar=False):
     """Quita el worktree `carpeta` y su `rama` si no guardan trabajo propio. Devuelve (estado, motivo)."""
     try:
-        return _limpiar(Path(raiz).resolve(), Path(carpeta), rama, base, rama_base, sin_usar)
+        with cerrojo(raiz, ESPERA_LIMPIAR):
+            return _limpiar(Path(raiz).resolve(), Path(carpeta), rama, base, rama_base, sin_usar)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         return CONSERVADO, 'no se pudo comprobar: ' + str(exc)[:300]
 

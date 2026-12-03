@@ -962,7 +962,9 @@ no se mezcla con los mensajes que se dejan mientras el agente está respondiendo
 - **En paralelo en worktrees:** de 1 a 4 tareas a la vez, cada una en una rama y
   carpeta distinta, desde el mismo HEAD. Necesita la raíz de un repositorio Git
   limpio; no copia archivos ignorados ni cambios sin confirmar. No ejecuta hooks
-  ni filtros de Git al preparar las carpetas.
+  ni filtros de Git al preparar las carpetas. Las carpetas de un mismo
+  repositorio se crean y se quitan de una en una, también entre varias colas; las
+  tareas sí trabajan a la vez.
 
 La tarjeta muestra el estado y la actividad de cada tarea, permite abrir su
 sesión y ofrece el informe cuando termina. El resumen conjunto queda al final

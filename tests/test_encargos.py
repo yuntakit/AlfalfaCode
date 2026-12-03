@@ -4,7 +4,13 @@ import io
 import json
 import os
 import shutil
+import signal
 import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import pytest
@@ -659,7 +665,7 @@ def git_lento(tmp_path, monkeypatch):
 case "$*" in *"worktree add"*) if [ -e '{lento}' ]; then
   '{real}' "$@" || exit 1
   for d in "$PWD"/.git/worktrees/*; do rm "$d/index"; echo x > "$d/locked"; done
-  touch '{empezado}'
+  echo $$ > '{empezado}.tmp' && mv '{empezado}.tmp' '{empezado}'
   sleep 120
 fi;; esac
 exec '{real}' "$@"
@@ -702,6 +708,99 @@ async def test_detener_la_cola_corta_la_creacion_y_reanudar_la_repite(demo, ejec
     await cola.worker
     assert cola.datos['estado'] == 'completada', cola.datos
     assert (Path(fila['carpeta']) / 'base.txt').exists()
+
+
+@pytest.mark.parametrize('procesos', [False, True], ids=['hilos', 'procesos'])
+def test_crear_y_quitar_worktrees_a_la_vez_no_se_pisan(demo, tmp_path, monkeypatch, procesos):
+    """Git falla si recorre los worktrees mientras otro git registra uno («failed to read …/commondir»).
+    Este `git` de prueba falla siempre que dos de esas órdenes coincidan, no sólo en ese instante."""
+    _, root = demo
+    repo_de_prueba(root)
+    base = git(root, 'rev-parse', 'HEAD')
+    viejos = [tmp_path / f'viejo{n}' for n in range(2)]
+    for carpeta in viejos:
+        encargos_worktrees.preparar(root, carpeta, 'alfalfa/' + carpeta.name, base)
+    real, binarios, ocupado = shutil.which('git'), tmp_path / 'bin', tmp_path / 'ocupado'
+    binarios.mkdir()
+    (binarios / 'git').write_text(f"""#!/bin/sh
+case "$*" in *" worktree "*|*" branch -d "*)
+  mkdir '{ocupado}' 2>/dev/null || {{ echo 'fatal: failed to read commondir: Success' >&2; exit 128; }}
+  sleep .2
+  '{real}' "$@"; codigo=$?
+  rmdir '{ocupado}'
+  exit $codigo;;
+esac
+exec '{real}' "$@"
+""")
+    (binarios / 'git').chmod(0o755)
+    monkeypatch.setenv('PATH', str(binarios) + os.pathsep + os.environ['PATH'])
+    nuevos = [tmp_path / f'nuevo{n}' for n in range(3)]
+    grupo = ProcessPoolExecutor(5, mp_context=get_context('spawn')) if procesos else ThreadPoolExecutor(5)
+    with grupo:
+        creados = [grupo.submit(encargos_worktrees.preparar, root, c, 'alfalfa/' + c.name, base) for c in nuevos]
+        quitados = [grupo.submit(encargos_worktrees.limpiar, root, c, 'alfalfa/' + c.name, base, 'main')
+                    for c in viejos]
+        assert [f.result() for f in creados] == [None] * 3
+        assert [f.result() for f in quitados] == [('quitado', None)] * 2
+    assert all((c / 'base.txt').exists() for c in nuevos) and not any(c.exists() for c in viejos)
+
+
+def test_el_cerrojo_de_los_worktrees_no_espera_para_siempre_y_no_deja_archivos(demo, tmp_path, monkeypatch):
+    _, root = demo
+    repo_de_prueba(root)
+    base, carpeta = git(root, 'rev-parse', 'HEAD'), tmp_path / 'wt'
+    antes = sorted(p.name for p in (root / '.git').iterdir())
+    monkeypatch.setattr(encargos_worktrees, 'ESPERA_CREAR', .1)
+    monkeypatch.setattr(encargos_worktrees, 'ESPERA_LIMPIAR', .1)
+    with encargos_worktrees.cerrojo(root, 1):
+        with pytest.raises(ValueError, match='Otra cola'):
+            encargos_worktrees.preparar(root, carpeta, 'alfalfa/x', base)
+        assert not carpeta.exists()
+    assert sorted(p.name for p in (root / '.git').iterdir()) == antes
+    encargos_worktrees.preparar(root, carpeta, 'alfalfa/x', base)
+    # Desde un worktree del mismo repositorio es el mismo cerrojo.
+    with encargos_worktrees.cerrojo(carpeta, 1):
+        assert encargos_worktrees.limpiar(root, carpeta, 'alfalfa/x', base, 'main')[0] == 'conservado'
+    assert encargos_worktrees.limpiar(root, carpeta, 'alfalfa/x', base, 'main') == ('quitado', None)
+
+
+def test_detener_la_cola_no_espera_al_cerrojo(demo, tmp_path):
+    _, root = demo
+    repo_de_prueba(root)
+    parar = threading.Event()
+    parar.set()
+    with encargos_worktrees.cerrojo(root, 1):
+        with pytest.raises(ValueError, match='se detuvo la cola'):
+            encargos_worktrees.preparar(root, tmp_path / 'wt', 'alfalfa/x', git(root, 'rev-parse', 'HEAD'), parar=parar)
+    assert not (tmp_path / 'wt').exists()
+
+
+def test_no_se_toma_por_abandonado_lo_que_otro_git_aun_esta_creando(demo, tmp_path, monkeypatch, git_lento):
+    """AlfalfaCode muere de golpe y su `git worktree add` sigue copiando: el cerrojo es suyo hasta que acabe."""
+    _, root = demo
+    repo_de_prueba(root)
+    base, carpeta = git(root, 'rev-parse', 'HEAD'), tmp_path / 'wt'
+    orden = ('import sys; from alfalfa.encargos_worktrees import preparar; '
+             'preparar(*sys.argv[1:], sin_usar=True)')
+    motor = subprocess.Popen([sys.executable, '-c', orden, str(root), str(carpeta), 'alfalfa/x', base],
+                             env=dict(os.environ, PYTHONPATH=str(Path(__file__).resolve().parents[1])))
+    try:
+        fin = time.monotonic() + 20
+        while not git_lento[1].exists() and time.monotonic() < fin:
+            time.sleep(.02)
+        assert git_lento[1].exists()
+    finally:
+        motor.kill()
+        motor.wait()
+    try:
+        monkeypatch.setattr(encargos_worktrees, 'ESPERA_LIMPIAR', .3)
+        estado, motivo = encargos_worktrees.limpiar(root, carpeta, 'alfalfa/x', base, 'main', sin_usar=True)
+        assert estado == 'conservado' and 'Otra cola' in motivo and carpeta.exists()
+    finally:
+        os.killpg(int(git_lento[1].read_text()), signal.SIGKILL)
+    # Muerto también ese git, ya sí está abandonado.
+    monkeypatch.setattr(encargos_worktrees, 'ESPERA_LIMPIAR', 20)
+    assert encargos_worktrees.limpiar(root, carpeta, 'alfalfa/x', base, 'main', sin_usar=True) == ('quitado', None)
 
 
 async def test_limpieza_conserva_los_worktrees_que_la_cola_va_a_reanudar(demo, ejecutor):
