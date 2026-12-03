@@ -54,7 +54,7 @@ RAZON_DE = {'peligroso': 'dangerous', 'red': 'network', 'salir_sandbox': 'outsid
 # «en esta sesión» (un permiso de sitio también ofrece `session`).
 PERMISO_EXTRA = ('argv', 'proposito', 'motivo', 'motivos', 'justificacion', 'regla', 'intento', 'reintento_de', 'red',
                  'sin_sandbox', 'fallo_sandbox', 'mcp', 'app', 'cwd', 'timeout_seconds', 'diff', 'sitio', 'prefijo',
-                 'prefijo_alcance', 'para_sesion')
+                 'prefijo_alcance', 'para_sesion', 'guion')
 CODIGOS_DE_ERROR = {'Línea demasiado larga.': 'message_too_large', 'Se requiere UTF-8.': 'invalid_message'}
 
 

@@ -96,6 +96,8 @@ def lectura_de_red(argv, runtime=None):
 USE_DEFAULT = 'use_default'
 # Lo que devuelve la aprobación con «No volver a preguntar por órdenes que empiecen por …».
 SIEMPRE = 'siempre'
+# … y con «En este encargo»: la misma regla, sólo en esta sesión y sin escribir en reglas.toml.
+ENCARGO = 'encargo'
 # Lo que concede esa regla (`prefijo_alcance` del permiso): salir del sandbox, la red dentro del
 # sandbox o sólo quitar la pregunta del modo (la orden sigue en el sandbox, sin red).
 ALCANCE_SIN_SANDBOX, ALCANCE_RED, ALCANCE_SANDBOX = 'sin_sandbox', 'red', 'sandbox'
@@ -210,6 +212,16 @@ class OnRequestPolicy:
             danger = None
         attempt = uuid4().hex[:16]
         reasons, failure = [], None
+        from . import guiones
+        carpeta_orden = tools.command_cwd(args)
+        # La huella que el usuario aprobó (ahora o para la sesión): se comprueba al lanzar.
+        aprobado = {}
+        lanzar = launch
+
+        async def launch(orden, aislamiento, extra):
+            if aprobado.get('sha256'):
+                guiones.comprobar(argv, carpeta_orden, aprobado['sha256'])
+            return await lanzar(orden, aislamiento, extra)
         command, label = list(argv), 'none'
         from . import sesion
         # Lo peligroso no sale del sandbox sin preguntar aunque lo permita una regla: el patrón es un
@@ -228,8 +240,10 @@ class OnRequestPolicy:
             return await launch(list(argv), 'none', {'intento': attempt, 'permisos': [], 'red': True,
                                                      'regla_sin_sandbox': rule_text})
         if (not escalated and not danger and ruled != 'preguntar'
-                and sesion.aprobadas(runtime.task, [sesion.clave_de_orden(argv, args.get('cwd'), sin_sandbox=True)],
-                                     registrar=False)):
+                and sesion.aprobadas(runtime.task, [sesion.clave_de_orden(
+                    argv, args.get('cwd'), sin_sandbox=True,
+                    guion=guiones.para_clave(guiones.leer(argv, carpeta_orden)))],
+                    registrar=False)):
             # El usuario ya dejó correr esta misma orden sin sandbox en esta sesión: el
             # intento en el sandbox iba a fallar igual (como el reintento cacheado de Codex).
             escalated = True
@@ -296,7 +310,7 @@ class OnRequestPolicy:
                 await self._ask(runtime, argv, args, reasons, attempt, unsandboxed_timeout,
                                 justification=justification, failure=failure, danger=danger,
                                 rule=rule_text if ruled == 'preguntar' else None, equipo=equipo,
-                                reglas=self.reglas)
+                                reglas=self.reglas, carpeta=carpeta_orden, aprobado=aprobado)
             extra = {'intento': attempt, 'permisos': reasons, 'red': red_abierta or label == 'none'}
             if proxy is not None:
                 extra.update(red_por_dominio=True, _entorno=proxy.entorno())
@@ -315,7 +329,7 @@ class OnRequestPolicy:
             attempt, result, fin = await self._reintento_con_red(
                 runtime, argv, args, attempt, result, launch, label=label, danger=danger_fuera, ruled=ruled,
                 peligrosa=peligrosa, rule_text=rule_text, equipo=equipo, justification=justification,
-                unsandboxed_timeout=unsandboxed_timeout)
+                unsandboxed_timeout=unsandboxed_timeout, carpeta=carpeta_orden, aprobado=aprobado)
             if fin:
                 return result
         if label not in AISLADAS or not self._denied(label, result):
@@ -332,7 +346,10 @@ class OnRequestPolicy:
             await self._ask(runtime, argv, args, retry_reasons, retry, unsandboxed_timeout,
                             justification=justification, previous=attempt, danger=danger,
                             failure=self._denial_text(attempt, result), equipo=equipo,
-                            rule=rule_text if equipo else None, reglas=self.reglas)
+                            rule=rule_text if equipo else None, reglas=self.reglas, carpeta=carpeta_orden,
+                            aprobado=aprobado)
+            if aprobado.get('sha256'):
+                guiones.comprobar(argv, carpeta_orden, aprobado['sha256'])
         except ValueError as exc:
             result['reintento'] = 'rechazado: ' + str(exc)
             self._annotate(runtime, result, reintento='rechazado')
@@ -375,7 +392,8 @@ class OnRequestPolicy:
         return True
 
     async def _reintento_con_red(self, runtime, argv, args, attempt, result, launch, *, label, danger, ruled,
-                                 peligrosa, rule_text, equipo, justification, unsandboxed_timeout):
+                                 peligrosa, rule_text, equipo, justification, unsandboxed_timeout, carpeta,
+                                 aprobado):
         """Repite con red, en el sandbox, una orden que falló por no tenerla. Devuelve
         (intento, resultado, fin): `fin` es falso si toca seguir con el reintento sin sandbox de siempre."""
         from ..seatbelt.compiladores import dentro_del_sandbox
@@ -400,7 +418,11 @@ class OnRequestPolicy:
                 await self._ask(runtime, argv, args, reasons, retry, unsandboxed_timeout,
                                 justification=justification, previous=attempt, danger=danger,
                                 failure=self._denial_text(attempt, result), equipo=equipo,
-                                rule=rule_text if equipo else None, reglas=self.reglas)
+                                rule=rule_text if equipo else None, reglas=self.reglas, carpeta=carpeta,
+                                aprobado=aprobado)
+                if aprobado.get('sha256'):
+                    from . import guiones
+                    guiones.comprobar(argv, carpeta, aprobado['sha256'])
             except ValueError as exc:
                 result['reintento'] = 'rechazado: ' + str(exc)
                 self._annotate(runtime, result, reintento='rechazado')
@@ -467,12 +489,18 @@ class OnRequestPolicy:
 
     @staticmethod
     async def _ask(runtime, argv, args, reasons, attempt, unsandboxed_timeout, *, justification=None,
-                   failure=None, previous=None, danger=None, rule=None, equipo=False, reglas=None):
-        from . import sesion
+                   failure=None, previous=None, danger=None, rule=None, equipo=False, reglas=None, carpeta=None,
+                   aprobado=None):
+        from . import guiones, sesion
         unsandboxed = SALIR in reasons or REINTENTO in reasons
         # Como ApprovedForSession de Codex: lo peligroso y lo que una regla manda preguntar, nunca.
         para_sesion = PELIGROSO not in reasons and REGLA_USUARIO not in reasons
-        clave = sesion.clave_de_orden(argv, args.get('cwd'), sin_sandbox=unsandboxed, red=RED in reasons)
+        # El script que ejecuta, con su contenido: la aprobación vale para esa versión, no para la ruta.
+        guion = guiones.leer(argv, carpeta) if carpeta else None
+        if guion is not None and guion.get('error'):
+            para_sesion = False  # sin poder leerlo no hay a qué atarla
+        clave = sesion.clave_de_orden(argv, args.get('cwd'), sin_sandbox=unsandboxed, red=RED in reasons,
+                                      guion=guiones.para_clave(guion))
         # Tras leer contenido externo, la red y la salida del sandbox llevan también ese motivo
         # (una sola tarjeta) y su propia clave: lo aprobado para la sesión antes no vale.
         from ..contenido_externo import MOTIVO as EXTERNO
@@ -482,8 +510,11 @@ class OnRequestPolicy:
             reasons = list(reasons) + [EXTERNO]
             clave = clave_de_orden(clave)
         if para_sesion and sesion.aprobadas(runtime.task, [clave]):
+            if aprobado is not None and guion:
+                aprobado['sha256'] = guion['sha256']
             runtime.manager.event(runtime.task, 'system', 'Aprobado en esta sesión: ' + shlex.join(argv)[:300]
-                                  + (' (sin sandbox)' if unsandboxed else ''))
+                                  + (' (sin sandbox)' if unsandboxed else '')
+                                  + (' · script sin cambios, ' + guion['sha256'][:12] if guion else ''))
             return None
         request = {'argv': list(argv), 'purpose': str(args['purpose']), 'motivo': reasons[0],
                    'motivos': list(reasons), 'intento': attempt}
@@ -491,6 +522,10 @@ class OnRequestPolicy:
             request['_equipo'] = True
         if para_sesion:
             request['para_sesion'] = True
+        if guion is not None:
+            request['guion'] = guiones.con_diferencias(runtime, guion) if guion.get('sha256') else guion
+        if isinstance(args.get('timeout_seconds'), int) and not isinstance(args['timeout_seconds'], bool):
+            request['timeout_seconds'] = args['timeout_seconds']
         prefijo = None
         # Las tarjetas de dentro del sandbox también lo ofrecen, cada una con su alcance: la del
         # modo Manual (sin red ni peligro) guarda una regla que sólo quita la pregunta del modo, y
@@ -498,7 +533,9 @@ class OnRequestPolicy:
         from .modos import MOTIVO_MODO
         solo_modo = list(reasons) == [MOTIVO_MODO]
         solo_red = list(reasons) == [RED]
+        # Con un script no: un prefijo sólo nombra la ruta, y su contenido puede cambiar.
         if ((unsandboxed or solo_modo or solo_red) and para_sesion and not origenes and reglas is not None
+                and guion is None
                 and not dangerous_command_match(argv)
                 and OnRequestPolicy._sin_regla_que_decida(reglas, argv, solo_red)):
             # «No volver a preguntar por órdenes que empiecen por …», como el
@@ -539,8 +576,30 @@ class OnRequestPolicy:
             raise ValueError('Sin respuesta a tiempo al permiso para ejecutar sin sandbox (el usuario no contestó); '
                              'la orden no se ejecutó. No es un rechazo de la orden: vuelve a pedirla si hace '
                              'falta.') from None
+        if guion and guion.get('sha256'):
+            if aprobado is not None:
+                aprobado['sha256'] = guion['sha256']
+            guiones.recordar(runtime, guion)
         if para_sesion and respuesta == sesion.SESION:
             sesion.recordar(runtime.task, [clave])
+            sesion.anotar(sesion.tarea_visible(runtime), 'guion' if guion else 'orden',
+                          (guion['ruta'] + ' mientras no cambie' if guion else str(args['purpose'])),
+                          huella=sesion.huella(clave), sin_sandbox=unsandboxed,
+                          **({'sha256': guion['sha256']} if guion else {}))
+        if prefijo and respuesta == ENCARGO:
+            from ..reglas import del_encargo
+            alcance = request['prefijo_alcance']
+            sesion.anotar(sesion.tarea_visible(runtime), 'prefijo', shlex.join(prefijo), prefijo=list(prefijo),
+                          alcance=alcance)
+            reglas.reglas.append(del_encargo(prefijo, alcance))
+            runtime.manager.event(runtime.task, 'system', 'En este encargo ya no se preguntará por las órdenes que '
+                                  'empiecen por «' + shlex.join(prefijo) + '». Se puede quitar; no pasa a otras '
+                                  'sesiones.')
+        if respuesta in (sesion.SESION, ENCARGO):
+            # El panel de la app enseña lo concedido y deja quitarlo.
+            ensenar = getattr(runtime.manager, 'permisos_del_encargo', None)
+            if callable(ensenar) and getattr(runtime.manager, 'transport', None) is not None:
+                ensenar()
         if prefijo and respuesta == SIEMPRE:
             OnRequestPolicy._guardar_siempre(runtime, reglas, prefijo, argv, dentro_del_sandbox=not unsandboxed,
                                              con_red=request['prefijo_alcance'] == ALCANCE_RED)

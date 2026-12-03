@@ -478,7 +478,7 @@ async def test_sin_respuesta_a_tiempo_el_agente_declara_expired_y_no_ejecuta():
     caducada = c.del_agente('approval_result')
     assert len(caducada) == 1 and caducada[0]['payload'] == {'decision': 'expired'}
     assert caducada[0]['reply_to'] == peticion['id'] and caducada[0]['time'] >= peticion['payload']['expires']
-    with pytest.raises(ValueError, match='rechazado'):
+    with pytest.raises(ValueError, match='nadie contestó a tiempo'):
         await asyncio.wait_for(tarea, 1)
     # Un sí que llega después del expired no cuenta ni da error.
     assert responder(c, peticion) == []

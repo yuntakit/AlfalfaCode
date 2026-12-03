@@ -232,6 +232,8 @@ public struct Timeline: Equatable, Sendable {
     public private(set) var cacheSavings: CacheSavings?
     /// De qué son los tokens de la sesión y, con un plan, su equivalente en API (`uso_sesion`).
     public private(set) var tokenUsage: TokenUsage?
+    /// Lo concedido sólo en este encargo.
+    public private(set) var jobPermissions: [JobPermission] = []
     /// Órdenes en segundo plano de la sesión (juegos, apps, servidores).
     public private(set) var processes: [BackgroundProcess] = []
     public var liveProcesses: [BackgroundProcess] { processes.filter(\.alive) }
@@ -686,6 +688,7 @@ public struct Timeline: Equatable, Sendable {
         case let .quota(rows): quotas = rows
         case let .keepingAwake(on): keepingAwake = on
         case let .preparingUndo(text): preparingUndo = text
+        case let .jobPermissions(rows): jobPermissions = rows
         case let .budget(status, cache):
             budget = status
             if let cache { cacheSavings = cache }

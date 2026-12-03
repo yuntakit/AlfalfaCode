@@ -18,6 +18,18 @@ extension PacaiClient {
                                             "data": request.data]], id: id)
         case let .permission(id, approved, session, site, always):
             return permission(id, approved: approved, session: session, site: site, always: always)
+        case let .denial(id, kind, note):
+            var payload: [String: Any] = ["decision": "denied", "alfalfa": ["denial": kind.pacai]]
+            if !note.isEmpty { payload["reason"] = note }
+            return Output(lines: [envelope("approval_result", payload, replyTo: id)],
+                          events: [.permissionResolved(id: id, approved: false, reason: Self.clientAnswer,
+                                                       session: false, always: false)])
+        case let .allowInJob(id):
+            return Output(lines: [envelope("approval_result", ["decision": "approved", "scope": "once",
+                                                               "alfalfa": ["scope": "job"]], replyTo: id)],
+                          events: [.permissionResolved(id: id, approved: true, reason: Self.clientAnswer,
+                                                       session: true, always: false)])
+        case let .removeJobPermission(id): return order("job_permissions", ["remove": id])
         case let .browserReply(reply):
             // Sólo a una herramienta abierta: una respuesta a algo ya cancelado (o a «cancelar relevo») sobra.
             guard clientTools.remove(reply.id) != nil else { return Output() }

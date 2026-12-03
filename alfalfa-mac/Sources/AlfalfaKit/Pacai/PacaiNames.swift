@@ -25,17 +25,17 @@ enum PacaiNames {
         "descartada": "discarded", "descripcion": "description", "desde": "since", "desglose": "breakdown",
         "despues": "after", "detalle": "detail", "detenido": "stopped", "diagnosticos": "diagnostics",
         "dias_sin_usar": "days_unused", "disponible": "available", "donde": "where", "ejecucion": "execution",
-        "elementos": "items", "eliminada": "deleted", "en_curso": "ongoing", "en_uso": "in_use", "encargos": "jobs",
-        "entrada": "input", "entrada_nueva": "uncached_input", "entradas": "entries",
-        "equivalente_api": "api_equivalent", "errores": "errors", "es_minimo": "is_minimum", "esfuerzo": "effort",
-        "esfuerzo_codex_imagen": "image_codex_effort", "esfuerzos": "efforts", "esquema": "schema", "estado": "status",
-        "estimado": "estimated", "estricto": "strict", "etiqueta": "label", "eventos": "events",
-        "explicacion": "explanation", "fallo_sandbox": "sandbox_failure", "fallos": "failures",
+        "elementos": "items", "eliminada": "deleted", "en_curso": "ongoing", "en_encargo": "for_job",
+        "en_uso": "in_use", "encargos": "jobs", "entrada": "input", "entrada_nueva": "uncached_input",
+        "entradas": "entries", "equivalente_api": "api_equivalent", "errores": "errors", "es_minimo": "is_minimum",
+        "esfuerzo": "effort", "esfuerzo_codex_imagen": "image_codex_effort", "esfuerzos": "efforts",
+        "esquema": "schema", "estado": "status", "estimado": "estimated", "estricto": "strict", "etiqueta": "label",
+        "eventos": "events", "explicacion": "explanation", "fallo_sandbox": "sandbox_failure", "fallos": "failures",
         "falta_clave": "missing_key", "faltan": "remaining", "fase": "phase", "fecha": "date", "fijada": "pinned",
         "fin": "end", "formato": "format", "fragmento": "snippet", "gastado": "spent", "grandes": "large",
-        "gratis": "free", "grave": "severe", "habilidad": "skill", "habilidades": "skills", "hallazgos": "findings",
-        "hasta": "until", "hay_nueva": "update_available", "herramienta": "tool", "herramientas": "tools",
-        "herramientas_mcp": "mcp_tools", "herramientas_mcp_base": "mcp_tools_base",
+        "gratis": "free", "grave": "severe", "guion": "script", "habilidad": "skill", "habilidades": "skills",
+        "hallazgos": "findings", "hasta": "until", "hay_nueva": "update_available", "herramienta": "tool",
+        "herramientas": "tools", "herramientas_mcp": "mcp_tools", "herramientas_mcp_base": "mcp_tools_base",
         "herramientas_mcp_base_bytes": "mcp_tools_base_bytes", "herramientas_mcp_bytes": "mcp_tools_bytes",
         "herramientas_mcp_cargadas": "mcp_tools_loaded", "herramientas_mcp_diferidas": "mcp_tools_deferred",
         "herramientas_mcp_diferidas_tokens": "mcp_tools_deferred_tokens", "herramientas_mcp_exacto": "mcp_tools_exact",
@@ -52,22 +52,23 @@ enum PacaiNames {
         "mensajes_antes": "messages_before", "mes": "month", "modelo": "model",
         "modelo_codex_imagen": "image_codex_model", "modelo_revision": "review_model", "modelos": "models",
         "modo": "mode", "modos": "modes", "motivo": "reason", "motivos": "reasons", "movidas": "moved",
-        "no_cubiertos": "not_covered", "nombre": "name", "nombre_proveedor": "provider_name", "nota": "note",
-        "nueva_conversacion": "new_conversation", "objetivo": "target", "objetivos": "targets", "omitidos": "skipped",
-        "orden": "command", "ordenes": "commands", "orientativa": "indicative", "origen": "origin", "papelera": "trash",
-        "para_sesion": "for_session", "paralelos": "parallel", "paso": "step", "pasos": "steps", "patron": "pattern",
-        "pendiente": "pending", "pendientes": "pending", "permisos": "permissions", "permitidos": "allowed",
-        "podadas": "pruned", "politica": "policy", "posicion": "position", "precio": "price", "precio_api": "api_price",
-        "preferencia": "preference", "prefijo": "prefix", "prefijo_alcance": "prefix_scope",
-        "primer_turno": "first_turn", "prioridad": "priority", "procedencia": "provenance", "procesos": "processes",
-        "proposito": "purpose", "proveedor": "provider", "proyecto": "project", "quitado": "removed", "raiz": "root",
-        "rama": "branch", "rama_base": "base_branch", "razona": "reasoning", "rechazado": "rejected",
-        "recortado": "truncated", "red": "network", "referencia": "reference", "regla": "rule",
-        "reintento_de": "retry_of", "renueva": "renews", "reserva_maxima": "max_reserve", "restaurables": "restorable",
-        "restaurados": "restored", "resultado": "result", "resultados": "results", "resumen": "summary",
-        "revision": "review", "rol": "role", "ruta": "path", "salida": "output", "salida_max": "max_output",
-        "saltadas": "skipped_sessions", "servicio": "service", "servidor": "server", "servidores": "servers",
-        "servidores_mcp": "mcp_servers", "sesion": "session", "sesiones": "sessions", "siempre": "always",
+        "negativa": "denial", "no_cubiertos": "not_covered", "nombre": "name", "nombre_proveedor": "provider_name",
+        "nota": "note", "nueva_conversacion": "new_conversation", "objetivo": "target", "objetivos": "targets",
+        "omitidos": "skipped", "orden": "command", "ordenes": "commands", "orientativa": "indicative",
+        "origen": "origin", "papelera": "trash", "para_sesion": "for_session", "paralelos": "parallel", "paso": "step",
+        "pasos": "steps", "patron": "pattern", "pendiente": "pending", "pendientes": "pending",
+        "permisos": "permissions", "permitidos": "allowed", "podadas": "pruned", "politica": "policy",
+        "posicion": "position", "precio": "price", "precio_api": "api_price", "preferencia": "preference",
+        "prefijo": "prefix", "prefijo_alcance": "prefix_scope", "primer_turno": "first_turn", "prioridad": "priority",
+        "procedencia": "provenance", "procesos": "processes", "proposito": "purpose", "proveedor": "provider",
+        "proyecto": "project", "quitado": "removed", "quitar": "remove", "raiz": "root", "rama": "branch",
+        "rama_base": "base_branch", "razona": "reasoning", "rechazado": "rejected", "recortado": "truncated",
+        "red": "network", "referencia": "reference", "regla": "rule", "reintento_de": "retry_of", "renueva": "renews",
+        "reserva_maxima": "max_reserve", "restaurables": "restorable", "restaurados": "restored", "resultado": "result",
+        "resultados": "results", "resumen": "summary", "revision": "review", "rol": "role", "ruta": "path",
+        "salida": "output", "salida_max": "max_output", "saltadas": "skipped_sessions", "servicio": "service",
+        "servidor": "server", "servidores": "servers", "servidores_mcp": "mcp_servers", "sesion": "session",
+        "sesiones": "sessions", "sha256_anterior": "previous_sha256", "siempre": "always",
         "sin_desglose": "unclassified", "sin_medir": "unmeasured", "sin_sandbox": "unsandboxed", "sistema": "system",
         "sitio": "site", "sitios": "sites", "subagentes": "subagents", "tarifa": "pricing", "te_espera": "waiting_for",
         "texto": "text", "tiempo": "duration", "tipo": "type", "titulo": "title", "tokens_contados": "counted_tokens",
@@ -77,7 +78,7 @@ enum PacaiNames {
         "ultima": "latest", "ultimas": "tail", "ultimo_uso": "last_used", "umbral": "threshold",
         "usado_pct": "used_pct", "usados": "used", "ventana": "window", "version_disponible": "available_version",
         "visita": "visit", "visita_id": "visit_id", "visita_sitio": "visit_site", "vista": "view",
-        "vista_enriquecida": "rich_view", "vista_previa": "preview", "vivo": "alive"
+        "vista_enriquecida": "rich_view", "vista_previa": "preview", "vivo": "alive", "ya_aprobado": "already_approved"
     ]
 
     /// Por campo inglés, valor de v2 → valor en inglés (`VALORES`).
@@ -103,6 +104,9 @@ enum PacaiNames {
         ],
         "decision": [
             "permitida": "allowed", "preguntar": "ask", "prohibida": "forbidden"
+        ],
+        "denial": [
+            "ahora_no": "later", "corregir": "change", "no": "final"
         ],
         "exhausted": [
             "mes": "month", "sesion": "session", "tokens": "tokens"
@@ -191,7 +195,8 @@ enum PacaiNames {
         ],
         "type": [
             "agente": "agent", "comando": "command", "contrasena": "password", "descarga": "download",
-            "formulario": "form", "instrucciones": "instructions", "publicacion": "publication", "sitio": "site"
+            "formulario": "form", "guion": "script", "instrucciones": "instructions", "orden": "command",
+            "prefijo": "prefix", "publicacion": "publication", "sitio": "site"
         ],
         "unmeasured": [
             "cache_escritos": "cache_written", "cache_leidos": "cache_read", "entrada_nueva": "uncached_input",
@@ -210,8 +215,8 @@ enum PacaiNames {
         "deshecho": "undone", "despierto": "awake", "encargos": "jobs", "espacio_sesiones": "session_storage",
         "habilidad": "skill", "historial": "history", "importadas": "imported", "indice_sesiones": "session_index",
         "memoria": "memory", "modelos": "models", "navegador_sitios": "browser_sites", "pendiente": "pending_learning",
-        "preparando": "preparing", "presupuesto": "budget", "procesos": "processes",
-        "proveedor_imagen": "image_provider", "quitado_de_cola": "dequeued", "reglas": "rules",
+        "permisos_encargo": "job_permissions", "preparando": "preparing", "presupuesto": "budget",
+        "procesos": "processes", "proveedor_imagen": "image_provider", "quitado_de_cola": "dequeued", "reglas": "rules",
         "revision_codigo": "code_review", "sesion": "session", "sesion_cambiada": "session_changed",
         "sesiones": "sessions", "sesiones_alrededor": "sessions_around", "sesiones_liberadas": "sessions_freed",
         "turnos": "turns", "volver": "reverted"

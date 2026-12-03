@@ -298,6 +298,20 @@ final class LiveSession: ObservableObject, Identifiable {
         process?.send(.permission(id: id, approved: approved, session: session, always: always))
     }
 
+    func deny(_ id: String, kind: DenialKind, note: String) {
+        guard !answered.contains(id) else { return }
+        answered.insert(id)
+        process?.send(.denial(id: id, kind: kind, note: note))
+    }
+
+    func allowInJob(_ id: String) {
+        guard !answered.contains(id) else { return }
+        answered.insert(id)
+        process?.send(.allowInJob(id: id))
+    }
+
+    func removeJobPermission(_ id: String) { process?.send(.removeJobPermission(id)) }
+
     func send(_ text: String) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = draftImages.map(\.path)

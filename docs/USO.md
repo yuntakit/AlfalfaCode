@@ -305,6 +305,22 @@ Las órdenes peligrosas preguntan como siempre. El permiso trae `para_sesion` (�
 esta sesión», con una clave propia: lo aprobado antes de leer contenido externo no vale) y,
 en una edición, `diff` en formato unificado (`--- a/…`, `+++ b/…`) en vez de la llamada.
 
+Scripts: si la orden ejecuta un script (`zsh x.zsh`, `./x.sh`, `python x.py`…), el `permiso` trae `guion` con
+`ruta`, `sha256`, `bytes`, `texto` (hasta 20.000 caracteres; `recortado`), `ya_aprobado` o `sha256_anterior` y
+`diff` con la última versión aprobada, y `timeout_seconds` si la orden lo pide. «Para la sesión» vale para esa
+versión: si el archivo cambia se vuelve a preguntar, y se comprueba otra vez justo antes de lanzarlo. No cubre los
+demás archivos que cargue. No se ofrece «siempre» por la ruta de un script.
+
+Negar con motivo: `{"tipo":"permiso","id":…,"aprobado":false,"negativa":"corregir","texto":"vuelve a pedirlo con 900
+segundos"}`. `negativa` es `no`, `ahora_no` o `corregir` («sí, si cambias esto», que exige `texto`); sin ella, el
+«no» de siempre, con su `texto` si lo hay. En PACAI, el `reason` de `approval_result` y `payload.alfalfa.denial`
+(`final`, `later`, `change`). En la terminal, `n, motivo`.
+
+Permisos del encargo: con `prefijo`, `"en_encargo":true` (en PACAI, `alfalfa.scope: "job"`; en la terminal, `e`)
+deja de preguntar por ese prefijo sólo en esta sesión, sin escribir en reglas.toml. El evento `permisos_encargo`
+lista lo concedido (`id`, `tipo`, `texto`, `desde`) y `{"tipo":"permisos_encargo","quitar":"ID"}` lo quita
+(`alfalfa.job_permissions` con `remove`); sin `quitar`, sólo lo lista.
+
 Espera: `--sessions --json` añade `te_espera` (`desde`, `proposito`, `motivo` y `cuantas`) a una sesión en marcha que
 espera una respuesta; su `estado` sigue siendo `running`. La app la enseña como «te espera», también si
 trabaja en otro proceso, y a los dos minutos manda una notificación de macOS con el título de la sesión.

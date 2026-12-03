@@ -26,7 +26,7 @@ __all__ = ['CAMPOS', 'TIPOS', 'VALORES', 'YA_EN_INGLES', 'ORDEN_VALORES', 'en_in
 
 # Tipo de evento v2 → tipo de la extensión (`alfalfa.<nombre>`).
 TIPOS = {
-    'proveedor_imagen': 'image_provider',
+    'proveedor_imagen': 'image_provider', 'permisos_encargo': 'job_permissions',
     'sesion': 'session', 'presupuesto': 'budget', 'procesos': 'processes', 'despierto': 'awake', 'cuota': 'quota',
     'preparando': 'preparing', 'revision_codigo': 'code_review', 'encargos': 'jobs',
     'aprendizaje_propuesto': 'learning_proposed', 'aprendizaje_resuelto': 'learning_resolved',
@@ -116,6 +116,8 @@ CAMPOS = {
     'tokens_desglose': 'token_breakdown', 'tokens_peticion': 'request_tokens',
     'tokens_desglose_turno': 'turn_token_breakdown', 'equivalente_api': 'api_equivalent',
     'entrada_nueva': 'uncached_input',
+    'guion': 'script', 'sha256_anterior': 'previous_sha256', 'ya_aprobado': 'already_approved',
+    'negativa': 'denial', 'en_encargo': 'for_job', 'quitar': 'remove',
     'te_espera': 'waiting_for', 'cuantas': 'count',
     'cache_leidos': 'cache_read', 'cache_escritos': 'cache_written', 'sin_desglose': 'unclassified',
     'sin_medir': 'unmeasured', 'es_minimo': 'is_minimum',
@@ -130,7 +132,7 @@ CAMPOS = {
 # para los campos de esas órdenes (`set_settings`, `set_budget`, `jobs_command`…), sin ambigüedad.
 ORDEN = {ingles: castellano for castellano, ingles in CAMPOS.items()
          if castellano in ('modelo', 'esfuerzo', 'modo', 'instrucciones', 'activo', 'sesion', 'mes', 'aplicar',
-                           'turno', 'ruta', 'accion', 'encargos', 'paralelos')}
+                           'turno', 'ruta', 'accion', 'encargos', 'paralelos', 'quitar')}
 
 
 # Valores enumerados de AlfalfaCode → inglés, por la clave (ya inglesa) que los lleva. Se aplica a un texto o a
@@ -191,6 +193,8 @@ VALORES: dict[str, dict[str, str]] = {
                'iniciar': 'start', 'pausar': 'pause', 'detener': 'stop', 'cancelar': 'cancel', 'limpiar': 'clean',
                'cancelar_relevo': 'cancel_handoff'},
     'step': {'deshacer': 'undo', 'rehacer': 'redo'},
+    # stdio.NEGATIVAS, en `permiso_resuelto`.
+    'denial': {'no': 'final', 'ahora_no': 'later', 'corregir': 'change'},
     'phase': {'inicio': 'start', 'fin': 'end'},
     # presupuesto.CUBOS: los que el proveedor no midió enteros.
     'unmeasured': {'entrada_nueva': 'uncached_input', 'cache_leidos': 'cache_read', 'cache_escritos': 'cache_written',
@@ -201,7 +205,8 @@ VALORES: dict[str, dict[str, str]] = {
     'installation': {'paquete': 'package'},
     'capacity': {'roto': 'broken'},
     'result': {'correcta': 'succeeded', 'cancelada': 'cancelled', 'fallida': 'failed'},
-    'type': {'agente': 'agent', 'comando': 'command', 'instrucciones': 'instructions', 'publicacion': 'publication',
+    'type': {'guion': 'script', 'orden': 'command', 'prefijo': 'prefix',
+             'agente': 'agent', 'comando': 'command', 'instrucciones': 'instructions', 'publicacion': 'publication',
              'sitio': 'site', 'formulario': 'form', 'contrasena': 'password', 'descarga': 'download'},
 }
 # Valores que AlfalfaCode ya emite en inglés (estados del motor, del plan…): no necesitan traducción.

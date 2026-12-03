@@ -31,9 +31,47 @@ PERMISO_EXTRA = ('motivo', 'motivos', 'justificacion', 'regla', 'intento', 'rein
                  'sin_sandbox', 'fallo_sandbox', 'mcp', 'app', 'cwd', 'timeout_seconds', 'para_sesion',
                  # Guardar memoria o una habilidad aprendida (motivo «aprendizaje»): lo que cambia.
                  'diff', 'sitio',
+                 # El script que ejecuta la orden: ruta, contenido y SHA-256 (permisos/guiones.py).
+                 'guion',
                  # «No volver a preguntar por órdenes que empiecen por …» (permisos/bajo_demanda.py) y lo
                  # que concede: `sin_sandbox`, `red` (dentro del sandbox) o `sandbox` (sin red).
                  'prefijo', 'prefijo_alcance')
+
+
+# Qué quiere decir un «no» (`negativa` de un `permiso` contestado): definitivo, por ahora o «sí, si cambias esto».
+# Sin ella es el «no» de siempre.
+NEGATIVAS = ('no', 'ahora_no', 'corregir')
+MAX_NEGATIVA = 1000
+
+
+def negativa(clase, texto):
+    """(clase, texto) saneados de la respuesta del cliente, o None si no explica nada. ValueError si no vale."""
+    if clase is None and texto is None:
+        return None
+    if clase not in NEGATIVAS + (None,) or not isinstance(texto, (str, type(None))):
+        raise ValueError()
+    texto = ' '.join((texto or '').split())[:MAX_NEGATIVA]
+    if clase == 'corregir' and not texto:
+        raise ValueError()
+    return (clase or 'no', texto) if clase or texto else None
+
+
+def texto_de_negativa(clase, texto, sin_respuesta=False):
+    """Lo que lee el modelo. Un «no, vuelve a pedirlo con 900 segundos» llegaba como «Comando rechazado»: lo tomó
+    por definitivo, dejó de compilar y cerró el turno."""
+    if clase == 'corregir':
+        return ('No se ejecutó todavía: el usuario lo acepta si cambias esto: «' + texto + '». Haz ese cambio, y sólo '
+                'ése, y vuelve a pedir la orden; se preguntará otra vez.')
+    if clase == 'ahora_no':
+        return ('No se ejecutó: el usuario dice que ahora no' + (' («' + texto + '»)' if texto else '') + '. No es un '
+                'rechazo definitivo: sigue con lo que no dependa de esto y, si al final sigue haciendo falta, dilo en '
+                'tu resumen como pendiente. No lo reformules para eludirlo.')
+    if sin_respuesta:
+        return ('No se ejecutó: nadie contestó a tiempo. No es un rechazo: sigue con lo que no dependa de esto y '
+                'vuelve a pedirlo si hace falta.')
+    return 'Comando rechazado; no se ejecutó.' + (
+        ' El usuario explicó: «' + texto + '». Si pide un cambio concreto, hazlo y vuelve a pedir la orden; si no, no '
+        'la repitas ni la reformules para eludir el rechazo.' if texto else '')
 
 
 # Largo máximo del id que la app da a un mensaje en cola.
@@ -117,6 +155,8 @@ class Transport:
         self.navegador_pendientes = {}
         # {"tipo":"aprendizaje","id":…,"aplicar":bool}: la tarjeta de una propuesta de la revisión.
         self.learning = None
+        # {"tipo":"permisos_encargo","quitar":id?}: lo concedido en esta sesión, para verlo y quitarlo.
+        self.job_permissions = None
         # El repaso de aprendizaje del último turno, que corre después de `turno_terminado`.
         self.repaso = None
         self.revisar_codigo = None
@@ -187,17 +227,23 @@ class Transport:
             # cortaba el cierre a medias y el motor quedaba huérfano.
             self.salida_rota = True
 
-    def resolve(self, ident, approved, reason, session=False, site=None, always=False):
+    def resolve(self, ident, approved, reason, session=False, site=None, always=False, job=False, denial=None):
         """`session`: el usuario aprobó para el resto de la sesión (sólo si la petición lo ofrecía).
-        `always`: «No volver a preguntar por órdenes que empiecen por …» (sólo con `prefijo`)."""
+        `always`: «No volver a preguntar por órdenes que empiecen por …» (sólo con `prefijo`); `job`, lo mismo
+        sólo en este encargo. `denial`: (clase, texto) de una negativa que se explica (`NEGATIVAS`)."""
         future = self.pending.pop(ident)
         self.emit('permiso_resuelto', id=ident, aprobado=approved, motivo=reason,
-                  **({'siempre': True} if approved and always else {'sesion': True} if approved and session else {}),
+                  **({'siempre': True} if approved and always else {'en_encargo': True} if approved and job
+                     else {'sesion': True} if approved and session else {}),
+                  **({'negativa': denial[0]} if not approved and denial else {}),
                   **({'sitio': site} if approved and site else {}))
         if not future.done():
             future.origen_equipo = {'Respuesta del cliente': 'cliente_stdio', 'solo_lectura': 'solo_lectura',
                                     'Sesión interrumpida': 'interrumpido'}.get(reason, 'sin_respuesta')
+            future.negativa = denial if not approved else None
+            future.sin_respuesta = reason == 'Sin respuesta a tiempo'
             future.set_result(site if approved and site else 'siempre' if approved and always
+                              else 'encargo' if approved and job
                               else 'sesion' if approved and session else approved)
 
     @property
@@ -515,6 +561,11 @@ class Transport:
                 if not isinstance(activo, bool) or self.signature is None:
                     raise ValueError()
                 self.signature(activo)
+            elif value.get('tipo') == 'permisos_encargo':
+                quitar = value.get('quitar')
+                if self.job_permissions is None or not isinstance(quitar, (str, type(None))):
+                    raise ValueError()
+                self.job_permissions(quitar)
             elif value.get('tipo') == 'aprendizaje':
                 ident, aplicar = value.get('id'), value.get('aplicar')
                 if not isinstance(ident, str) or not isinstance(aplicar, bool) or self.learning is None:
@@ -560,12 +611,15 @@ class Transport:
                     raise ValueError()
                 session = value.get('sesion') is True and ident in self.for_session
                 always = value.get('siempre') is True and ident in self.for_always
-                if value.get('siempre') is True and not always:
+                job = value.get('en_encargo') is True and ident in self.for_always
+                if value.get('siempre') is True and not always or value.get('en_encargo') is True and not job:
                     raise ValueError()
+                denial = None if approved else negativa(value.get('negativa'), value.get('texto'))
                 self.for_session.discard(ident)
                 self.for_site.discard(ident)
                 self.for_always.discard(ident)
-                self.resolve(ident, approved, 'Respuesta del cliente', session=session, site=site, always=always)
+                self.resolve(ident, approved, 'Respuesta del cliente', session=session, site=site, always=always,
+                             job=job, denial=denial)
             else:
                 raise ValueError()
         except (ValueError, TypeError):
@@ -609,9 +663,11 @@ class Transport:
                         transport.resolve(ident, False, 'Sesión interrumpida' if transport.stopped
                                           else 'Sin respuesta a tiempo')
                 if not approved:
-                    self.denied += 1
-                    raise ValueError('Comando rechazado; no se ejecutó.')
-                return approved if approved in ('una_vez', 'sesion', 'proyecto', 'siempre') else None
+                    clase, texto = getattr(future, 'negativa', None) or (None, None)
+                    if clase != 'corregir':
+                        self.denied += 1
+                    raise ValueError(texto_de_negativa(clase, texto, getattr(future, 'sin_respuesta', False)))
+                return approved if approved in ('una_vez', 'sesion', 'proyecto', 'siempre', 'encargo') else None
 
         return Approval()
 
@@ -779,6 +835,8 @@ async def run(args, transport):
                        **({'continuada_de': manager.task['continuada_de']['sesion']}
                           if isinstance(manager.task.get('continuada_de'), dict) else {}))
         manager.anunciar_equipo()
+        if manager.task.get('permisos_encargo'):
+            manager.permisos_del_encargo()
         # Los topes y lo gastado en la sesión y en el mes, para el panel y los Ajustes.
         topes = manager.presupuesto.para_el_cliente()
         if topes:
@@ -838,6 +896,7 @@ async def run(args, transport):
         transport.context_mode = cambiar_contexto
         transport.budget = manager.cambiar_presupuesto
         transport.learning = manager.aprendizaje.resolver
+        transport.job_permissions = manager.permisos_del_encargo
         transport.cola_encargos = manager.cola_encargos
         if manager.exportacion_navegador is not None:
             transport.exportar_prueba = manager.exportacion_navegador.guardar

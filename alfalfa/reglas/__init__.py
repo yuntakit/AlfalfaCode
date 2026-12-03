@@ -384,6 +384,23 @@ def guardar_para_siempre(home, prefijo, justificacion, dentro_del_sandbox=False,
     return reglas
 
 
+ORIGEN_ENCARGO = 'este encargo'
+
+
+def del_encargo(prefijo, alcance):
+    """La regla de «En este encargo»: vive en la sesión (`permisos_encargo`), nunca en reglas.toml."""
+    return Regla(tuple((str(t),) for t in prefijo), PERMITIDA, 'Concedida sólo en este encargo.', ORIGEN_ENCARGO,
+                 sin_sandbox=alcance == 'sin_sandbox', con_red=alcance == 'red')
+
+
+def poner_las_del_encargo(reglas, task):
+    """Deja en `reglas` exactamente las del encargo que siguen en la tarea (al abrir la sesión y al quitar una)."""
+    filas = task.get('permisos_encargo')
+    reglas.reglas[:] = [r for r in reglas.reglas if r.origen != ORIGEN_ENCARGO] + [
+        del_encargo(f['prefijo'], f.get('alcance')) for f in (filas if isinstance(filas, list) else [])
+        if isinstance(f, dict) and f.get('tipo') == 'prefijo' and isinstance(f.get('prefijo'), list) and f['prefijo']]
+
+
 class Reglas:
     def __init__(self, reglas=()):
         self.reglas = list(reglas)

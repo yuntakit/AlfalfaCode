@@ -372,12 +372,15 @@ public struct PermissionRequest: Equatable, Sendable {
     public var diff: String?
     /// Origen exacto y proyecto; habilita los cuatro alcances del permiso de navegación.
     public var site: BrowserSitePermission?
+    /// El script que ejecuta la orden, con su contenido y su huella.
+    public var script: ScriptDetail?
 
     public init(id: String, argv: [String], purpose: String, reason: PermissionReason? = nil,
                 reasons: [PermissionReason]? = nil, justification: String? = nil, rule: String? = nil,
                 retryOf: String? = nil, detail: String? = nil, mcp: McpCall? = nil, forSession: Bool = false,
                 app: AppTarget? = nil, diff: String? = nil, site: BrowserSitePermission? = nil,
-                alwaysPrefix: [String]? = nil, alwaysScope: AlwaysScope? = nil) {
+                alwaysPrefix: [String]? = nil, alwaysScope: AlwaysScope? = nil, script: ScriptDetail? = nil) {
+        self.script = script
         self.alwaysPrefix = alwaysPrefix.flatMap { $0.isEmpty ? nil : $0 }
         self.site = site
         self.diff = diff
@@ -799,6 +802,8 @@ public enum AlfalfaMessage: Equatable, Sendable {
     case preparingUndo(String?)
     /// `presupuesto`: topes y gasto de la sesión y del mes, el aviso del 80 % y el corte, y la caché.
     case budget(BudgetStatus, cache: CacheSavings?)
+    /// `permisos_encargo`: lo concedido sólo en esta sesión.
+    case jobPermissions([JobPermission])
     /// `navegador`: el agente pide algo al navegador propio de la app (BrowserEngine).
     case browser(BrowserRequest)
     /// `--volver … --vista-previa` y `--rehacer … --vista-previa`: qué se restauraría y qué no.
@@ -872,7 +877,8 @@ public enum AlfalfaMessage: Equatable, Sendable {
                                                  site: BrowserSitePermission(object["sitio"]),
                                                  alwaysPrefix: object["prefijo"] as? [String],
                                                  alwaysScope: (object["prefijo_alcance"] as? String)
-                                                    .flatMap(AlwaysScope.init(rawValue:))))
+                                                    .flatMap(AlwaysScope.init(rawValue:)),
+                                                 script: ScriptDetail(object: object["guion"])))
         case "permiso_resuelto":
             guard let id = object["id"] as? String, let approved = bool(object["aprobado"]) else { return nil }
             return .permissionResolved(id: id, approved: approved, reason: object["motivo"] as? String ?? "",
@@ -1011,6 +1017,8 @@ public enum AlfalfaMessage: Equatable, Sendable {
         case "quitado_de_cola":
             guard let id = text(object["id"]), let removed = bool(object["quitado"]) else { return nil }
             return .unqueued(id: id, removed: removed, reason: text(object["motivo"]))
+        case "permisos_encargo":
+            return .jobPermissions((object["permisos"] as? [[String: Any]] ?? []).compactMap(JobPermission.init(object:)))
         case "presupuesto":
             return BudgetStatus(object: object).map { .budget($0, cache: CacheSavings(object: object["cache"])) }
         case "subagente_evento":

@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 
 CAMPO = 'aprobadas_en_sesion'
 MAXIMO = 200
@@ -38,11 +39,12 @@ def _normal(ruta):
     return os.path.normpath(ruta) if isinstance(ruta, str) and ruta else ruta
 
 
-def clave_de_orden(argv, cwd=None, sin_sandbox=False, red=False):
-    """Sin sandbox ya hay red: la clave no la distingue."""
+def clave_de_orden(argv, cwd=None, sin_sandbox=False, red=False, guion=None):
+    """Sin sandbox ya hay red: la clave no la distingue. `guion`: la SHA-256 del script que ejecuta, si ejecuta
+    uno: con otro contenido es otra clave y se vuelve a preguntar (permisos/guiones.py)."""
     carpeta = _normal(cwd) if isinstance(cwd, str) and cwd not in ('', '.') else '.'
-    return json.dumps(['orden', [str(a) for a in argv], carpeta, bool(sin_sandbox), bool(red) and not sin_sandbox],
-                      ensure_ascii=False, separators=(',', ':'))
+    return json.dumps(['orden', [str(a) for a in argv], carpeta, bool(sin_sandbox), bool(red) and not sin_sandbox]
+                      + ([['guion', guion]] if guion else []), ensure_ascii=False, separators=(',', ':'))
 
 
 def claves_de_edicion(rutas):
@@ -65,6 +67,49 @@ def aprobadas(task, claves, *, registrar=True):
         from ..auditoria_equipo import permiso_sesion
         permiso_sesion('permiso_reutilizado', task, claves)
     return aprobada
+
+
+# Lo concedido en este encargo, para enseñarlo y poder quitarlo: sin la orden entera (puede llevar una clave).
+VISIBLES = 'permisos_encargo'
+
+
+def anotar(task, tipo, texto, **datos):
+    """Una fila visible de lo concedido: `id` para quitarla, `tipo` (orden, guion o prefijo) y `texto`."""
+    filas = task.get(VISIBLES)
+    if not isinstance(filas, list):
+        filas = task[VISIBLES] = []
+    ident = hashlib.sha256((tipo + json.dumps([texto, datos], sort_keys=True)).encode()).hexdigest()[:12]
+    filas[:] = [f for f in filas if f.get('id') != ident] + [
+        dict(datos, id=ident, tipo=tipo, texto=texto[:300], desde=time.time())]
+    del filas[:-MAXIMO]
+    return ident
+
+
+def tarea_visible(runtime):
+    """La de la sesión: lo que se concede a un subagente se ve y se quita en el mismo sitio."""
+    return getattr(getattr(runtime.manager, '_padre', None), 'task', None) or runtime.task
+
+
+def visibles(task):
+    filas = task.get(VISIBLES)
+    return [{k: v for k, v in f.items() if k != 'huella'} for f in filas if isinstance(f, dict)] \
+        if isinstance(filas, list) else []
+
+
+def quitar(task, ident, otras=()):
+    """Quita lo concedido con ese id y devuelve su fila; ValueError si no está. Desde ahí se vuelve a preguntar.
+    `otras`: las tareas de los subagentes, que guardan sus propias aprobaciones."""
+    filas = task.get(VISIBLES)
+    fila = next((f for f in filas if isinstance(f, dict) and f.get('id') == ident), None) \
+        if isinstance(filas, list) else None
+    if fila is None:
+        raise ValueError('No hay ningún permiso ' + str(ident)[:40] + ' en este encargo.')
+    filas.remove(fila)
+    for una in (task, *otras):
+        guardadas = una.get(CAMPO)
+        if fila.get('huella') and isinstance(guardadas, list):
+            guardadas[:] = [g for g in guardadas if g != fila['huella']]
+    return fila
 
 
 def recordar(task, claves):

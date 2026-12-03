@@ -5,6 +5,11 @@ public enum AlfalfaCommand: Equatable, Sendable {
     /// `session`: aprobar también lo mismo durante el resto de la sesión.
     case permission(id: String, approved: Bool, session: Bool = false, site: String? = nil, always: Bool = false)
     case message(String, images: [String] = [], id: String? = nil)
+    /// Un «no» que se explica: definitivo, por ahora o «sí, si cambias esto».
+    case denial(id: String, kind: DenialKind, note: String)
+    /// «En este encargo» de una tarjeta con prefijo: la regla vive sólo en esta sesión.
+    case allowInJob(id: String)
+    case removeJobPermission(String)
     case cancel
     /// «Enviar ahora» de un mensaje en cola: corta el turno y el mensaje abre el siguiente.
     case sendNow(String, id: String? = nil)
@@ -64,6 +69,10 @@ public enum AlfalfaCommand: Equatable, Sendable {
             if !parts.files.isEmpty { fields["archivos"] = parts.files }
             if let id { fields["id"] = id }
             object = fields
+        case let .denial(id, kind, note):
+            object = ["tipo": "permiso", "id": id, "aprobado": false, "negativa": kind.rawValue, "texto": note]
+        case let .allowInJob(id): object = ["tipo": "permiso", "id": id, "aprobado": true, "en_encargo": true]
+        case let .removeJobPermission(id): object = ["tipo": "permisos_encargo", "quitar": id]
         case .cancel: object = ["tipo": "cancelar"]
         case let .sendNow(text, id):
             object = id.map { ["tipo": "enviar_ahora", "texto": text, "id": $0] } ?? ["tipo": "enviar_ahora", "texto": text]

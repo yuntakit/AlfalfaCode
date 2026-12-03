@@ -37,6 +37,7 @@ struct PermissionCard: View {
                 // Memoria o habilidad aprendida: lo que se escribiría, antes de aprobarlo.
                 DiffBlock(diff: diff)
             }
+            if let script = request.script { PermissionScript(script: script) }
             if let justification = request.justification {
                 detailLine("Justificación", justification)
             }
@@ -58,8 +59,12 @@ struct PermissionCard: View {
                         approve
                         if request.forSession { allowForSession }
                         deny
+                        PermissionDenial(request: request, session: session)
                     }
-                    if let prefix = request.alwaysPrefix { allowAlways(prefix) }
+                    if let prefix = request.alwaysPrefix {
+                        allowAlways(prefix)
+                        allowInJob(prefix)
+                    }
                 }
             }
         }
@@ -120,13 +125,15 @@ struct PermissionCard: View {
 
     private var allowForSession: some View {
         Button { session.answer(request.id, approved: true, session: true) } label: {
-            Text("Permitir en esta sesión").fontWeight(.semibold).padding(.horizontal, 14)
+            Text(request.script == nil ? "Permitir en esta sesión" : "Permitir este script mientras no cambie").fontWeight(.semibold).padding(.horizontal, 14)
                 .frame(minHeight: 36)
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.cardBorder))
         }
         .buttonStyle(.plain)
         .disabled(session.answered.contains(request.id))
-        .help(request.app != nil
+        .help(request.script != nil
+              ? "Aprueba esta versión del script en esta sesión. Si cambia, se vuelve a preguntar."
+              : request.app != nil
               ? "Aprueba y no vuelve a preguntar por esta app en esta sesión."
               : request.reasons.contains(.externalContent) && editDiff != nil
               ? "Aprueba y no vuelve a preguntar por estos archivos en esta sesión."
@@ -151,6 +158,18 @@ struct PermissionCard: View {
         .buttonStyle(.plain)
         .disabled(session.answered.contains(request.id))
         .help((request.alwaysScope ?? .outsideSandbox).help(command))
+    }
+
+    private func allowInJob(_ prefix: [String]) -> some View {
+        Button { session.allowInJob(request.id) } label: {
+            (Text("Sólo en este encargo: ") + Text(prefix.joined(separator: " ")).font(Theme.mono) + Text(" …"))
+                .fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                .padding(.horizontal, 14).frame(minHeight: 32)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.cardBorder))
+        }
+        .buttonStyle(.plain)
+        .disabled(session.answered.contains(request.id))
+        .help("Lo mismo, pero sólo en esta sesión: se ve en el panel y se puede quitar.")
     }
 
     private var deny: some View {

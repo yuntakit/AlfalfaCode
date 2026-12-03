@@ -238,6 +238,24 @@ MOTIVO_TERMINAL = {
 }
 
 
+def _guion(guion):
+    """El script que ejecuta la orden: huella, qué cambió desde lo aprobado y su contenido."""
+    if guion.get('error'):
+        return ['Script: ' + str(guion['ruta']) + ' (no se pudo leer: ' + str(guion['error']) + ')']
+    lines = ['Script: ' + str(guion['ruta']) + ' · SHA-256 ' + str(guion['sha256'])]
+    if guion.get('ya_aprobado'):
+        lines.append('Es la misma versión que ya aprobaste.')
+    elif guion.get('sha256_anterior'):
+        lines.append('Cambió desde la versión que aprobaste (' + str(guion['sha256_anterior'])[:12] + ').')
+    texto = guion.get('diff') or guion.get('texto') or ''
+    # Sin secuencias de escape: el contenido no puede pintar una tarjeta falsa en la terminal.
+    texto = ''.join(c if c in '\n\t' or c.isprintable() else '\ufffd' for c in texto)
+    lines += ['  | ' + linea for linea in texto.splitlines()]
+    if guion.get('recortado'):
+        lines.append('  | … (sigue: ' + str(guion['bytes']) + ' bytes en total)')
+    return lines + [str(guion.get('aviso') or '')]
+
+
 def describe(args, command):
     """Texto de la solicitud: motivo, orden, propósito y, si los hay, justificación y detalle."""
     lines = []
@@ -261,6 +279,8 @@ def describe(args, command):
         lines.append('Regla: ' + str(args['regla']))
     if args.get('justificacion'):
         lines.append('Justificación: ' + str(args['justificacion']))
+    if isinstance(args.get('guion'), dict):
+        lines += _guion(args['guion'])
     if args.get('diff'):
         # Entero: lo que se aprueba es exactamente esto (el arnés rechaza antes lo que no cabe).
         lines.append(str(args['diff']).rstrip('\n'))
@@ -293,7 +313,8 @@ class TerminalApproval:
             print('AlfalfaCode · Lectura aprobada automáticamente.', file=self.stdout, flush=True)
             return
         # Never read redirected stdin; EOF is a denial, never implicit approval.
-        accepted = session = always = False
+        accepted = session = always = job = False
+        motivo = None
         marcar_respuesta('sin_respuesta')
         site_scope = None
         if self.stdin.isatty() and self.stdout.isatty():
@@ -318,8 +339,8 @@ class TerminalApproval:
             if args.get('para_sesion'):
                 question = question.replace('[s/N] ', '[s/t/N] (t: también el resto de la sesión) ')
             if args.get('prefijo'):
-                question = question.replace('/N] ', '/a/N] (a: no volver a preguntar por «'
-                                            + shlex.join(args['prefijo']) + ' …») ', 1)
+                question = question.replace('/N] ', '/a/e/N] (a: no volver a preguntar por «'
+                                            + shlex.join(args['prefijo']) + ' …»; e: sólo en este encargo) ', 1)
             if args.get('sitio'):
                 question = ('Sitio: [u] una visita, [t] este origen durante esta sesión, '
                             '[p] siempre en este proyecto, [N] rechazar: ')
@@ -338,7 +359,13 @@ class TerminalApproval:
                 marcar_respuesta('terminal' if linea else 'sin_respuesta')
                 session = bool(args.get('para_sesion')) and respuesta in ('t', 'todo', 'sesion', 'sesión')
                 always = bool(args.get('prefijo')) and respuesta in ('a', 'siempre')
-                accepted = session or always or respuesta in ('s', 'si', 'sí')
+                job = bool(args.get('prefijo')) and respuesta in ('e', 'encargo')
+                # «n, vuelve a pedirlo con 900 segundos»: el motivo llega al agente.
+                _, separador, explicacion = linea.strip().partition(',')
+                if separador and respuesta.partition(',')[0] in ('n', 'no'):
+                    from ..stdio import MAX_NEGATIVA, texto_de_negativa
+                    motivo = texto_de_negativa('no', ' '.join(explicacion.split())[:MAX_NEGATIVA])
+                accepted = session or always or job or respuesta in ('s', 'si', 'sí')
                 if args.get('sitio'):
                     site_scope = {'u': 'una_vez', 't': 'sesion', 'p': 'proyecto'}.get(respuesta)
                     accepted = site_scope is not None
@@ -349,5 +376,7 @@ class TerminalApproval:
             if not (self.stdin.isatty() and self.stdout.isatty()):
                 self.sin_nadie += 1
                 print('AlfalfaCode · Sin terminal no hay quien responda: se niega.', file=self.stdout, flush=True)
+            if motivo:
+                raise ValueError(motivo)
             raise ValueError('Comando rechazado; no se ejecutó. No lo repitas ni reformules para eludir el rechazo.')
-        return site_scope or ('siempre' if always else 'sesion' if session else None)
+        return site_scope or ('siempre' if always else 'encargo' if job else 'sesion' if session else None)

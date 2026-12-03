@@ -59,7 +59,10 @@ COMANDOS = {
     'set_signing': 'firma', 'resolve_learning': 'aprendizaje', 'review_code': 'revisar_codigo',
     'cancel_code_review': 'cancelar_revision_codigo', 'export_browser_test': 'exportar_prueba_navegador',
     'jobs_command': 'encargos', 'stop_process': 'detener_proceso', 'redirect': 'redirigir',
+    'job_permissions': 'permisos_encargo',
 }
+# Qué clase de «no» da el cliente (`payload.alfalfa.denial` de un `approval_result` denegado) → la de v2.
+NEGATIVAS = {'final': 'no', 'later': 'ahora_no', 'change': 'corregir'}
 # Lo que el cliente pide con un `input` de un bloque `structured` (`schema` → orden de v2): trabajo fuera de un turno
 # que puede pedir permisos. Si el motor lo pone en marcha, abre una ejecución raíz que dura lo que él.
 TRABAJOS = {'alfalfa.export_browser_test': 'exportar_prueba_navegador', 'alfalfa.jobs_command': 'encargos'}
@@ -789,6 +792,7 @@ class TransportePacai(Transport):
     def _c_approval_result(self, m):
         p, ref = m['payload'], m['reply_to']
         propio = self._propio(p).get('scope')
+        clase = self._propio(p).get('denial')
         a = self.t.aprobacion(ref)
         if a is None or (a.estado not in ('pending', 'expired', 'cancelled')):
             return self._error('unknown_approval', 'No hay una petición pendiente con ese reply_to.', m['id'])
@@ -801,13 +805,24 @@ class TransportePacai(Transport):
             return self._error('invalid_message', 'El alcance ' + str(alcance) + ' no se ofreció.', m['id'])
         # Lo que v2 tiene y el núcleo no, en `payload.alfalfa.scope`: «No volver a preguntar» (`always`, si la
         # petición traía `prefix`) y el permiso de un sitio para todo el proyecto (`project`).
-        if decision == 'approved' and propio is not None and not ((propio == 'always' and a.siempre)
+        if decision == 'approved' and propio is not None and not ((propio in ('always', 'job') and a.siempre)
                                                                   or (propio == 'project' and a.sitio)):
             return self._error('invalid_message', 'El alcance alfalfa.scope ' + str(propio)[:40] + ' no se ofreció.',
                                m['id'])
         orden: dict[str, Any] = {'tipo': 'permiso', 'id': a.v2id, 'aprobado': decision == 'approved'}
-        if decision == 'approved' and propio == 'always':
-            orden['siempre'] = True
+        if decision == 'denied':
+            # `reason` es del núcleo y antes se perdía: el modelo sólo leía «Comando rechazado». `alfalfa.denial`
+            # (`final`, `later` o `change`) dice qué clase de «no» es; sin ella, el de siempre con su motivo.
+            if clase is not None and clase not in NEGATIVAS:
+                return self._error('invalid_message', 'alfalfa.denial debe ser ' + ', '.join(NEGATIVAS) + '.', m['id'])
+            if clase == 'change' and not str(p.get('reason') or '').strip():
+                return self._error('invalid_message', 'alfalfa.denial «change» necesita reason.', m['id'])
+            if clase is not None:
+                orden['negativa'] = NEGATIVAS[clase]
+            if str(p.get('reason') or '').strip():
+                orden['texto'] = p['reason']
+        if decision == 'approved' and propio in ('always', 'job'):
+            orden['siempre' if propio == 'always' else 'en_encargo'] = True
         elif decision == 'approved' and propio == 'project':
             orden['sitio'] = 'proyecto'
         elif decision == 'approved' and alcance == 'session':

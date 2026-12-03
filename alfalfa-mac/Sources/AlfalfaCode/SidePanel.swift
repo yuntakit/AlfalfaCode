@@ -23,6 +23,7 @@ struct SidePanel: View {
     /// El tope propio de la sesión (nil: sigue el de Ajustes) y cómo cambiarlo desde el panel.
     var sessionCap: SessionCap?
     var onSessionCap: ((SessionCap?) -> Void)?
+    var onRemovePermission: ((String) -> Void)?
     /// «Vista enriquecida» de la sesión: nil si el motor no admite el interruptor (o aún no lo dijo).
     var richView: Bool?
     var onRichView: ((Bool) -> Void)?
@@ -166,6 +167,9 @@ struct SidePanel: View {
                     stat("Presupuesto de la sesión", budget.session.text)
                 }
                 if let budget = timeline.budget, budget.month.cap != nil { stat("Presupuesto del mes", budget.month.text) }
+                if let onRemovePermission, !timeline.jobPermissions.isEmpty {
+                    JobPermissionsList(permissions: timeline.jobPermissions, onRemove: onRemovePermission)
+                }
             }
             .padding(.top, 2)
         }

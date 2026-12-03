@@ -434,8 +434,9 @@ class TerminalManager:
                 self.auditoria_equipo = Auditoria(self)
             huella_equipo = self.equipo.huella if self.equipo else None
             if self.task.get('equipo_sha256') != huella_equipo:
-                from .permisos.sesion import CAMPO
+                from .permisos.sesion import CAMPO, VISIBLES
                 self.task.pop(CAMPO, None)
+                self.task.pop(VISIBLES, None)
                 self.task.pop('equipo_sha256', None)
                 if huella_equipo:
                     self.task['equipo_sha256'] = huella_equipo
@@ -471,6 +472,8 @@ class TerminalManager:
             self.reglas = reglas_usuario.desde_hogar(base)
             if self.equipo:
                 self.reglas = self.equipo.combinar(self.reglas)
+            # Las de «En este encargo» viven en la sesión, no en reglas.toml.
+            reglas_usuario.poner_las_del_encargo(self.reglas, self.task)
             # El cargador es exclusivo de esta sesión; no hay escaneo del cwd ni del integrador.
             from .complementos import CargadorComplementos
             self.complementos = CargadorComplementos(base, self.task['cwd']).cargar()
@@ -577,6 +580,21 @@ class TerminalManager:
         self.presupuesto.cambiar(**topes)
         if self.transport is not None:
             self.transport.emit('presupuesto', **self.presupuesto.estado())
+
+    def permisos_del_encargo(self, quitar=None):
+        """Lo que se concedió en esta sesión (`permisos_encargo`), tras quitar `quitar` si llega."""
+        from .permisos import sesion
+        if quitar is not None:
+            agentes = getattr(getattr(self, 'subagentes', None), 'agentes', {})
+            fila = sesion.quitar(self.task, quitar, [a.task for a in agentes.values()])
+            reglas_usuario.poner_las_del_encargo(self.reglas, self.task)
+            self.save()
+            self.event(self.task, 'system', 'Permiso quitado de este encargo: ' + fila['texto']
+                       + '. Se volverá a preguntar.')
+        filas = sesion.visibles(self.task)
+        if self.transport is not None:
+            self.transport.emit('permisos_encargo', permisos=filas)
+        return filas
 
     def aplicar_ajustes(self, cambios):
         if self.equipo:
