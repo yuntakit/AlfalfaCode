@@ -210,6 +210,7 @@ class ColaEncargos:
             self.gestores[ident] = hijo
             hijo.task['titulo'] = fila['titulo']
             hijo.presupuesto = self.manager.presupuesto
+            hijo.task.setdefault('tokens_en_sesion', fila.get('tokens_contados', 0))
             guardar = hijo.save
 
             def guardar_ambos():
@@ -236,8 +237,11 @@ class ColaEncargos:
             if hijo is not None:
                 fila = self.fila(ident)
                 tokens = hijo.task.get('total_tokens') or 0
+                # A la sesión de la cola ya se suman petición a petición (`Presupuesto.sumar_tokens`, que lleva la
+                # cuenta en `tokens_en_sesion`): aquí sólo lo que no pasó por ahí.
                 self.manager.task['total_tokens'] = (self.manager.task.get('total_tokens') or 0) + max(
-                    0, tokens - fila.get('tokens_contados', 0))
+                    0, tokens - hijo.task['tokens_en_sesion'])
+                hijo.task['tokens_en_sesion'] = tokens
                 fila.update(tokens_contados=tokens, coste=hijo.task.get('coste_usd'))
                 try:
                     await hijo.fondo.detener_todos()

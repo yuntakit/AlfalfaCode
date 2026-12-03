@@ -303,6 +303,15 @@ Las órdenes peligrosas preguntan como siempre. El permiso trae `para_sesion` (�
 esta sesión», con una clave propia: lo aprobado antes de leer contenido externo no vale) y,
 en una edición, `diff` en formato unificado (`--- a/…`, `+++ b/…`) en vez de la llamada.
 
+Tokens: `uso_sesion`, `--sessions --json`, `turno_terminado` y cada subagente llevan `tokens_desglose` con
+`entrada_nueva`, `cache_leidos`, `cache_escritos` y `salida`, más `sin_desglose` (respuestas sin métricas); juntos
+suman el total. Un cubo que el proveedor no mide no aparece y va en `sin_medir`: no es un cero, y sus
+tokens siguen en `entrada_nueva`. `subagentes` dice cuánto del total es suyo. `uso_sesion` añade `tokens_peticion`
+(la última petición) y `turno_terminado`, `tokens_desglose_turno`. Con el plan de ChatGPT,
+`equivalente_api` (`usd`, y `es_minimo` si falta algún dato) dice lo que habría costado por API: es orientativo y no
+cuenta como gasto ni para un tope en dólares. En PACAI van en `payload.alfalfa` de `usage`
+(`token_breakdown`, `request_tokens`, `api_equivalent`).
+
 Presupuesto: `--budget USD` y `--monthly-budget USD` (o `ALFALFA_PRESUPUESTO` y
 `ALFALFA_PRESUPUESTO_MES`) ponen los topes de la sesión y del mes en este Mac.
 `{"tipo":"presupuesto","sesion":5,"mes":null}` los cambia ya, también a mitad de turno

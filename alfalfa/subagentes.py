@@ -211,7 +211,12 @@ class Subagente:
     def fila(self):
         return dict(id=self.id, nombre=self.nombre, tipo=self.tipo, estado=self.estado, modelo=self.task.get('model'),
                     desde=self.desde, hasta=self.hasta, actividad=self.actividad[:200], pasos=self.pasos,
-                    informe=self.informe[:600], error=self.error[:300])
+                    informe=self.informe[:600], error=self.error[:300], **self._gasto())
+
+    def _gasto(self):
+        from .presupuesto import resumen_tokens
+        desglose = resumen_tokens(self.task)
+        return {'tokens': self.task['total_tokens'], 'tokens_desglose': desglose} if desglose else {}
 
     def resultado(self):
         datos = {'agent': self.id, 'name': self.nombre, 'type': self.tipo, 'status': self.estado}

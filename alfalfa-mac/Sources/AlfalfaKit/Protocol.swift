@@ -745,7 +745,7 @@ public enum AlfalfaMessage: Equatable, Sendable {
                  details: ContextDetails? = nil)
     case error(String)
     /// `uso_sesion`: tokens y coste gastados en la sesión, también a mitad de un turno.
-    case sessionUsage(tokens: Int, cost: Double?)
+    case sessionUsage(tokens: Int, cost: Double?, usage: TokenUsage? = nil)
     /// `error` con `rechazado`: el mensaje no abrió turno (imágenes para un modelo que no las ve)
     /// y vuelve al cuadro de texto.
     case messageRejected(MessageRejection)
@@ -883,7 +883,9 @@ public enum AlfalfaMessage: Equatable, Sendable {
                             details: details(object))
         case "uso_sesion":
             guard let tokens = integer(object["tokens"]) else { return nil }
-            return .sessionUsage(tokens: max(0, tokens), cost: amount(object["coste"]))
+            return .sessionUsage(tokens: max(0, tokens), cost: amount(object["coste"]),
+                                 usage: TokenUsage(breakdown: object["tokens_desglose"],
+                                                   equivalent: object["equivalente_api"]))
         case "error":
             return error(object)
         case "turno_terminado":

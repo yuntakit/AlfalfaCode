@@ -1157,7 +1157,12 @@ def gasto(task, turno=None):
             datos['tokens_turno'] = turno['tokens']
         if isinstance(turno.get('coste'), (int, float)) and not isinstance(turno.get('coste'), bool):
             datos['coste_turno'] = round(turno['coste'], 6)
-    from .presupuesto import resumen_cache
+        if isinstance(turno.get('tokens_desglose'), dict):
+            datos['tokens_desglose_turno'] = turno['tokens_desglose']
+    from .presupuesto import equivalente, resumen_cache, resumen_tokens
+    for clave, valor in (('tokens_desglose', resumen_tokens(task)), ('equivalente_api', equivalente(task))):
+        if valor:
+            datos[clave] = valor
     cache = resumen_cache(task)
     if cache:
         datos['cache'] = cache

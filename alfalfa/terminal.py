@@ -836,6 +836,14 @@ class TerminalManager:
             uso = dict(tokens=total if isinstance(total, int) and not isinstance(total, bool) else 0,
                        **({'coste': round(coste, 6)} if isinstance(coste, (int, float))
                           and not isinstance(coste, bool) else {}))
+            from .presupuesto import equivalente, resumen_tokens
+            desglose, equivale = resumen_tokens(self.task), equivalente(self.task)
+            if desglose and task is self.task:
+                uso['tokens_desglose'] = desglose
+                if isinstance(task.get('tokens_peticion'), dict):
+                    uso['tokens_peticion'] = task['tokens_peticion']
+            if equivale and task is self.task:
+                uso['equivalente_api'] = equivale
             if uso != getattr(self, '_ultimo_uso', None):
                 self._ultimo_uso = uso
                 self.transport.emit('uso_sesion', **uso)
@@ -1215,7 +1223,8 @@ class TerminalManager:
         if self.exportacion_navegador is not None:
             self.exportacion_navegador.empezar()
         # Para el coste y los tokens de este turno: lo gastado antes de empezarlo.
-        antes = (self.task.get('total_tokens') or 0, self.task.get('coste_usd'))
+        from .presupuesto import resumen_tokens
+        antes = (self.task.get('total_tokens') or 0, self.task.get('coste_usd'), resumen_tokens(self.task))
         # Entero en la transcripción: el turno sólo guarda el principio y el historial que se
         # reabre tiene que enseñarlo como se mandó. A la app sólo vuelve si no lo pintó ella.
         self.event(self.task, 'user', prompt, emitir=eco)
@@ -1332,14 +1341,21 @@ class TerminalManager:
 
 def texto_del_gasto(task):
     """«Coste estimado: 0,37 $ · Caché: ahorró 0,12 $ (…)», o '' sin precio ni caché."""
-    from .presupuesto import dolares, resumen_cache, texto_cache
+    from .presupuesto import (
+        dolares,
+        equivalente,
+        resumen_cache,
+        resumen_tokens,
+        texto_cache,
+        texto_equivalente,
+        texto_tokens,
+    )
     partes = []
     coste = task.get('coste_usd')
     if isinstance(coste, (int, float)) and not isinstance(coste, bool):
         partes.append('Coste estimado: ' + dolares(coste))
-    cache = texto_cache(resumen_cache(task))
-    if cache:
-        partes.append(cache)
+    partes += [t for t in (texto_tokens(resumen_tokens(task)), texto_equivalente(equivalente(task)),
+                           texto_cache(resumen_cache(task))) if t]
     return ' · '.join(partes)
 
 

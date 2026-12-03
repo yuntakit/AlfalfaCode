@@ -230,6 +230,8 @@ public struct Timeline: Equatable, Sendable {
     public private(set) var budget: BudgetStatus?
     /// Lo que ahorró la caché de prompts en la sesión; nil sin caché.
     public private(set) var cacheSavings: CacheSavings?
+    /// De qué son los tokens de la sesión y, con un plan, su equivalente en API (`uso_sesion`).
+    public private(set) var tokenUsage: TokenUsage?
     /// Órdenes en segundo plano de la sesión (juegos, apps, servidores).
     public private(set) var processes: [BackgroundProcess] = []
     public var liveProcesses: [BackgroundProcess] { processes.filter(\.alive) }
@@ -616,8 +618,9 @@ public struct Timeline: Equatable, Sendable {
             if let breakdown { contextBreakdown = breakdown }
             if let details { contextDetails = details }
             if let mode = details?.priceTier?.mode { contextMode = mode }
-        case let .sessionUsage(tokens, cost):
+        case let .sessionUsage(tokens, cost, usage):
             totalTokens = tokens
+            if let usage { tokenUsage = usage }
             if let cost { totalCost = cost }
         case let .error(text):
             items.append(.notice(id: nextID(), text: text))

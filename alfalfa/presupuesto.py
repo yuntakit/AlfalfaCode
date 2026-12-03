@@ -109,6 +109,119 @@ def resumen_cache(task):
     return datos
 
 
+CUBOS = ('entrada_nueva', 'cache_leidos', 'cache_escritos', 'salida')
+
+
+def _entero(valor):
+    return valor if type(valor) is int and valor >= 0 else 0
+
+
+def _cubos(task):
+    """Los cubos guardados; una sesión anterior al desglose los rehace con lo que sí apuntaba."""
+    guardados = task.get('tokens_desglose')
+    if isinstance(guardados, dict):
+        return {k: _entero(guardados.get(k)) for k in CUBOS}
+    cache = task.get('cache') if isinstance(task.get('cache'), dict) else {}
+    leidos, escritos = _entero(cache.get('leidos')), _entero(cache.get('escritos'))
+    entrada = _entero(task.get('tokens_entrada'))
+    if leidos + escritos > entrada:
+        return dict.fromkeys(CUBOS, 0)  # la caché traía la de los subagentes: no se puede repartir
+    return {'entrada_nueva': entrada - leidos - escritos, 'cache_leidos': leidos, 'cache_escritos': escritos,
+            'salida': _entero(task.get('tokens_salida'))}
+
+
+def sumar_desglose(task, partes):
+    """Acumula lo de una petición (`partes`, con los CUBOS que el proveedor midió). Un cubo ausente no es un
+    cero: se recuerda que falta (`tokens_sin_medir`), y sus tokens siguen dentro de los «nuevos»."""
+    cubos = _cubos(task)
+    if 'tokens_desglose' not in task and cubos['entrada_nueva'] and not cubos['cache_escritos']:
+        # De antes del desglose: no se sabe si no escribió en la caché o si no se leía ese dato.
+        task['tokens_sin_medir'] = ['cache_escritos']
+    for clave in CUBOS:
+        cubos[clave] += _entero(partes.get(clave))
+    task['tokens_desglose'] = cubos
+    faltan = [k for k in CUBOS if k in (task.get('tokens_sin_medir') or ()) or k not in partes]
+    if faltan:
+        task['tokens_sin_medir'] = faltan
+
+
+def resumen_tokens(task):
+    """El desglose de `total_tokens`: los CUBOS medidos, `sin_desglose` (lo que el proveedor no repartió),
+    `sin_medir` (los cubos que no se conocen enteros) y `subagentes` (cuánto del total es suyo). Los cubos más
+    `sin_desglose` suman siempre el total. None si aún no se gastó nada."""
+    total = _entero(task.get('total_tokens'))
+    if not total:
+        return None
+    cubos = _cubos(task)
+    sin_medir = [k for k in CUBOS if k in (task.get('tokens_sin_medir') or ())]
+    if 'tokens_desglose' not in task and not cubos['cache_escritos']:
+        sin_medir = ['cache_escritos']
+    if 'tokens_desglose' not in task and not any(cubos.values()):
+        return None  # sólo hay un total: nada que repartir
+    if sum(cubos.values()) > total:
+        cubos = dict.fromkeys(CUBOS, 0)
+    datos = {k: v for k, v in cubos.items() if v or k not in sin_medir}
+    resto = total - sum(cubos.values())
+    if resto:
+        datos['sin_desglose'] = resto
+    if sin_medir:
+        datos['sin_medir'] = sin_medir
+    if _entero(task.get('tokens_subagentes')):
+        datos['subagentes'] = task['tokens_subagentes']
+    return datos
+
+
+def equivalente(task):
+    """Lo que habrían costado por API las peticiones de un modelo de plan: {usd, es_minimo?}, o None. Orientativo;
+    `es_minimo`: es un mínimo, porque hubo tokens de caché escrita sin medir o peticiones sin precio conocido."""
+    usd = task.get('equivalente_api_usd')
+    if not isinstance(usd, (int, float)) or isinstance(usd, bool) or not math.isfinite(usd) or usd <= 0:
+        return None
+    datos = {'usd': round(usd, 6)}
+    if task.get('equivalente_api_parcial') is True:
+        datos['es_minimo'] = True
+    return datos
+
+
+def sumar_equivalente(task, usd, parcial=False):
+    if usd is not None:
+        task['equivalente_api_usd'] = float(task.get('equivalente_api_usd') or 0.0) + usd
+    if parcial:
+        task['equivalente_api_parcial'] = True
+
+
+def miles(numero):
+    return f'{numero:,}'.replace(',', '.')
+
+
+def texto_tokens(datos):
+    """«Tokens: 1.200 nuevos · 8.000 de caché · caché escrita sin dato · 300 de salida», o None."""
+    if not datos:
+        return None
+    sin_medir = datos.get('sin_medir') or ()
+    if 'cache_leidos' not in datos and not datos.get('subagentes'):
+        return None  # un proveedor sin caché (Ollama): el total ya lo dice todo
+    partes = []
+    for clave, nombre in (('entrada_nueva', 'nuevos'), ('cache_leidos', 'leídos de caché'),
+                          ('cache_escritos', 'escritos en caché'), ('salida', 'de salida')):
+        if clave in datos:
+            partes.append(miles(datos[clave]) + ' ' + nombre + (' (dato incompleto)' if clave in sin_medir else ''))
+        else:
+            partes.append('sin dato de ' + {'entrada_nueva': 'entrada nueva', 'cache_leidos': 'caché leída',
+                                            'cache_escritos': 'caché escrita', 'salida': 'salida'}[clave])
+    if datos.get('sin_desglose'):
+        partes.append(miles(datos['sin_desglose']) + ' sin desglosar')
+    return 'Tokens: ' + ' · '.join(partes) + (' (de ellos, ' + miles(datos['subagentes']) + ' de subagentes)'
+                                              if datos.get('subagentes') else '')
+
+
+def texto_equivalente(datos):
+    if not datos:
+        return None
+    return ('Equivalente en API: ' + ('al menos ' if datos.get('es_minimo') else 'unos ') + dolares(datos['usd'])
+            + ' (orientativo; tu plan no cobra por token)')
+
+
 def texto_cache(datos):
     """«Caché: ahorró 0,42 $ (1.234.567 tokens leídos)», o None."""
     if not datos or not datos.get('leidos') and not datos.get('escritos'):
@@ -303,6 +416,19 @@ class Presupuesto:
                 sumar_cache(self.task, **cache)
         self.registro.apuntar(self.task.get('id'), coste)
         self._avisar_si_toca()
+
+    def sumar_tokens(self, task, tokens, partes=None, usd_equivalente=None, parcial=False):
+        """Los tokens de una petición. El motor ya los sumó a `task`; si es de un subagente (o de un encargo o
+        una revisión que comparten este presupuesto), también cuentan para la sesión."""
+        if task is self.task:
+            return
+        sesion = self.task
+        task['tokens_en_sesion'] = _entero(task.get('tokens_en_sesion')) + tokens
+        if partes is not None:
+            sumar_desglose(sesion, partes)
+        sesion['total_tokens'] = _entero(sesion.get('total_tokens')) + tokens
+        sesion['tokens_subagentes'] = _entero(sesion.get('tokens_subagentes')) + tokens
+        sumar_equivalente(sesion, usd_equivalente, parcial)
 
     def _avisar_si_toca(self):
         avisados = self.task.get('presupuesto_avisos')

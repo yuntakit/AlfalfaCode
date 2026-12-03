@@ -140,6 +140,11 @@ struct SidePanel: View {
                 stat("Mensajes", "\(messages)")
                 stat("Acciones", "\(tools)")
                 stat("Tokens gastados en la sesión", compact(timeline.totalTokens))
+                    .help(timeline.tokenUsage?.text ?? "")
+                if let text = timeline.tokenUsage?.equivalentText {
+                    stat("Equivalente en API", text)
+                        .help("Orientativo: lo que costaría por API. Tu plan no cobra por token y no cuenta como gasto.")
+                }
                 if let cost = timeline.totalCost {
                     // Con los precios de models.dev: orientativo, no la factura del proveedor.
                     stat("Coste estimado de la sesión", CatalogFormat.cost(cost))

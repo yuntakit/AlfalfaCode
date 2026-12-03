@@ -97,12 +97,18 @@ def abrir_turno(task, mensaje, desde):
     return turno
 
 
-def gasto_del_turno(task, tokens_antes, coste_antes):
-    """{tokens, coste?} gastados desde (tokens_antes, coste_antes); el coste sólo si hay precio."""
+def gasto_del_turno(task, tokens_antes, coste_antes, desglose_antes=None):
+    """{tokens, coste?, tokens_desglose?} gastados desde lo de antes; el coste sólo si hay precio."""
     gasto = {'tokens': max(0, (task.get('total_tokens') or 0) - (tokens_antes or 0))}
     coste = task.get('coste_usd')
     if isinstance(coste, (int, float)) and not isinstance(coste, bool):
         gasto['coste'] = max(0.0, coste - (coste_antes or 0.0))
+    from ..presupuesto import resumen_tokens
+    ahora = resumen_tokens(task)
+    if ahora:
+        antes = desglose_antes or {}
+        gasto['tokens_desglose'] = {k: max(0, v - (antes.get(k) or 0)) if type(v) is int else v
+                                    for k, v in ahora.items()}
     return gasto
 
 
@@ -219,7 +225,8 @@ def bifurcar(sesiones, ident, turno=None):
                 task['modo'] = AUTO
             # El gasto es de la otra sesión, como al «Seguir en una sesión nueva»: la bifurcada empieza
             # de cero para su tope (no nace al 84 % sin avisar) y su caché. El del mes sigue contando aparte.
-            for clave in ('coste_usd', 'cache', 'presupuesto_avisos', 'presupuesto_sin_precio'):
+            for clave in ('coste_usd', 'cache', 'presupuesto_avisos', 'presupuesto_sin_precio',
+                          'equivalente_api_usd', 'equivalente_api_parcial'):
                 task.pop(clave, None)
             meta = dict(task.get('meta') or {}, id=nuevo, fecha=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
             task.update(id=nuevo, status='created', turnos=conservados, meta=meta,

@@ -237,6 +237,9 @@ def traducir_respuesta(datos, modelo):
     detalle = uso.get('input_tokens_details') if isinstance(uso.get('input_tokens_details'), dict) else {}
     if isinstance(detalle.get('cached_tokens'), int):
         respuesta['alfalfa_cache'] = detalle['cached_tokens']
+    if isinstance(detalle.get('cache_write_tokens'), int):
+        # Se cobra aparte (1,25× la entrada en GPT-6.2 Sol). Si la respuesta no lo trae, no se sabe: no es 0.
+        respuesta['alfalfa_cache_escritura'] = detalle['cache_write_tokens']
     return respuesta
 
 

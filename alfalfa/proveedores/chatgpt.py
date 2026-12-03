@@ -425,6 +425,11 @@ class ChatGPT(Proveedor):
         return {'barato_hasta': tramo['desde'],
                 'tarifa_larga': {'entrada': tramo['entrada'], 'salida': tramo['salida']}}
 
+    def _precio_api(self, modelo):
+        """`precio_api`: el de la API de OpenAI, orientativo. Nunca `precio`: el plan no cobra por token."""
+        precio = self.precio_de_referencia(modelo)
+        return {'precio_api': {k: precio[k] for k in ('entrada', 'salida')}} if precio else {}
+
     def modelos(self):
         if not self.configurado():
             return []
@@ -452,5 +457,6 @@ class ChatGPT(Proveedor):
             modelos.append({'name': ID + '/' + slug, 'model': ID + '/' + slug, 'proveedor': ID,
                             'nombre': nombre if isinstance(nombre, str) and nombre else slug,
                             'ventana': info['model_info']['openai.context_length'],
-                            'vision': vision, **self._tramo(slug, info['model_info']['openai.context_length'])})
+                            'vision': vision, **self._precio_api(slug),
+                            **self._tramo(slug, info['model_info']['openai.context_length'])})
         return modelos

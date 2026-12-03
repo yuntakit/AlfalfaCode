@@ -217,6 +217,8 @@ def respuesta_chat(datos, modelo):
     detalle = uso.get('prompt_tokens_details') if isinstance(uso.get('prompt_tokens_details'), dict) else {}
     if isinstance(detalle.get('cached_tokens'), int):
         respuesta['alfalfa_cache'] = detalle['cached_tokens']
+    if isinstance(detalle.get('cache_write_tokens'), int):
+        respuesta['alfalfa_cache_escritura'] = detalle['cache_write_tokens']
     return respuesta
 
 

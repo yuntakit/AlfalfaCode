@@ -167,6 +167,7 @@ def test_el_plan_compacta_por_el_tramo_de_la_api_sin_cobrar_por_token(monkeypatc
     assert plan._tramo('gpt-6.2-sol', 1_050_000) == {'barato_hasta': 272_000,
                                                      'tarifa_larga': {'entrada': 2.0, 'salida': 1.5}}
     assert plan._tramo('gpt-6.2-sol', 272_000) == {}
+    assert plan._precio_api('gpt-6.2-sol') == {'precio_api': {'entrada': 2, 'salida': 10}}
     # Un catálogo que aún no trae el modelo: la tabla propia. Un modelo que nadie describe: sin inventar tramo.
     fichas.clear()
     assert plan.tarifa('gpt-6.2-sol') == esperada and plan.precio_de_referencia('gpt-6.2-sol') is None

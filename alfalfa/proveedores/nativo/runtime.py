@@ -816,6 +816,7 @@ class NativeRuntime:
         Ollama traducen por dentro de su cliente.
         """
         from ... import proveedores
+        from .. import Proveedor
         equipo = getattr(self.manager, 'equipo', None)
         if equipo:
             equipo.comprobar_modelo(self.task.get('model'))
@@ -833,6 +834,14 @@ class NativeRuntime:
             self._ficha = proveedor.ficha(model)
         except Exception:
             self._precio = self._ficha = None
+        # Un plan no cobra por token: con el precio de la API se enseña un equivalente, aparte del gasto.
+        self._referencia = None
+        if not self._precio:
+            try:
+                self._referencia = proveedor.precio_de_referencia(model)
+            except Exception:
+                pass
+        self._es_plan = getattr(type(proveedor), 'precio_de_referencia', None) is not Proveedor.precio_de_referencia
         if equipo:
             equipo.comprobar_precio(proveedor, self._precio)
         # El tramo de contexto largo (Luna a 272K, Haiku 5.5 a 100K): el modo Ahorro
@@ -1668,8 +1677,20 @@ class NativeRuntime:
         # El servicio Alfalfa separa lo escrito en la caché de una hora, que Anthropic cobra más caro.
         escrita_1h = response.get('alfalfa_cache_escritura_1h')
         escrita_1h = escrita_1h if type(escrita_1h) is int else 0
+        # Sólo lo que el proveedor midió: un cubo que no manda no es un cero.
+        partes = {'entrada_nueva': max(0, entrada - cache - escrita - escrita_1h), 'salida': salida}
+        if type(response.get('alfalfa_cache')) is int:
+            partes['cache_leidos'] = min(cache, entrada)
+        if type(response.get('alfalfa_cache_escritura')) is int or escrita_1h:
+            partes['cache_escritos'] = max(0, min(escrita + escrita_1h, entrada - min(cache, entrada)))
+        presupuesto.sumar_desglose(self.task, partes)
+        self.task['tokens_peticion'] = dict(partes)
         self.task['tokens_entrada'] = (self.task.get('tokens_entrada') or 0) + entrada
         self.task['tokens_salida'] = (self.task.get('tokens_salida') or 0) + salida
+        equivale = catalogo.coste(getattr(self, '_referencia', None), entrada, salida, cache, escrita, escrita_1h)
+        incompleto = bool(getattr(self, '_es_plan', False) and (equivale is None or 'cache_escritos' not in partes))
+        presupuesto.sumar_equivalente(self.task, equivale, incompleto)
+        self._tokens_medidos = (partes, equivale, incompleto)
         precio = getattr(self, '_precio', None)
         coste = catalogo.coste(precio, entrada, salida, cache, escrita, escrita_1h)
         escrita += escrita_1h
@@ -1749,13 +1770,21 @@ class NativeRuntime:
             tokens = response['prompt_eval_count'] + response['eval_count']
             source = 'ollama.prompt_eval_count+eval_count'
             self._record_cost(response)
+            partes, equivale, incompleto = self._tokens_medidos
         else:
             # Upper bound by UTF-8 bytes: no tokenizer metadata was returned.
             # This deliberately overcounts multibyte text and is visible in the ledger.
             tokens = len(json.dumps(payload, ensure_ascii=False).encode('utf-8'))
             tokens += len(json.dumps(response.get('message', {}), ensure_ascii=False).encode('utf-8')) + 64
             source = 'conservative_utf8_bytes'
+            # Quedan en `sin_desglose`; el equivalente en API, si lo hay, ya es sólo un mínimo.
+            partes, equivale, incompleto = None, None, bool(getattr(self, '_es_plan', False))
+            self.task.pop('tokens_peticion', None)
+            presupuesto.sumar_equivalente(self.task, None, incompleto)
         self.task['total_tokens'] = (self.task.get('total_tokens') or 0) + tokens
+        cuenta = self._presupuesto()
+        if cuenta is not None:
+            cuenta.sumar_tokens(self.task, tokens, partes, equivale, incompleto)
         if self.task.get('conversation_only'):
             reservation = self.task.get('runtime_token_reservation') or {}
             reservation_key = reservation.get('key')

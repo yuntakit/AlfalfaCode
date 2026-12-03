@@ -507,6 +507,10 @@ final class LiveSession: ObservableObject, Identifiable {
         if let cost = timeline.totalCost {
             rows.append(InfoRow("Coste estimado", CatalogFormat.cost(cost) + " (precios de models.dev)"))
         }
+        if let text = timeline.tokenUsage?.text { rows.append(InfoRow("Desglose", text)) }
+        if let text = timeline.tokenUsage?.equivalentText {
+            rows.append(InfoRow("Equivalente en API", text + " (orientativo; tu plan no cobra por token)"))
+        }
         if let tokens = timeline.lastTurnTokens {
             rows.append(InfoRow("Último turno", "\(tokens) tokens"
                                 + (timeline.lastTurnCost.map { " · " + CatalogFormat.cost($0) } ?? "")))

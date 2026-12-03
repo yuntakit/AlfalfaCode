@@ -229,7 +229,6 @@ class RevisionCodigo:
                 hijo.task['coste_usd'] = estimado
                 cuenta.sumar(hijo.task, estimado)
             registrado = True
-            task['total_tokens'] = (task.get('total_tokens') or 0) + (hijo.task.get('total_tokens') or 0)
             self.guardar(turno, 'revisando', coste=hijo.task.get('coste_usd'),
                          tokens=hijo.task.get('total_tokens'), coste_estimado=bool(estimado and not uso_exacto),
                          reserva_maxima=0)

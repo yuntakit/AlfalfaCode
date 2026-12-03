@@ -916,7 +916,9 @@ class Traductor:
         if isinstance(campos.get('coste'), (int, float)) and not isinstance(campos.get('coste'), bool):
             payload['cost'] = {'amount': campos['coste'], 'currency': 'USD'}
         if isinstance(campos.get('tokens'), int):
-            payload.update(self._alfalfa({'total_tokens': campos['tokens']}))
+            payload.update(self._alfalfa({'total_tokens': campos['tokens'],
+                                          **{k: campos[k] for k in ('tokens_desglose', 'tokens_peticion',
+                                                                    'equivalente_api') if k in campos}}))
         return [self._msg('usage', payload)] if payload else []
 
     def _v2_error(self, campos: dict) -> list[dict]:

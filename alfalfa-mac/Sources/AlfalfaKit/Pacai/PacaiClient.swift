@@ -303,6 +303,8 @@ public final class PacaiClient: @unchecked Sendable {
         guard let total = (payload["alfalfa"] as? [String: Any])?["total_tokens"] else { return [] }
         var object: [String: Any] = ["tipo": "uso_sesion", "tokens": total]
         object["coste"] = (payload["cost"] as? [String: Any])?["amount"]
+        let extra = PacaiV2.object(payload["alfalfa"])
+        for key in ["tokens_desglose", "equivalente_api"] { object[key] = extra[key] }
         return decoded(object)
     }
 
