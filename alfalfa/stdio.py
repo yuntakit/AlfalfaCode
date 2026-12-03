@@ -631,8 +631,14 @@ class Transport:
         class Approval:
             denied = 0
 
+            def __init__(self):
+                # Órdenes cuyo permiso caducó sin respuesta: si luego se aprueban, dejan de contar como negadas.
+                # El motor recuerda una vez las que queden antes de cerrar el turno.
+                self.caducadas = {}
+
             async def __call__(self, args):
                 ident = uuid4().hex
+                clave = json.dumps([str(a) for a in args['argv']])
                 unsandboxed = args.get('sin_sandbox')
                 extra = {key: args[key] for key in PERMISO_EXTRA if args.get(key)}
                 transport.emit('permiso', id=ident, argv=args['argv'], proposito=args['purpose'], **extra)
@@ -664,9 +670,15 @@ class Transport:
                                           else 'Sin respuesta a tiempo')
                 if not approved:
                     clase, texto = getattr(future, 'negativa', None) or (None, None)
-                    if clase != 'corregir':
+                    if getattr(future, 'sin_respuesta', False):
+                        if clave not in self.caducadas:
+                            self.denied += 1
+                        self.caducadas[clave] = str(args['purpose'])[:200]
+                    elif clase != 'corregir':
                         self.denied += 1
                     raise ValueError(texto_de_negativa(clase, texto, getattr(future, 'sin_respuesta', False)))
+                if self.caducadas.pop(clave, None) is not None:
+                    self.denied = max(0, self.denied - 1)
                 return approved if approved in ('una_vez', 'sesion', 'proyecto', 'siempre', 'encargo') else None
 
         return Approval()

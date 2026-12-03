@@ -78,3 +78,34 @@ async def test_pacai_rechaza_una_clase_desconocida_sin_resolver_la_peticion():
     await tarea
     fin_de_herramienta(c, 'run_command', {'ok': True})
     await cerrar(c)
+
+
+async def test_un_permiso_caducado_deja_de_contar_si_luego_se_aprueba():
+    t = Transport(io.StringIO())
+    aprobacion = t.approval('.', False)
+    peticion = {'argv': ['touch', 'x'], 'purpose': 'Compilar'}
+    for _ in range(2):
+        tarea = asyncio.create_task(aprobacion(peticion))
+        await asyncio.sleep(0)
+        ident, = t.pending
+        t.resolve(ident, False, 'Sin respuesta a tiempo')
+        with pytest.raises(ValueError, match='No es un rechazo'):
+            await tarea
+    assert aprobacion.denied == 1 and list(aprobacion.caducadas.values()) == ['Compilar']
+    tarea = asyncio.create_task(aprobacion(peticion))
+    await asyncio.sleep(0)
+    ident, = t.pending
+    t.receive(json.dumps({'tipo': 'permiso', 'id': ident, 'aprobado': True}))
+    await tarea
+    assert aprobacion.denied == 0 and aprobacion.caducadas == {}
+
+
+def test_antes_de_cerrar_se_recuerda_una_vez_lo_que_caduco(tmp_path, monkeypatch):
+    from tests.test_compactar_por_tarifa import Modelo, Sesion
+    s = Sesion(tmp_path, monkeypatch)
+    s.m.approval.caducadas['["x"]'] = 'Compilar el proyecto'
+    modelo = Modelo([], tarifa=None)
+    s.correr(modelo)
+    assert len(modelo.payloads) == 2
+    assert 'Compilar el proyecto' in modelo.payloads[1]['messages'][-1]['content']
+    s.m.close()

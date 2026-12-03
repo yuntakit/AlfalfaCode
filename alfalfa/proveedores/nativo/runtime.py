@@ -3493,6 +3493,17 @@ class NativeRuntime:
                             'que falle y entonces entrega tu resumen, sin más órdenes en medio.')})
                         self.save()
                         continue
+                caducadas = getattr(getattr(self.manager, 'approval', None), 'caducadas', None)
+                if not calls and not review and isinstance(caducadas, dict) and caducadas \
+                        and self.state.get('caducadas_recordadas') != sorted(caducadas):
+                    # Nadie contestó y el agente siguió con lo demás: antes de cerrar lo vuelve a pedir una vez.
+                    self.state['caducadas_recordadas'] = sorted(caducadas)
+                    self.state['messages'].append({'role': 'user', 'content': (
+                        'Antes de terminar: estos permisos caducaron sin respuesta y no son un rechazo: '
+                        + '; '.join(caducadas.values())[:1500] + '. Si siguen haciendo falta, vuelve a pedirlos ahora '
+                        '(la misma orden); si no, di en tu resumen qué queda pendiente.')})
+                    self.save()
+                    continue
                 subagentes = getattr(self.manager, 'subagentes', None)
                 if not calls and subagentes is not None and subagentes.pendientes() and not review:
                     # Como las notificaciones de Claude Code: el turno no se cierra con
