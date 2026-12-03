@@ -5,6 +5,11 @@ dice con cuáles se midió y cumple el criterio de adopción (perfil-ui.md §10)
 con todos y deja el JSON con ejemplos; `ALFALFA_PACAI_UI_LANG=1` enciende además las piezas declarativas si el
 cliente las declara. Los clientes no cambian: el motor lo traduce exacto a `pacai.ui/1`.
 
+El prompt (`prompt_sangria`) va en inglés y sólo enseña a crear, con sangría; los textos que se ven siguen el idioma del
+usuario. Cómo se cambia una pantalla va en el mensaje, junto a la pantalla actual (`pantalla_para_el_modelo`).
+`ALFALFA_PACAI_UI_LANG=plano` vuelve al prompt anterior (en español, crear y cambiar con `> hijos`), sin pantalla en
+el mensaje.
+
 Una línea por nodo, en DFS desde `root`:
 
     id Comp ["posicional"] clave=valor … > hijo,hijo
@@ -53,7 +58,8 @@ from .ui import BASE, CON_HIJOS, EVENTOS, Catalogo, ascii_de, eventos_en_ascii
 
 __all__ = ['FLAG', 'VALLA_LANG', 'MODELOS_MEDIDOS', 'activo', 'forzado', 'medido', 'para_modelo', 'Ficha', 'fichas',
            'ErrorDeLinea', 'Linea', 'leer_linea', 'nodo_de',
-           'Flujo', 'traducir', 'aplicar_cambio', 'a_lang', 'resumen', 'prompt', 'prompt_piezas', 'MAX_LINEAS_PROMPT']
+           'Flujo', 'traducir', 'aplicar_cambio', 'a_lang', 'a_lang_sangria', 'resumen', 'prompt', 'prompt_sangria',
+           'prompt_piezas', 'MAX_LINEAS_PROMPT', 'plano', 'cabecera_de_pantalla', 'pantalla_para_el_modelo']
 
 FLAG = 'ALFALFA_PACAI_UI_LANG'
 VALLA_LANG = 'pacai-ui-lang'
@@ -98,6 +104,7 @@ _JSON = json.JSONDecoder()
 MODELOS_MEDIDOS = frozenset({'gpt-6-luna', 'claude-haiku-5-5'})
 _SI = ('1', 'true', 'si', 'sí')
 _NO = ('0', 'false', 'no')
+_PLANO = 'plano'
 _INSTANTANEA = re.compile(r'-(?:\d{4}-\d{2}-\d{2}|\d{8})$')
 
 
@@ -106,6 +113,12 @@ def forzado(entorno: dict | None = None) -> bool | None:
     el JSON con ejemplos) o None (sin la variable, o con otro valor: encendido sin piezas)."""
     valor = (os.environ if entorno is None else entorno).get(FLAG, '').strip().lower()
     return True if valor in _SI else False if valor in _NO else None
+
+
+def plano(entorno: dict | None = None) -> bool:
+    """`ALFALFA_PACAI_UI_LANG=plano`: el formato sigue encendido, con el prompt anterior (en español, crear y cambiar
+    con `> hijos`) y sin la pantalla en el mensaje. Es la vuelta atrás del prompt con sangría."""
+    return (os.environ if entorno is None else entorno).get(FLAG, '').strip().lower() == _PLANO
 
 
 def activo(entorno: dict | None = None) -> bool:
@@ -1156,12 +1169,6 @@ def prompt(catalogo: Catalogo, tabla: dict[str, Ficha] | None = None, ancho: int
         cabeza.append('Omite ' + ' y '.join(props) + ': el motor pone ' + ', '.join(
             f'{p}=${c}' for p, c in sorted(herencia)) + ' en ' + ', '.join(
             sorted({c for v in herencia.values() for c in v})) + '.')
-    piezas_lineas = []
-    for ficha in tabla.values():
-        texto = ficha.componente + (f' "{ficha.posicional}"' if ficha.posicional else '') + (
-            ' ' + ficha.resumen if ficha.resumen else '') + ''.join(
-            ' @' + e + '={…}' for e in ficha.eventos) + (' > hijos' if ficha.hijos else '')
-        piezas_lineas.append(texto)
     cola = [
         f'Cambio de una pantalla que ya existe: el mismo bloque ```{VALLA_LANG} view=nombre (sin rev: la pone el '
         'motor). Escribe entera la línea de cada nodo que cambia y las de los nuevos. Cada id nuevo va en el > de su '
@@ -1174,15 +1181,110 @@ def prompt(catalogo: Catalogo, tabla: dict[str, Ficha] | None = None, ancho: int
     # Los componentes se agrupan en líneas de `ancho` caracteres; si no caben en el máximo, las líneas se alargan.
     hueco = MAX_LINEAS_PROMPT - len(cabeza) - len(cola)
     while True:
-        componentes: list[str] = []
-        for texto in piezas_lineas:
-            if componentes and len(componentes[-1]) + 2 + len(texto) <= ancho:
-                componentes[-1] += '; ' + texto
-            else:
-                componentes.append(texto)
+        componentes = _firmas(tabla, ' > hijos', ancho)
         if len(componentes) <= hueco:
             return '\n'.join(cabeza + componentes + cola)
         ancho += 50
+
+
+def _firmas(tabla: dict[str, Ficha], hijos: str, ancho: int) -> list[str]:
+    """La firma de cada componente (`Comp "pos" props @evento={…}` y `hijos` si los admite), agrupadas en líneas de
+    `ancho` caracteres."""
+    lineas: list[str] = []
+    for ficha in tabla.values():
+        texto = ficha.componente + (f' "{ficha.posicional}"' if ficha.posicional else '') + (
+            ' ' + ficha.resumen if ficha.resumen else '') + ''.join(
+            ' @' + e + '={…}' for e in ficha.eventos) + (hijos if ficha.hijos else '')
+        if lineas and len(lineas[-1]) + 2 + len(texto) <= ancho:
+            lineas[-1] += '; ' + texto
+        else:
+            lineas.append(texto)
+    return lineas
+
+
+# El prompt con sangría. Medido en local con 30 pantallas pedidas en español, dos veces por modelo, válidas a la
+# primera: GPT-5.6 Luna y GPT-6 Luna, 115 de 120 frente a 102 con el anterior; Claude Haiku 5.5, 55 de 60 frente a 44
+# (con el ejemplo de la regla aún sin id). Todas con los textos en español. Va en inglés: con las instrucciones en
+# español, unas 3 de cada 4 pantallas pedidas en inglés salían en español. La regla de idioma va primero y con un
+# ejemplo que lleva id: al final, Haiku escribía una de cada tres pantallas en inglés, y sin id los Luna copiaban líneas
+# sin id.
+IDIOMA = ('Language: every text people see on the screen (titles, labels, values, notes, options) goes in the language '
+          "of the user's message, even though these instructions are in English. If the user writes in Spanish, the "
+          'screen is in Spanish: proxima Card "Próxima donación", not proxima Card "Next donation". Ids, view, action '
+          'names and keys stay in ASCII.')
+
+
+def prompt_sangria(catalogo: Catalogo, tabla: dict[str, Ficha] | None = None, ancho: int = 150) -> str:
+    """Las instrucciones para crear una pantalla con sangría, generadas del catálogo. Cambiarla no se enseña aquí: va en
+    el mensaje, con la pantalla (`pantalla_para_el_modelo`)."""
+    tabla = tabla if tabla is not None else fichas(catalogo)
+    lineas = [
+        IDIOMA,
+        f'New screen: a ```{VALLA_LANG} view=name block with one line per node, id Comp ["pos"] key=value …. The root '
+        'is called root and goes first: it is the only line without indentation. Each child goes below its parent, two '
+        'spaces further in; the children of root take two. Do not write lists of children.',
+        'Values: "text", numbers, true/false, enums without quotes, $key reads the state; objects and lists in compact '
+        'JSON; @event={"send":"x","with":["k"]}.',
+        'IDs are literal [a-z][a-z0-9_]*, each one once; no prose or comments inside the block.',
+        'Tree: a line further in is a child of the closest less indented line above it, and only the components marked '
+        '(takes children) accept them. Everything goes inside root, including the fields of a Form. The id of a field '
+        'does not repeat the id of a section or of another field: f_email Input "Email" name=email.',
+    ]
+    herencia: dict[tuple[str, str], list[str]] = {}
+    for ficha in tabla.values():
+        for prop, clave in ficha.hereda.items():
+            herencia.setdefault((prop, clave), []).append(ficha.componente)
+    if herencia:
+        props = sorted({p for p, _ in herencia})
+        lineas.append('Omit ' + ' and '.join(props) + ': the engine sets ' + ', '.join(
+            f'{p}=${c}' for p, c in sorted(herencia)) + ' in ' + ', '.join(
+            sorted({c for v in herencia.values() for c in v})) + '.')
+    return '\n'.join(lineas + _firmas(tabla, ' (takes children)', ancho))
+
+
+def a_lang_sangria(nodos: list[dict], catalogo: Catalogo | None, tabla: dict[str, Ficha] | None = None) -> str:
+    """Los nodos escritos con sangría desde `root`, sin listas de hijos. Sin `root`, un Stack vertical los envuelve
+    (los que no cuelgan de nadie, en su orden): así son los ejemplos del prompt. `Flujo` lo lee como los mismos
+    nodos."""
+    tabla = tabla if tabla is not None else fichas(catalogo)
+    por_id = {n['id']: n for n in nodos}
+    if 'root' in por_id:
+        raiz = por_id['root']
+    else:
+        con_padre = {h for n in nodos for h in n.get('children') or []}
+        raiz = {'id': 'root', 'component': 'Stack', 'props': {'direction': 'vertical', 'gap': 'medium'},
+                'children': [n['id'] for n in nodos if n['id'] not in con_padre]}
+    salida: list[str] = []
+
+    def poner(nodo: dict, nivel: int) -> None:
+        salida.append('  ' * nivel + a_lang([{k: v for k, v in nodo.items() if k != 'children'}], None, tabla))
+        for hijo in nodo.get('children') or []:
+            if hijo in por_id:
+                poner(por_id[hijo], nivel + 1)
+    poner(raiz, 0)
+    return '\n'.join(salida)
+
+
+def cabecera_de_pantalla(nombre: str, rev: int | None) -> str:
+    """La primera línea de la pantalla que va en el mensaje: el motor la busca en el historial para no repetirla."""
+    return f'Current screen (view={nombre}, rev {rev}), what you sent:'
+
+
+def pantalla_para_el_modelo(nombre: str, rev: int | None, lineas: str) -> str:
+    """Lo que lee el modelo antes del mensaje del usuario cuando la pantalla cambió desde la última vez que la vio: la
+    pantalla entera, plana (con `> hijos`), y cómo se cambia. Medido en local frente a dejar las reglas en el prompt:
+    237 cambios exactos a la primera de 240 frente a 214."""
+    return (cabecera_de_pantalla(nombre, rev) + '\n' + lineas + '\n\n'
+            f'How to write a change to it: the same ```{VALLA_LANG} view={nombre} block. In a change the lines are '
+            'flat, with no indentation, and the children go after > as in the screen above: id Comp … > child,child\n'
+            '- Write only the lines of the nodes that change and of the new ones, each one whole. Everything you do '
+            'not write stays as it is.\n'
+            '- To add, remove, move or reorder children, write the whole line of their parent with its complete list '
+            'of children in the final order. A child you leave out of that list is deleted with everything under it, '
+            'unless another list in the block has it.\n'
+            '- A new node needs its own line and its id in the list of its parent.\n'
+            'Example: panel Card "New title" > note,extra  /  extra Text "Done" style=caption\n'
+            'Use it only if the next message asks to change this screen.')
 
 
 def prompt_piezas(catalogo: Catalogo) -> str:

@@ -110,6 +110,7 @@ class TransportePacai(Transport):
         self._ocupado = False                            # hay una entrada en manos del motor hasta que cierra su turno
         self._cola: deque[tuple[str, str]] = deque()     # `new_run` que esperan a la ejecución en curso
         self._ultima_entrada: str | None = None
+        self._vista_de_entrada: dict[str, str] = {}      # la vista de una acción de pantalla, por id de la entrada
         self._argumentos: tuple[str, Any] | None = None   # los de la herramienta cuyo evento de inicio viene ahora
         self._partida = None                             # diff_git.PuntoDePartida de la ejecución en curso
         self._trabajo: asyncio.Future | None = None      # el trabajo (`TRABAJOS`) cuya ejecución está abierta
@@ -634,6 +635,7 @@ class TransportePacai(Transport):
     def _entregar(self, ident: str, texto: str, imagenes=(), archivos=(), redirigir: bool = False,
                   eco: bool = True) -> None:
         previo = self._ocupado
+        vista = self._vista_de_entrada.pop(ident, None)
         self._ocupado = True
         self._ultima_entrada = ident
         orden: dict[str, Any] = {'tipo': 'mensaje', 'texto': texto, 'id': ident}
@@ -648,6 +650,8 @@ class TransportePacai(Transport):
             return
         if not eco:
             entregado.sin_eco = True
+        if vista is not None:
+            entregado.vista = vista                  # la que adjunta `pantalla_para_el_modelo`, no la última
         if redirigir:
             super().receive('{"tipo":"redirigir"}')
 
@@ -714,6 +718,26 @@ class TransportePacai(Transport):
             return vistas.catalogo.manual() if completo else AVISO_MANUAL + (BUSCAR_ANTES if web else '')
         return vistas.catalogo.manual(web=web)
 
+    def pantalla_para_el_modelo(self, mensajes: list, vista: str | None = None) -> str:
+        """Con el prompt de sangría, lo que lee el modelo antes del mensaje del usuario: la pantalla actual entera y
+        cómo se cambia (`ui_lang.pantalla_para_el_modelo`). La de `vista` (la de una acción de pantalla) o la última que
+        cambió, y sólo si el modelo no la tiene ya en el historial con esa revisión: tras compactar vuelve a ir. Vacío
+        sin el perfil `ui`, sin PACAI UI Lang o con ALFALFA_PACAI_UI_LANG=plano."""
+        vistas = self.t.vistas if self.t is not None else None
+        if vistas is None or not self.vista_enriquecida or not vistas.catalogo.lang or vistas.catalogo.plano:
+            return ''
+        nombre = vista or vistas.ultima
+        if not nombre or nombre not in vistas.vistas:
+            return ''
+        from .ui_lang import cabecera_de_pantalla, pantalla_para_el_modelo
+
+        rev = vistas.rev(nombre)
+        cabecera = cabecera_de_pantalla(nombre, rev)
+        if any(isinstance(m, dict) and m.get('role') == 'user' and isinstance(m.get('content'), str)
+               and cabecera in m['content'] for m in mensajes):
+            return ''
+        return pantalla_para_el_modelo(nombre, rev, vistas.resumen_lang(nombre))
+
     def ui_bajo_demanda(self) -> bool:
         """Si esta sesión ofrece la herramienta ui_manual: perfil `ui` negociado y el prototipo encendido."""
         vistas = self.t.vistas if self.t is not None else None
@@ -734,7 +758,13 @@ class TransportePacai(Transport):
             return self._error('invalid_message', 'Acción de pantalla inválida: ' + '; '.join(fallos[:3]), m['id'])
         data = acciones[0]['data']
         vistas = self.t.vistas
-        pantalla = vistas.resumen_lang(data['view']) if vistas.catalogo.lang and data['view'] in vistas.vistas else ''
+        pantalla = ''
+        if vistas.catalogo.lang and data['view'] in vistas.vistas:
+            if vistas.catalogo.plano:
+                pantalla = vistas.resumen_lang(data['view'])
+            else:
+                # Va antes del mensaje, con cómo se cambia (`pantalla_para_el_modelo`).
+                self._vista_de_entrada[m['id']] = data['view']
         texto = accion_para_el_modelo([b['text'] for b in bloques if b.get('type') == 'text'], data,
                                       vistas.rev(data['view']), pantalla)
         return dict(m, payload=dict(m['payload'], blocks=[{'type': 'text', 'text': texto}]))

@@ -29,7 +29,10 @@ def test_la_declaracion_compartida_es_valida_y_su_ejemplo_pasa_el_catalogo():
 def test_el_modelo_lo_aprende_del_manual_con_su_firma_y_su_ejemplo():
     manual = con_metric().manual()
     assert 'Metric "label" value=… detail=…' in manual
-    assert 'abiertos Metric "Tickets abiertos" value="128" detail="12 más que ayer"' in manual
+    assert '  abiertos Metric "Open tickets" value="128" detail="12 more than yesterday"' in manual
+    assert 'Figures: Metric shows any figure' in manual
+    plano = Catalogo.de(DECLARACION, {ui_lang.FLAG: 'plano'}).manual()
+    assert 'abiertos Metric "Tickets abiertos" value="128" detail="12 más que ayer"' in plano
 
 
 def test_una_linea_de_metric_es_su_nodo():

@@ -233,6 +233,25 @@ def _acciones(spec: Any) -> list[dict]:
 
 
 # Sólo si el motor ofrece web_search y read_web: un modelo de código no las relaciona con «noticias» o «precios».
+# Los textos de los ejemplos, en inglés para el prompt con sangría (que va en inglés): un ejemplo en español invitaba a
+# escribir en español una pantalla pedida en inglés. Incluye el ejemplo de `Metric` (docs/pacai/ejemplos).
+EJEMPLOS_EN = (('Sube un 3 % esta semana.', 'Up 3% this week.'), ('hoy · fruta', 'today · fruit'),
+               ('Precios por kilo', 'Prices per kilo'), ('Login falla', 'Login fails'),
+               ('Comprar palta', 'Buy avocado'), ('"Título"', '"Title"'), ('"hoy"', '"today"'), ('"Guardar"', '"Save"'),
+               ('"Abrir fuente"', '"Open source"'), ('"Mandar"', '"Send"'), ('"Correo"', '"Email"'),
+               ('"Mensaje"', '"Message"'), ('"Cantidad"', '"Quantity"'), ('p. ej. 20', 'e.g. 20'),
+               ('"Fecha"', '"Date"'), ('"Moneda"', '"Currency"'), ('"Dólares"', '"Dollars"'),
+               ('"Palta"', '"Avocado"'), ('hola', 'hello'), ('ejemplo.pe', 'example.pe'), ('"fruta"', '"fruit"'),
+               ('["ene","feb"]', '["Jan","Feb"]'), ('Tickets abiertos', 'Open tickets'),
+               ('12 más que ayer', '12 more than yesterday'))
+
+
+def en_ingles(texto: str) -> str:
+    for es, en in EJEMPLOS_EN:
+        texto = texto.replace(es, en)
+    return texto
+
+
 BUSCAR_ANTES = '''- Si la respuesta necesita información actual o de fuera (noticias, precios, tiempo, versiones,
   datos que no sabes), búscala primero con web_search y read_web; no digas que no tienes internet. Después
   enséñala en una pantalla y pon la url de cada fuente (en un Text o en un Button con open_url).
@@ -281,6 +300,8 @@ class Catalogo:
     piezas: bool = False
     consultas: dict[str, dict] = field(default_factory=dict)
     forzado: bool | None = None
+    # ALFALFA_PACAI_UI_LANG=plano: el prompt anterior de PACAI UI Lang (en español, con `> hijos`), no el de sangría.
+    plano: bool = False
     # Prototipo (ALFALFA_PACAI_UI_MANUAL=1): el manual entra con la herramienta ui_manual, no en el prompt.
     bajo_demanda: bool = False
 
@@ -289,7 +310,7 @@ class Catalogo:
         """El catálogo de una declaración ya validada (`errores_de('declaration', …)`); None vale la de por defecto.
         `entorno`: dónde mirar ALFALFA_PACAI_UI_LANG (por defecto, las variables de entorno). `modelo`: el de la
         sesión, si ya se sabe (si no, `con_modelo` antes de cada inferencia)."""
-        from .ui_lang import forzado, para_modelo
+        from .ui_lang import forzado, para_modelo, plano
 
         d = declaracion or {}
         limites = d.get('limits') or {}
@@ -300,7 +321,7 @@ class Catalogo:
                    max_nodos=limites.get('max_nodes', MAX_NODOS),
                    max_profundidad=limites.get('max_depth', MAX_PROFUNDIDAD), lang=lang, piezas=piezas,
                    consultas=dict(d.get('queries') or {}) if piezas and isinstance(d.get('queries'), dict) else {},
-                   forzado=forzado(entorno), bajo_demanda=manual_bajo_demanda(entorno))
+                   forzado=forzado(entorno), plano=plano(entorno), bajo_demanda=manual_bajo_demanda(entorno))
 
     def con_modelo(self, modelo: str | None) -> Catalogo:
         """Ajusta el formato al modelo de esta inferencia (hoy PACAI UI Lang con todos; el JSON sólo con el flag a 0).
@@ -422,9 +443,26 @@ Componentes:
                 + '\n'.join(json.dumps(n, ensure_ascii=False, separators=(',', ':')) for n in nodos) + '\n')
 
     def _manual_lang(self, web: bool, ejemplos: bool = True) -> str:
-        from .ui_lang import a_lang, prompt, prompt_piezas
+        from .ui_lang import a_lang, a_lang_sangria, prompt, prompt_piezas, prompt_sangria
 
         piezas = prompt_piezas(self)
+        if not self.plano:
+            # En inglés y sólo para crear, con sangría (ui_lang.prompt_sangria). Cambiar va en el mensaje, con la
+            # pantalla.
+            nodos = [EJEMPLO_REJILLA if n['id'] == 'fila' else n for n in self.ejemplos()] if ejemplos else []
+            bloque = ('Example of a screen, one line per node (copy the form; the ids and texts are yours):\n'
+                      + en_ingles(a_lang_sangria(nodos, self)) + '\n') if nodos else ''
+            cifras = ('Figures: Metric shows any figure (money, percentages, counts, dates).\n'
+                      if 'Metric' in self.propios else '')
+            return ('''
+Screens in the chat (ui profile): the client draws screens inside the conversation. Answer with a screen when the
+answer is a list, a table, something to choose or fill in, a chart, or something you are asked to show here; for a short
+answer write plain text. Do not create files to show something in the chat.
+''' + (BUSCAR_ANTES if web else '') + prompt_sangria(self) + '\n' + (piezas + '\n' if piezas else '') + bloque
+                    + f'Actions: {", ".join(sorted(self.acciones))}; at most one send per event. Input and Select '
+                    'store their value in name by themselves: do not give them @change (it only accepts set, written '
+                    '{"set":{"key":value}}). options, labels and series are never empty. Plain text, no HTML or '
+                    f'markdown in the nodes. At most {self.max_nodos} nodes.\n' + cifras)
         # El ejemplo de Stack, en el formato compacto, enseña tarjetas en rejilla (el JSON lo dice en una línea propia
         # que este prompt no lleva): sin él, los modelos usan Grid para «tarjetas en rejilla».
         nodos = [EJEMPLO_REJILLA if n['id'] == 'fila' else n for n in self.ejemplos()] if ejemplos else []

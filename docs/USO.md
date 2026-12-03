@@ -585,6 +585,9 @@ vuelve el JSON de siempre. `ALFALFA_PACAI_UI_LANG=1` enciende además, si el cli
 prototipo. En la app de Mac y en VS Code las pantallas sólo salen con la «Vista enriquecida» encendida, que viene
 apagada en las sesiones nuevas de la app y en las instalaciones nuevas de VS Code; lo que ya tenía pantallas antes
 de 0.99.57 las conserva. Además del catálogo base, la app de Mac, VS Code y la demo web dibujan `Metric`, una cifra con su etiqueta y una nota.
+El prompt enseña a crear las pantallas con sangría y va en inglés; los textos de la pantalla siguen el idioma de quien
+escribe. Para cambiar una pantalla, el motor le enseña al modelo la pantalla actual junto al mensaje, sólo cuando
+cambió desde la última vez. `ALFALFA_PACAI_UI_LANG=plano` vuelve al prompt anterior (en español, con `> hijos`).
 La [referencia de PACAI UI Lang](pacai/ui-lang.md) incluye la sintaxis y las mediciones.
 Los detalles del motor están en [pacai/perfil-ui.md §10](pacai/perfil-ui.md#10-pacai-ui-lang-con-todos-los-modelos-y-piezas-declarativas-detrás-de-un-flag).
 

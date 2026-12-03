@@ -447,13 +447,18 @@ async def test_el_motor_traduce_la_valla_compacta_con_el_flag(monkeypatch):
                                     'props': {'label': 'Crear', 'variant': 'primary'},
                                     'events': {'press': {'send': 'crear_ticket'}}}
     await cerrar(c)
-    # Al pulsar, el modelo recibe la pantalla resumida con su revisión, para cambiarla con rev=N.
+    # Al pulsar, el modelo recibe antes la pantalla entera (sin rev: la pone el motor) y cómo se cambia; la acción va
+    # sola en el mensaje.
     c.enviar('input', {'blocks': [{'type': 'structured', 'schema': 'pacai.ui.action/1', 'data': {
         'view': 'resumen', 'rev': datos[-1]['rev'], 'node': 'crear', 'event': 'press', 'name': 'crear_ticket',
         'values': {}}}]})
     entregado = await asyncio.wait_for(c.t.next_message(), 1)
     texto = getattr(entregado, 'texto', None) or getattr(entregado, 'text', None) or str(entregado)
-    assert 'crear Button "Crear" variant=primary @press={"send":"crear_ticket"}' in texto and 'rev=' not in texto
+    assert texto.startswith('[Acción en la pantalla]') and 'crear Button' not in texto
+    assert entregado.vista == 'resumen'
+    pantalla = c.t.pantalla_para_el_modelo([], entregado.vista)
+    assert 'crear Button "Crear" variant=primary @press={"send":"crear_ticket"}' in pantalla and 'rev=' not in pantalla
+    assert 'How to write a change to it' in pantalla
     c.comprobar()
 
 
@@ -886,7 +891,12 @@ def test_una_baja_con_espacio_vale_y_la_de_un_id_que_no_existe_no_hace_nada():
 
 
 def test_el_prompt_compacto_pide_colgar_cada_nodo_nuevo_y_ensena_la_rejilla():
+    # El de sangría enseña la rejilla con la tarjeta debajo, dentro del root del ejemplo.
     manual = catalogo().manual()
+    assert '  tarjetas Stack direction=grid gap=small\n    palta Card "Avocado"' in manual
+    assert 'fila Stack' not in manual
+    # El anterior (ALFALFA_PACAI_UI_LANG=plano), con > hijos.
+    manual = Catalogo.de(DECLARACION, {ui_lang.FLAG: 'plano'}).manual()
     assert 'Cada id nuevo va en el > de su padre, en la posición pedida' in manual
     assert 'tarjetas Stack direction=grid gap=small > palta' in manual and 'fila Stack' not in manual
     # El JSON (con el flag a 0) conserva su ejemplo de Stack.

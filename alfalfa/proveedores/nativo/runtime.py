@@ -1372,6 +1372,16 @@ class NativeRuntime:
                 breve['archivos_que_cambiaste'] = breve['archivos_que_cambiaste'][-10:]
         return breve
 
+    def _pantalla_para_el_modelo(self, prompt):
+        """Con el perfil `ui` de PACAI y el prompt de sangría, la pantalla actual que va antes del mensaje (vacío si
+        el modelo ya la tiene en el historial). Sólo en la sesión principal: un subagente no dibuja pantallas."""
+        transporte = getattr(self.manager, 'transport', None)
+        adjuntar = getattr(transporte, 'pantalla_para_el_modelo', None)
+        if adjuntar is None or self.task.get('subagente_de'):
+            return ''
+        texto = adjuntar(self.state.get('messages', []), getattr(prompt, 'vista', None))
+        return texto if isinstance(texto, str) else ''
+
     def user_message(self, text):
         """Añade un mensaje real del usuario; con compactación Codex queda marcado.
 
@@ -3136,6 +3146,10 @@ class NativeRuntime:
                 contextos = await self._hooks_de_entrada(prompt)
                 if contextos is None:
                     return
+            pantalla = self._pantalla_para_el_modelo(prompt)
+            if pantalla:
+                # Antes del mensaje, como en lo medido: la pantalla y cómo se cambia, y después lo que pide el usuario.
+                self.state['messages'].append({'role': 'user', 'content': pantalla})
             self.user_message(prompt)
             if contextos:
                 self.state['messages'].append({'role': 'user', 'content': HOOKS_CONTEXTO + '\n\n'.join(contextos)})

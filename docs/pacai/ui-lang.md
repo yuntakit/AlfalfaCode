@@ -41,6 +41,13 @@ dice con cuáles se midió y cumple el criterio de adopción: **GPT-6 Luna** y *
 `ALFALFA_PACAI_UI_LANG=1` enciende además las piezas declarativas. El modelo no elige el formato: lo decide el motor
 en cada inferencia.
 
+**Qué lee el modelo.** El prompt va en inglés y sólo enseña a crear, con sangría. Lleva primero la regla de idioma: los
+textos van en el idioma del usuario. Para cambiar una pantalla, el motor pone antes del mensaje del usuario la pantalla
+actual, plana y con `> hijos`, y las reglas de cambio. Lo hace sólo si el modelo no la tiene ya en el historial con esa
+revisión. `ALFALFA_PACAI_UI_LANG=plano` vuelve al prompt anterior, en español, que enseña a crear y a cambiar con
+`> hijos`, sin la pantalla en el mensaje. Detalles y medidas en
+[perfil-ui.md §10.12](perfil-ui.md#1012-el-prompt-enseña-la-sangría-en-inglés-y-la-pantalla-va-con-el-mensaje-3-de-diciembre-de-2026).
+
 El tablero de CuyMercado ocupa 146 tokens en UI Lang y 308 en PACAI JSON, con `o200k_base`.
 
 ## 2. Sintaxis

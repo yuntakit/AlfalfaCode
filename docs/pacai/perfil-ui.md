@@ -1061,3 +1061,49 @@ usando un `Card` con el valor en `detail` o un componente de la app que no vení
 - Pruebas: `tests/test_pacai_ui_metric.py`, `ScreenTextTests` y `PacaiClientTests` en la app, y `ui.test.js` y
   `pacai.test.js` en VS Code.
 
+### 10.12 El prompt enseña la sangría, en inglés, y la pantalla va con el mensaje (3 de diciembre de 2026)
+
+El prompt de PACAI UI Lang cambia para todos los modelos. Ahora enseña sólo a crear, con el árbol en la sangría, y va en
+inglés. Cómo se cambia una pantalla ya no está en el prompt: va en el mensaje, junto a la pantalla actual.
+
+- **Prompt** (`ui_lang.prompt_sangria`, `Catalogo._manual_lang`). Lleva:
+  - cuándo dibujar;
+  - la regla de idioma, primero y con un ejemplo con id («proxima Card "Próxima donación", not proxima Card "Next
+    donation"»);
+  - crear con sangría, sin listas `>`, y las firmas, con «(takes children)» en vez de `> hijos`;
+  - un ejemplo de pantalla con sangría (`a_lang_sangria`), con los textos en inglés (`EJEMPLOS_EN`);
+  - las acciones y, si el cliente declara `Metric`, una línea sobre cifras.
+
+  Las piezas declarativas y «busca antes de dibujar» siguen como estaban, en español.
+- **La pantalla en el mensaje** (`TransportePacai.pantalla_para_el_modelo`). Antes del mensaje del usuario, el motor
+  añade otro mensaje con:
+  - la última pantalla que cambió, entera y plana (`> hijos`), con una cabecera `Current screen (view=…, rev N)`;
+  - las reglas para cambiarla (`ui_lang.pantalla_para_el_modelo`).
+
+  Se añade sólo si esa cabecera no está ya en el historial. Así no se repite mientras la pantalla no cambie, y tras
+  compactar vuelve a ir.
+
+  En una acción de pantalla (un botón, un formulario) va la vista de la acción, no la última. La acción va sola en su
+  mensaje, sin la pantalla dentro.
+
+  El usuario no ve ese mensaje: el eco y la transcripción llevan sólo lo que escribió. Un subagente no lo recibe.
+- **Por qué**, medido en local con GPT-5.6 Luna, GPT-6 Luna y Claude Haiku 5.5 (válidas a la primera, con el motor tal
+  cual):
+  - **30 encargos en español, dos veces por modelo.** Los dos Luna, 115 de 120 frente a 102 con el prompt anterior.
+    Haiku, 55 de 60 frente a 44, medido con el ejemplo de la regla aún sin id. Todas con los textos en español (el
+    anterior, 177 de 180).
+  - **En inglés.** Con las instrucciones en español, unas 3 de cada 4 pantallas pedidas en inglés salían en español.
+  - **La regla de idioma.** Al final del prompt, Haiku escribía una de cada tres pantallas en inglés. Con un ejemplo
+    sin id, los Luna copiaban líneas sin id (32 en 120 respuestas, 0 con el id).
+  - **20 cambios pedidos por chat, cuatro veces por modelo.** Con la pantalla y las reglas en el mensaje, 237 exactos de
+    240. Con las reglas en el prompt y la pantalla sólo en el historial, 214. Cuesta unos 400 tokens más de entrada
+    por mensaje en que se adjunta.
+- **Vuelta atrás:** `ALFALFA_PACAI_UI_LANG=plano` deja el formato encendido con el prompt anterior (en español, crear y
+  cambiar con `> hijos`) y sin la pantalla en el mensaje. `0` y `1` siguen como estaban, y con `1` el prompt es el
+  nuevo.
+- **No cambia:** el lector (§10.10), los clientes y el protocolo. Las sesiones abiertas pueden tener en el historial
+  bloques con `>`, y se siguen leyendo.
+- **No medido:** pantallas grandes, donde adjuntar la pantalla cuesta más, y sesiones largas con muchos cambios
+  seguidos.
+- Pruebas: `tests/test_pacai_ui_prompt_sangria.py`, incluida una sesión `--pacai` de verdad con un modelo falso.
+
