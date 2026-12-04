@@ -587,7 +587,7 @@ apagada en las sesiones nuevas de la app y en las instalaciones nuevas de VS Cod
 de 0.99.57 las conserva. Además del catálogo base, la app de Mac, VS Code y la demo web dibujan `Metric`, una cifra con su etiqueta y una nota.
 El prompt enseña a crear las pantallas con sangría y va en inglés; los textos de la pantalla siguen el idioma de quien
 escribe. Para cambiar una pantalla, el motor le enseña al modelo la pantalla actual junto al mensaje, sólo cuando
-cambió desde la última vez. Tras cada mensaje del usuario, el motor añade una línea corta para que la pantalla salga en su idioma. `ALFALFA_PACAI_UI_LANG=plano` vuelve al prompt anterior (en español, con `> hijos`).
+cambió desde la última vez. Tras cada mensaje del usuario, el motor añade una línea corta para que la pantalla salga en su idioma. Una tabla o una lista puede filtrarse con un desplegable o un buscador de la misma pantalla, sin llamar al modelo. `ALFALFA_PACAI_UI_LANG=plano` vuelve al prompt anterior (en español, con `> hijos`).
 La [referencia de PACAI UI Lang](pacai/ui-lang.md) incluye la sintaxis y las mediciones.
 Los detalles del motor están en [pacai/perfil-ui.md §10](pacai/perfil-ui.md#10-pacai-ui-lang-con-todos-los-modelos-y-piezas-declarativas-detrás-de-un-flag).
 

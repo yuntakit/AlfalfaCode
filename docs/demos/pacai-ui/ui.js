@@ -474,13 +474,14 @@ export function textoDePantalla(nodos, estado = {}, alt = '') {
             const columnas = (Array.isArray(leer(nodo, 'columns')) ? leer(nodo, 'columns') : [])
                 .filter(c => c && typeof c === 'object');
             if (!columnas.length) return [];
-            const filas = Array.isArray(leer(nodo, 'rows')) ? leer(nodo, 'rows') : [];
+            const todas = Array.isArray(leer(nodo, 'rows')) ? leer(nodo, 'rows') : [];
+            const filas = filasVisibles(nodo, estado, mapa).map(i => todas[i]);
             return [tablaMarkdown(columnas.map(c => comoCelda(c.label ?? c.key)),
                 filas.map(f => columnas.map(c => comoCelda(f?.[comoCelda(c.key)]))))];
         }
         case 'List': {
-            const items = (Array.isArray(leer(nodo, 'items')) ? leer(nodo, 'items') : [])
-                .filter(i => i && typeof i === 'object');
+            const todos = Array.isArray(leer(nodo, 'items')) ? leer(nodo, 'items') : [];
+            const items = filasVisibles(nodo, estado, mapa).map(i => todos[i]);
             if (!items.length) return [];
             return [items.map(i => '- ' + enLinea(comoCelda(i.title))
                 + (comoCelda(i.subtitle) ? ' — ' + enLinea(comoCelda(i.subtitle)) : '')).join('\n')];
@@ -654,7 +655,8 @@ const COMPONENTES = {
         const cabecera = tabla.createTHead().insertRow();
         for (const col of p.columns ?? []) cabecera.append(crear('th', null, col.label ?? col.key));
         const cuerpo = tabla.createTBody();
-        for (const fila of Array.isArray(p.rows) ? p.rows : []) {
+        const filas = Array.isArray(p.rows) ? p.rows : [];
+        for (const fila of filasVisibles(nodo, this.estado, this.nodos).map(i => filas[i])) {
             const tr = cuerpo.insertRow();
             for (const col of p.columns ?? []) tr.append(crear('td', null, fila?.[col.key] ?? ''));
             if (nodo.events?.row_press) {
@@ -669,7 +671,8 @@ const COMPONENTES = {
     },
     List(nodo, p) {
         const lista = crear('ul', 'ui-lista');
-        for (const item of Array.isArray(p.items) ? p.items : []) {
+        const items = Array.isArray(p.items) ? p.items : [];
+        for (const item of filasVisibles(nodo, this.estado, this.nodos).map(i => items[i])) {
             const li = crear('li', null);
             li.append(crear('span', 'ui-lista-titulo', item.title));
             if (item.subtitle) li.append(crear('span', 'ui-lista-subtitulo', item.subtitle));
@@ -715,6 +718,7 @@ const COMPONENTES = {
         control.addEventListener('input', () => {
             this.estado[p.name] = p.kind === 'number' && control.value !== '' ? Number(control.value) : control.value;
             if (nodo.events?.change) this._evento(nodo, 'change');
+            else if (filtraPor(this.nodos, p.name)) this.dibujar();
         });
         return campo(p.label ?? p.name, control, p.required);
     },
@@ -741,6 +745,7 @@ const COMPONENTES = {
         control.addEventListener('change', () => {
             this.estado[p.name] = control.multiple ? [...control.selectedOptions].map(o => o.value) : control.value;
             if (nodo.events?.change) this._evento(nodo, 'change');
+            else if (filtraPor(this.nodos, p.name)) this.dibujar();
         });
         return campo(p.label ?? p.name, control, control.required);
     },
@@ -998,6 +1003,65 @@ export function estadoInicial(nodos, estado = {}) {
         else salida[p.name] = opciones[0].value;
     }
     return salida;
+}
+
+const plano = valor => {
+    let texto;
+    if (typeof valor === 'boolean') texto = valor ? 'true' : 'false';
+    else if (typeof valor === 'number') texto = String(valor);
+    else if (typeof valor === 'string') texto = valor;
+    else return '';
+    return texto.normalize('NFC').trim().toLowerCase();
+};
+const leerEnlace = (valor, estado) =>
+    valor && typeof valor === 'object' && !Array.isArray(valor) && Object.keys(valor).length === 1 && '$' in valor
+        ? estado[valor.$] : valor;
+
+/**
+ * Los índices de las filas de una Table (`rows`) o de los elementos de una List (`items`) que se ven con el estado:
+ * `filter={"$":"k","key":"col"}` (sólo Table) y `search={"$":"k"}`. La misma semántica que `filas_visibles` en
+ * `alfalfa/pacai/ui.py`; las dos pasan `tests/conformidad/pacai-ui-filtro.json`.
+ */
+export function filasVisibles(nodo, estado, nodos) {
+    const p = nodo.props ?? {};
+    const tabla = nodo.component === 'Table';
+    const filas = leerEnlace(tabla ? p.rows : p.items, estado);
+    if (!Array.isArray(filas)) return [];
+    const columnas = leerEnlace(p.columns, estado);
+    const claves = tabla ? (Array.isArray(columnas) ? columnas : []).filter(c => c && typeof c === 'object').map(c => c.key)
+        : ['title', 'subtitle'];
+    let elegidos = null;
+    const filtro = tabla ? p.filter : null;
+    if (filtro && typeof filtro.$ === 'string' && typeof filtro.key === 'string') {
+        const actual = estado[filtro.$];
+        const valores = (Array.isArray(actual) ? actual : [actual]).filter(v => plano(v));
+        if (valores.length) {
+            elegidos = new Set(valores.map(plano));
+            for (const otro of lista(nodos ?? [])) {
+                if (otro.component !== 'Select' || otro.props?.name !== filtro.$) continue;
+                for (const opcion of leerEnlace(otro.props?.options, estado) ?? []) {
+                    if (opcion && typeof opcion === 'object' && elegidos.has(plano(opcion.value)) && plano(opcion.label)) {
+                        elegidos.add(plano(opcion.label));
+                    }
+                }
+            }
+        }
+    }
+    const busca = p.search;
+    const texto = busca && typeof busca === 'object' && typeof busca.$ === 'string' ? plano(estado[busca.$]) : '';
+    const salida = [];
+    filas.forEach((fila, indice) => {
+        if (!fila || typeof fila !== 'object' || Array.isArray(fila)) return;
+        if (elegidos && !elegidos.has(plano(fila[filtro.key]))) return;
+        if (texto && !claves.some(k => plano(fila[k]).includes(texto))) return;
+        salida.push(indice);
+    });
+    return salida;
+}
+
+/** ¿Hay una Table o una List que filtra o busca por la clave `nombre`? Entonces cambiarla vuelve a dibujar. */
+export function filtraPor(nodos, nombre) {
+    return lista(nodos).some(n => n.props?.filter?.$ === nombre || n.props?.search?.$ === nombre);
 }
 
 export function esVisible(nodo, estado) {

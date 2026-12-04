@@ -16,7 +16,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-__all__ = ['ESQUEMA_UI', 'ESQUEMA_ACCION', 'Catalogo', 'Vistas', 'partir', 'errores_de', 'accion_para_el_modelo']
+__all__ = ['ESQUEMA_UI', 'ESQUEMA_ACCION', 'Catalogo', 'Vistas', 'partir', 'errores_de', 'accion_para_el_modelo',
+           'filas_visibles']
 
 ESQUEMA_UI = 'pacai.ui/1'
 ESQUEMA_ACCION = 'pacai.ui.action/1'
@@ -205,6 +206,71 @@ def _normalizar_accion(accion: Any) -> Any:
     if isinstance(accion.get('set'), dict):
         accion['set'] = {ascii_de(k): v for k, v in accion['set'].items()}
     return accion
+
+
+def _plano(valor: Any) -> str:
+    """Un valor de fila o de estado como texto que se compara: NFC y en minúsculas; los enteros sin decimales."""
+    if valor is None:
+        return ''
+    if isinstance(valor, bool):
+        texto = 'true' if valor else 'false'
+    elif isinstance(valor, float) and valor.is_integer() and abs(valor) < 1e15:
+        texto = str(int(valor))
+    elif isinstance(valor, (int, float, str)):
+        texto = str(valor)
+    else:
+        return ''
+    return unicodedata.normalize('NFC', texto).strip().lower()
+
+
+def _leer(valor: Any, estado: dict) -> Any:
+    return estado.get(valor['$']) if isinstance(valor, dict) and set(valor) == {'$'} else valor
+
+
+def filas_visibles(nodo: dict, estado: dict, nodos: dict[str, dict] | list[dict] | None = None) -> list[int]:
+    """Los índices de las filas de una Table (`rows`) o de los elementos de una List (`items`) que se ven con el estado.
+
+    - `filter={"$":"k","key":"col"}` (Table): la fila se ve si su columna `col` vale lo que guarda `k`, o la etiqueta
+      de esa opción en el Select de `name` k. Sin nada elegido (vacío, null o lista vacía) se ven todas; con varias
+      elegidas, las que valen cualquiera.
+    - `search={"$":"k"}` (Table y List): la fila se ve si el texto de `k` está dentro de alguna de sus columnas (en una
+      List, del title o del subtitle). Vacío: todas.
+
+    Se compara en NFC, sin mayúsculas y sin espacios en los bordes. Es la referencia: la web y la app de Mac pasan los
+    mismos vectores (`tests/conformidad/pacai-ui-filtro.json`)."""
+    props = nodo.get('props') or {}
+    tabla = nodo.get('component') == 'Table'
+    filas = _leer(props.get('rows' if tabla else 'items'), estado)
+    if not isinstance(filas, list):
+        return []
+    lista = nodos.values() if isinstance(nodos, dict) else (nodos or [])
+    claves = [c.get('key') for c in _leer(props.get('columns'), estado) or [] if isinstance(c, dict)] if tabla \
+        else ['title', 'subtitle']
+    elegidos: set[str] | None = None
+    filtro = props.get('filter') if tabla else None
+    if isinstance(filtro, dict) and isinstance(filtro.get('$'), str) and isinstance(filtro.get('key'), str):
+        actual = estado.get(filtro['$'])
+        valores = [v for v in (actual if isinstance(actual, list) else [actual]) if _plano(v)]
+        if valores:
+            elegidos = {_plano(v) for v in valores}
+            for otro in lista:
+                if otro.get('component') == 'Select' and (otro.get('props') or {}).get('name') == filtro['$']:
+                    for opcion in _leer((otro.get('props') or {}).get('options'), estado) or []:
+                        if isinstance(opcion, dict) and _plano(opcion.get('value')) in elegidos and \
+                                _plano(opcion.get('label')):
+                            elegidos.add(_plano(opcion.get('label')))
+    busca = props.get('search')
+    texto = _plano(estado.get(busca['$'])) if isinstance(busca, dict) and isinstance(busca.get('$'), str) else ''
+    salida = []
+    for indice, fila in enumerate(filas):
+        if not isinstance(fila, dict):
+            continue
+        if elegidos is not None and _plano(fila.get(filtro['key'])) not in elegidos:
+            continue
+        if texto and not any(texto in _plano(fila.get(k)) for k in claves):
+            continue
+        salida.append(indice)
+    return salida
 
 
 @lru_cache(maxsize=1)
@@ -456,6 +522,13 @@ Componentes:
             cifras = ('Figures: Metric shows any figure (money, percentages, counts, dates), written in value as text '
                       '(value="1,284"); $key only reads what an Input or Select stores, so never use it for a figure.\n'
                       if 'Metric' in self.propios else '')
+            # Un filtro o un buscador sin efecto era el fallo de calidad más común: sin esto, el Select de prioridad no
+            # podía cambiar qué filas se ven (perfil-ui §10.18).
+            filtros = ('Filters: a Table shows only the rows whose column equals what a Select stores with '
+                       'filter={"$":"prio","key":"priority"}; give that Select a first option '
+                       '{"value":"","label":"All"}, which shows every row. A Table or List shows only the rows that '
+                       'contain the text of an Input with search=$q. Wire every filter or search of the screen this '
+                       'way.\n' if self.base else '')
             return ('''
 Screens in the chat (ui profile): the client draws screens inside the conversation. Answer with a screen when the
 answer is a list, a table, something to choose or fill in, a chart, or something you are asked to show here; for a short
@@ -468,7 +541,7 @@ answer write plain text. Do not create files to show something in the chat.
                     'the item. open_url opens only https:// links (never tel: or mailto:): write a phone number or an '
                     'email as text, not as a button. '
                     'options, labels and series are never empty. Plain text, no HTML or markdown in the nodes. At '
-                    f'most {self.max_nodos} nodes.\n' + cifras)
+                    f'most {self.max_nodos} nodes.\n' + cifras + filtros)
         # El ejemplo de Stack, en el formato compacto, enseña tarjetas en rejilla (el JSON lo dice en una línea propia
         # que este prompt no lleva): sin él, los modelos usan Grid para «tarjetas en rejilla».
         nodos = [EJEMPLO_REJILLA if n['id'] == 'fila' else n for n in self.ejemplos()] if ejemplos else []

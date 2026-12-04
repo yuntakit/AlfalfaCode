@@ -1,0 +1,109 @@
+"""El filtro de Table y List: `filter={"$":"k","key":"col"}` y `search=$k`. Un filtro o un buscador sin efecto era el
+fallo de calidad más común de las pantallas; el motor los lee, la referencia `filas_visibles` dice qué filas se ven y
+la web y la app de Mac pasan los mismos vectores."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from alfalfa.pacai import ui_lang
+from alfalfa.pacai.ui import Catalogo, errores_de, filas_visibles
+
+RAIZ = Path(__file__).resolve().parent.parent
+VECTORES_RUTA = RAIZ / 'tests' / 'conformidad' / 'pacai-ui-filtro.json'
+VECTORES = json.loads(VECTORES_RUTA.read_text(encoding='utf-8'))['vectores']
+COLUMNAS = '[{"key":"ticket","label":"Ticket"},{"key":"priority","label":"Priority"}]'
+FILAS = '[{"ticket":"#1","priority":"High"},{"ticket":"#2","priority":"Low"}]'
+
+
+def catalogo():
+    return Catalogo.de({'version': '1'}, {})
+
+
+def leer(bloque):
+    flujo = ui_lang.Flujo(catalogo())
+    flujo.alimentar(bloque + '\n')
+    nodos, diagnosticos = flujo.cerrar()
+    return {n['id']: n for n in nodos}, [d.texto() for d in diagnosticos], flujo.reparaciones
+
+
+# -- la referencia ------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize('vector', VECTORES, ids=[v['id'] for v in VECTORES])
+def test_la_referencia_pasa_los_vectores(vector):
+    nodos = {n['id']: n for n in vector['nodos']}
+    assert filas_visibles(nodos[vector['nodo']], vector['estado'], nodos) == vector['esperado']
+
+
+def test_los_vectores_cubren_lo_que_falla_si_se_compara_a_secas():
+    ids = {v['id'] for v in VECTORES}
+    assert {'filtro-sin-mayusculas', 'filtro-por-etiqueta', 'filtro-sin-elegir', 'buscar-nfd-nfc',
+            'lista-buscar-subtitulo'} <= ids
+
+
+@pytest.mark.skipif(shutil.which('node') is None, reason='sin Node.js')
+def test_la_web_pasa_los_mismos_vectores():
+    corredor = RAIZ / 'docs' / 'demos' / 'pacai-ui' / 'conformidad.mjs'
+    salida = subprocess.run(['node', str(corredor), str(VECTORES_RUTA)], capture_output=True, text=True, timeout=60)
+    resultado = json.loads(salida.stdout.strip().splitlines()[-1])
+    assert resultado == {'total': len(VECTORES), 'fallos': []}, salida.stderr
+
+
+def test_la_extension_de_vscode_lleva_el_mismo_ui_js():
+    web = (RAIZ / 'docs' / 'demos' / 'pacai-ui' / 'ui.js').read_text(encoding='utf-8')
+    assert (RAIZ / 'alfalfa-vscode' / 'media' / 'ui.js').read_text(encoding='utf-8') == web
+    assert 'export function filasVisibles' in web
+
+
+# -- el motor -----------------------------------------------------------------------------------------------------
+def test_el_esquema_admite_filter_y_search():
+    nodo = {'id': 't', 'component': 'Table', 'props': {
+        'columns': [{'key': 'a'}], 'rows': [], 'filter': {'$': 'prio', 'key': 'a'}, 'search': {'$': 'q'}}}
+    assert errores_de('node', nodo) == []
+    lista = {'id': 'l', 'component': 'List', 'props': {'items': [], 'search': {'$': 'q'}}}
+    assert errores_de('node', lista) == []
+    assert errores_de('node', {**lista, 'props': {'items': [], 'filter': {'$': 'prio', 'key': 'title'}}})
+
+
+def test_ui_lang_lee_filter_y_search():
+    nodos, errores, reparaciones = leer(
+        'root Stack\n  prio Select "Priority" name=prio '
+        'options=[{"value":"","label":"All"},{"value":"high","label":"High"}]\n'
+        '  q Input "Search" name=q\n'
+        f'  t Table columns={COLUMNAS} rows={FILAS} filter={{"$":"prio","key":"priority"}} search=$q')
+    assert errores == [] and reparaciones == []
+    assert nodos['t']['props']['filter'] == {'$': 'prio', 'key': 'priority'}
+    assert nodos['t']['props']['search'] == {'$': 'q'}
+
+
+@pytest.mark.parametrize('prop, nota', [
+    ('filter={"$":"prio","key":"prioridad"}', 't: filter ignorado, prioridad no es una columna.'),
+    ('filter=$prio', 't: filter ignorado, se escribe filter={"$":"clave","key":"columna"}.'),
+    ('search="high"', 't: search ignorado, se escribe search=$clave, la de un Input.'),
+])
+def test_un_filtro_que_no_se_puede_leer_se_quita_sin_perder_la_tabla(prop, nota):
+    nodos, errores, reparaciones = leer(f'root Stack\n  t Table columns={COLUMNAS} rows={FILAS} {prop}')
+    assert errores == [] and 't' in nodos
+    assert not {'filter', 'search'} & set(nodos['t']['props'])
+    assert reparaciones == [nota]
+
+
+def test_una_list_no_filtra_por_columna_pero_busca():
+    nodos, errores, reparaciones = leer('root Stack\n  l List items=[{"id":"a","title":"A"}] '
+                                        'filter={"$":"prio","key":"title"} search=$q')
+    assert errores == [] and nodos['l']['props'] == {'items': [{'id': 'a', 'title': 'A'}], 'search': {'$': 'q'}}
+    assert reparaciones == ['l: filter ignorado, sólo una Table filtra por columna; List admite search.']
+
+
+def test_las_claves_del_filtro_pasan_a_ascii():
+    nodos, _, _ = leer(f'root Stack\n  t Table columns={COLUMNAS} rows={FILAS} '
+                       'filter={"$":"categoría","key":"priority"} search={"$":"búsqueda"}')
+    assert nodos['t']['props']['filter']['$'] == 'categoria' and nodos['t']['props']['search'] == {'$': 'busqueda'}
+
+
+def test_el_manual_explica_el_filtro_y_la_opcion_de_todas():
+    manual = Catalogo.de({'version': '1'}, {ui_lang.FLAG: '1'}).manual()
+    assert 'filter={"$":"key","key":"column"} search=$key' in manual
+    assert 'Filters: a Table shows only the rows' in manual and '{"value":"","label":"All"}' in manual
+    assert 'Filters:' not in Catalogo.de({'version': '1'}, {ui_lang.FLAG: 'plano'}).manual()

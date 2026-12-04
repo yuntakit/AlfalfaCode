@@ -138,8 +138,8 @@ propiedades está en `pacai-ui-1.schema.json` (`$defs/base_props`).
 | `Stack` | `direction` (`vertical`/`horizontal`/`grid`: tarjetas en columnas según el ancho), `gap` (`none`/`small`/`medium`/`large`) | sí | — |
 | `Card` | `title`, `subtitle`, `image` (`https:` o `data:image/…`), `meta` (línea pequeña: «19 nov · Salud»), `tags` (etiquetas), `detail` (texto largo que el usuario despliega con «Ver más», sin llamar al agente) | sí | `press` |
 | `Text` | `text` (texto plano, sin markdown), `style` (`body`/`title`/`subtitle`/`caption`/`muted`) | no | — |
-| `Table` | `columns` (`[{key, label}]`), `rows` (lista de objetos) | no | `row_press` |
-| `List` | `items` (`[{id, title, subtitle?}]`) | no | `item_press` |
+| `Table` | `columns` (`[{key, label}]`), `rows` (lista de objetos), `filter` (`{"$": clave, "key": columna}`: sólo las filas cuya columna vale lo que guarda esa clave), `search` (`{"$": clave}`: sólo las filas que contienen ese texto) | no | `row_press` |
+| `List` | `items` (`[{id, title, subtitle?}]`), `search` (`{"$": clave}`: sólo los que contienen ese texto en `title` o `subtitle`) | no | `item_press` |
 | `Button` | `label`, `variant` (`primary`/`secondary`/`danger`), `disabled` | no | `press` |
 | `Form` | `submit_label` | sí | `submit` |
 | `Input` | `name`, `label`, `kind` (`text`/`number`/`multiline`/`email`/`date`), `placeholder`, `required` | no | `change` |
@@ -1226,3 +1226,37 @@ eran 89 de 92 y 91 de 92. Quien escribiera en inglés podía recibir la pantalla
   conversación sin pantallas.
 - Pruebas: `tests/test_pacai_ui_prompt_sangria.py` y `tests/test_pacai_ui_fallos_comunes.py`.
 
+### 10.18 Filtrar una `Table` o una `List` por el estado (4 de diciembre de 2026)
+
+Un filtro o un buscador sin efecto era el fallo de calidad más común. El juez lo anotaba en unas 37 de cada 136
+pantallas, con una nota media de 3,5 sobre 5. El modelo ponía un `Select` de prioridad, pero no tenía forma de decirle a
+la tabla que enseñara sólo esas filas.
+
+- **Dos props, sólo datos**:
+  - `filter={"$":"prio","key":"priority"}` en `Table`: se ven las filas cuya columna `priority` vale lo que guarda
+    `prio`, o la etiqueta de esa opción en el `Select` de `name` `prio`. Sin nada elegido (vacío, `null` o lista vacía)
+    se ven todas; con un `Select` múltiple, las que valen cualquiera de las elegidas.
+  - `search={"$":"q"}` en `Table` y `List`: se ven las filas que contienen el texto de `q` en alguna columna (en una
+    `List`, en `title` o `subtitle`).
+- **Se compara** en NFC, sin mayúsculas y sin espacios en los bordes: con `high` en el `Select` se ven las filas
+  `High`. Los enteros, sin decimales.
+- **Un `Select` sin elegir enseña su primera opción.** El prompt pide que el `Select` del filtro empiece por
+  `{"value":"","label":"All"}`, que deja ver todas las filas.
+- **El motor** (`ui_lang._filtro_que_vale`) quita y anota lo que no se puede leer, sin perder la tabla:
+  - un `filter` cuya `key` no es una columna;
+  - un `filter` mal escrito;
+  - un `filter` en una `List`;
+  - un `search` que no lee el estado.
+
+  Las claves pasan a ASCII, como `name`.
+- **La referencia** es `ui.filas_visibles`. La web y VS Code (`filasVisibles` en `ui.js`) y la app de Mac
+  (`ScreenNode.visibleRows`) pasan los mismos vectores: `tests/conformidad/pacai-ui-filtro.json`. En la web, un `Input`
+  o un `Select` del que filtra una tabla vuelve a dibujar la pantalla al cambiar. La copia en texto enseña sólo las
+  filas que se ven.
+- **Medido** con los 46 encargos en inglés, una repetición y los tres modelos, con la línea del prompt sin la frase de
+  «All»:
+  - Las pantallas válidas se mantienen: 45, 45 y 46 de 46.
+  - Usan `filter` en 6 a 10 pantallas por modelo y `search` en 3 a 5.
+  - El juez de calidad sólo entiende el filtro si se le explica. Con esa frase, la nota media sube de 3,88 a 3,98 y bajan
+    las pantallas con un filtro sin efecto, de 73 a 67 de 136.
+- Pruebas: `tests/test_pacai_ui_filtro.py` y, en la app, `ScreenFilterTests`.

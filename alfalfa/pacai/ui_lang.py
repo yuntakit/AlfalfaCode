@@ -74,8 +74,8 @@ PROMPT_BASE = {
     'Stack': 'direction=vertical|horizontal|grid gap=none|small|medium|large',
     'Card': 'subtitle="…" meta="…" tags=[…] detail="…" image="https://…"',
     'Text': 'style=body|title|subtitle|caption|muted',
-    'Table': 'columns=[{"key":…,"label":…}] rows=[…]',
-    'List': 'items=[{"id":…,"title":…,"subtitle":…}]',
+    'Table': 'columns=[{"key":…,"label":…}] rows=[…] filter={"$":"key","key":"column"} search=$key',
+    'List': 'items=[{"id":…,"title":…,"subtitle":…}] search=$key',
     'Button': 'variant=primary|secondary|danger disabled=true',
     'Form': '',
     'Input': 'name=… kind=text|number|multiline|email|date placeholder="…" required=true',
@@ -370,6 +370,36 @@ def leer_linea(linea: str) -> Linea:
     return salida
 
 
+def _filtro_que_vale(ident: str, componente: str, props: dict, notas: list[str] | None) -> None:
+    """`filter` y `search` de Table y List, como el esquema los admite; lo que no se puede leer se quita con una nota en
+    vez de perder la tabla. `filter={"$":"prio","key":"priority"}` sólo en Table, con `key` entre las columnas;
+    `search=$q` en las dos. Las claves del estado pasan a ASCII, como `name`."""
+    def quitar(prop: str, motivo: str) -> None:
+        del props[prop]
+        nota = f'{ident}: {prop} ignorado, {motivo}.'
+        if notas is not None and nota not in notas:
+            notas.append(nota)
+
+    if 'filter' in props:
+        filtro = props['filter']
+        columnas = {c.get('key') for c in props.get('columns') or [] if isinstance(c, dict)}
+        if componente != 'Table':
+            quitar('filter', 'sólo una Table filtra por columna; List admite search')
+        elif not (isinstance(filtro, dict) and isinstance(filtro.get('$'), str) and isinstance(filtro.get('key'), str)
+                  and set(filtro) == {'$', 'key'}):
+            quitar('filter', 'se escribe filter={"$":"clave","key":"columna"}')
+        elif filtro['key'] not in columnas:
+            quitar('filter', f'{filtro["key"]} no es una columna')
+        else:
+            filtro['$'] = ascii_de(filtro['$'])
+    if 'search' in props:
+        busca = props['search']
+        if not (isinstance(busca, dict) and set(busca) == {'$'} and isinstance(busca['$'], str)):
+            quitar('search', 'se escribe search=$clave, la de un Input')
+        else:
+            busca['$'] = ascii_de(busca['$'])
+
+
 def nodo_de(linea: Linea, catalogo: Catalogo, tabla: dict[str, Ficha], ficha: Ficha | None = None,
             reparaciones: list[str] | None = None, avisos: list[str] | None = None) -> dict:
     """El nodo `pacai.ui/1` de una línea de alta, ya validado contra el catálogo. `ErrorDeLinea` si no vale.
@@ -428,6 +458,8 @@ def nodo_de(linea: Linea, catalogo: Catalogo, tabla: dict[str, Ficha], ficha: Fi
         nota = f'{linea.ident}: gap ignorado, {ficha.componente} no lo tiene.'
         if notas is not None and nota not in notas:
             notas.append(nota)
+    if ficha.componente in ('Table', 'List') and not spec:
+        _filtro_que_vale(linea.ident, ficha.componente, props, notas)
     if isinstance(props.get('name'), str) and ascii_de(props['name']) != props['name']:
         # El campo y las acciones que lo leen (`with`) pasan a ASCII igual, como en JSON (`ui._normalizar_nodo`).
         if reparaciones is not None:

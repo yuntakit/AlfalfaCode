@@ -57,7 +57,7 @@ cuatro pantallas de la 4.ª lluvia (margen, vista que cambia, pedido con validac
 | `app.js` | La página de chat: mensajes, pantallas, aprobaciones, el botón de parar y la traza de mensajes. Un tema puede poner en `<body>` el texto de la barra de estado: `data-trabajando` mientras el agente trabaja y `data-listo` cuando espera (sin él, la sesión). |
 | `estilo.css` | Estilos, con tema claro y oscuro. |
 | `piezas.html`, `piezas.js` | Las cuatro pantallas de las piezas declarativas, sin agente (`/piezas`, con `--ui-lang`). |
-| `conformidad.mjs` | Corre los vectores de `tests/conformidad/pacai-ui-piezas.json` contra `ui.js`. |
+| `conformidad.mjs` | Corre los vectores de `tests/conformidad/pacai-ui-piezas.json` (o, si se le pasa, los del filtro: `pacai-ui-filtro.json`) contra `ui.js`. |
 | `agente_simulado.py` | El agente de guion para `--simulado`. |
 
 Al recargar la página, el servidor reenvía la sesión entera y la página la vuelve a montar. La prueba

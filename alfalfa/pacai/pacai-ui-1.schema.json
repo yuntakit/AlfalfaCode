@@ -974,6 +974,12 @@
         "$ref": "#/$defs/ref"
        }
       ]
+     },
+     "filter": {
+      "$ref": "#/$defs/filter"
+     },
+     "search": {
+      "$ref": "#/$defs/ref"
      }
     },
     "required": [
@@ -1014,6 +1020,9 @@
         "$ref": "#/$defs/ref"
        }
       ]
+     },
+     "search": {
+      "$ref": "#/$defs/ref"
      }
     },
     "required": [
@@ -1318,6 +1327,23 @@
      "minItems": 1
     }
    ]
+  },
+  "filter": {
+   "type": "object",
+   "properties": {
+    "$": {
+     "$ref": "#/$defs/key"
+    },
+    "key": {
+     "type": "string",
+     "minLength": 1
+    }
+   },
+   "required": [
+    "$",
+    "key"
+   ],
+   "additionalProperties": false
   }
  }
 }

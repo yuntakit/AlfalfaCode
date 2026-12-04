@@ -1,9 +1,10 @@
-// Corre los vectores compartidos de las piezas declarativas contra ui.js (sin navegador).
-//   node docs/demos/pacai-ui/conformidad.mjs [tests/conformidad/pacai-ui-piezas.json]
+// Corre los vectores compartidos de las piezas declarativas (o los del filtro de Table y List) contra ui.js (sin
+// navegador).
+//   node docs/demos/pacai-ui/conformidad.mjs [tests/conformidad/pacai-ui-piezas.json | pacai-ui-filtro.json]
 // Escribe una línea JSON {total, fallos: [...]} y sale con 1 si algo falla. Los de donde=["motor"] se saltan.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { argumentos, calc, decimal, aTexto, estadoInicial, formatear, validarCampo, visibles } from './ui.js';
+import { argumentos, calc, decimal, aTexto, estadoInicial, filasVisibles, formatear, validarCampo, visibles } from './ui.js';
 
 const ruta = process.argv[2]
     ?? fileURLToPath(new URL('../../../tests/conformidad/pacai-ui-piezas.json', import.meta.url));
@@ -21,6 +22,7 @@ for (const v of vectores) {
     else if (v.tipo === 'calc') obtenido = calc(v.preset, v.compra, v.venta, v.cantidad);
     else if (v.tipo === 'validar') obtenido = validarCampo(v.componente, v.props, v.valor);
     else if (v.tipo === 'argumentos') obtenido = argumentos(v.query, k => v.estado[k]);
+    else if (v.tipo === 'filas') obtenido = filasVisibles(v.nodos.find(n => n.id === v.nodo), v.estado, v.nodos);
     else if (v.tipo === 'visibles') {
         let estado = estadoInicial(v.nodos, {});
         obtenido = [];

@@ -2,7 +2,8 @@ import AlfalfaKit
 import AppKit
 import SwiftUI
 
-/// `Table`: columnas `{key, label}` y filas; con `row_press`, cada fila se puede pulsar.
+/// `Table`: columnas `{key, label}` y las filas que dejan ver `filter` y `search`; con `row_press`, cada fila se puede
+/// pulsar.
 struct ScreenTable: View {
 
     // MARK: - Propiedades
@@ -12,7 +13,8 @@ struct ScreenTable: View {
 
     var body: some View {
         let columns = node.props["columns"]?.array?.compactMap(\.object) ?? []
-        let rows = node.prop("rows", in: context.state)?.array ?? []
+        let all = node.prop("rows", in: context.state)?.array ?? []
+        let rows = node.visibleRows(in: context.state, nodes: context.screen.nodes).map { all[$0] }
         let pressable = context.has("row_press", node)
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 0) {
             GridRow {
@@ -40,7 +42,7 @@ struct ScreenTable: View {
     }
 }
 
-/// `List`: elementos `{id, title, subtitle}`; con `item_press`, cada uno se puede pulsar.
+/// `List`: elementos `{id, title, subtitle}`, los que deja ver `search`; con `item_press`, cada uno se puede pulsar.
 struct ScreenList: View {
 
     // MARK: - Propiedades
@@ -49,7 +51,8 @@ struct ScreenList: View {
     let context: ScreenContext
 
     var body: some View {
-        let items = node.prop("items", in: context.state)?.array?.compactMap(\.object) ?? []
+        let all = node.prop("items", in: context.state)?.array ?? []
+        let items = node.visibleRows(in: context.state, nodes: context.screen.nodes).compactMap { all[$0].object }
         VStack(alignment: .leading, spacing: 0) {
             ForEach(items.indices, id: \.self) { index in
                 let item = items[index]

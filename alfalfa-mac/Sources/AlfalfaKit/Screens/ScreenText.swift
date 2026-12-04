@@ -156,14 +156,16 @@ private struct ScreenMarkdown {
         guard !columns.isEmpty else { return [] }
         let keys = columns.map { $0["key"]?.text ?? "" }
         let labels = columns.map { ($0["label"] ?? $0["key"] ?? .null).text }
-        let rows = (node.prop("rows", in: state)?.array ?? []).map { row in
+        let all = node.prop("rows", in: state)?.array ?? []
+        let rows = node.visibleRows(in: state, nodes: screen.nodes).map { all[$0] }.map { row in
             keys.map { row.object?[$0]?.text ?? "" }
         }
         return [Self.table(header: labels, rows: rows)]
     }
 
     private func list(_ node: ScreenNode) -> [String] {
-        let items = node.prop("items", in: state)?.array?.compactMap(\.object) ?? []
+        let all = node.prop("items", in: state)?.array ?? []
+        let items = node.visibleRows(in: state, nodes: screen.nodes).compactMap { all[$0].object }
         guard !items.isEmpty else { return [] }
         return [items.map { item in
             let subtitle = item["subtitle"]?.text ?? ""
