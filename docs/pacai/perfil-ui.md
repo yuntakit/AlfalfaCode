@@ -1157,3 +1157,18 @@ los tres modelos, 276 respuestas), 264 salen válidas a la primera. De los 12 fa
 - Quedan sobre todo fallos de Haiku: `with` como lista de valores, `$` como valor de una cifra y un `mailto:`.
 - Pruebas: `tests/test_pacai_ui_piezas_sueltas.py`.
 
+### 10.15 Un panel sin componente (3 de diciembre de 2026)
+
+Claude Haiku 5.5 escribe a veces un panel con su título y sin componente: `p_turno "On shift today"`, con los hijos
+debajo. En las respuestas guardadas hay 40 líneas así, todas de Haiku. La línea fallaba («Falta el componente después del
+id») y sus hijos se quedaban sin padre. También escribe, 2 veces, el componente detrás del texto: `comida "Comidas" Panel`.
+
+- **El motor lo arregla en un alta** (`Flujo._con_componente`). Una línea que es sólo `id "texto"` se lee como un `Card`
+  con ese título, que es el contenedor con título del catálogo base, y sus hijos cuelgan de él. Si detrás del texto va
+  un componente del catálogo, se pone delante. Las dos quedan anotadas. Con algo más detrás del texto que no es un
+  componente (`boton "Unirse" variant=primary`), sigue siendo un error: no se adivina qué pieza era.
+- **Medido**, con las respuestas ya guardadas:
+  - con el prompt de hoy, Haiku pasa de 55 a 56 válidas de 60 en 30 encargos en inglés;
+  - 690 respuestas de mediciones anteriores pasan de 657 a 659, sin perder ninguna.
+- Pruebas: `tests/test_pacai_ui_sin_componente.py`.
+

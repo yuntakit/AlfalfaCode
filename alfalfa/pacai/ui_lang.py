@@ -95,6 +95,8 @@ _ID = re.compile(r'[a-z][a-z0-9_]*')
 # distintos que dan la misma forma son un error (lo comprueba `Alias`), así que el árbol nunca cambia.
 _ID_ANCHO = re.compile(r'[^\W\d_A-Z][\w]*')
 _COMP = re.compile(r'[A-Z][A-Za-z0-9]*')
+# `id "texto"` sin componente delante; detrás puede ir el componente (`comida "Comidas" Panel`).
+_SIN_COMPONENTE = re.compile(r'([a-z][a-z0-9_]*)\s+("(?:[^"\\]|\\.)*")(?:\s+([A-Z][A-Za-z0-9]*))?(.*)$')
 _CLAVE = re.compile(r'(@?)([A-Za-z_][A-Za-z0-9_]*)=')
 _ENLACE = re.compile(r'\$([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?)')
 _PALABRA = re.compile(r'[^\s"{}\[\]>,=]+')
@@ -646,7 +648,7 @@ class Flujo:
             self.base = sangria_linea
         relativa, padre, al_margen = self._situar(sangria_linea, None)
         try:
-            leida = leer_linea(self._con_id(linea, relativa))
+            leida = leer_linea(self._con_componente(self._con_id(linea, relativa)))
             relativa, padre, al_margen = self._situar(sangria_linea, leida.ident)
             if leida.tipo != 'alta':
                 raise ErrorDeLinea('En una pantalla nueva sólo van líneas de nodo (para borrar, la vista tiene que '
@@ -696,6 +698,25 @@ class Flujo:
         self._apilar(relativa, nodo['id'])
         self._colgar(padre if padre != nodo['id'] else None, nodo['id'], al_margen)
         return self._publicar()
+
+    def _con_componente(self, linea: str) -> str:
+        """Una línea con id y texto pero sin componente delante: `p_turno "En turno"` (un panel con su título, y sus
+        hijos debajo) se lee como un Card con ese título; `comida "Comidas" Panel …` lleva el componente detrás del
+        texto y se pone delante. Queda anotado. Con algo más detrás del texto que no es un componente, sigue siendo un
+        error: no se adivina qué pieza era."""
+        texto = linea.strip()
+        m = _SIN_COMPONENTE.match(texto)
+        if not m:
+            return linea
+        ident, cita, comp, resto = m.groups()
+        if comp in self.tabla and (not resto or resto[0].isspace()):
+            nuevo, nota = f'{ident} {comp} {cita}{resto}', f'{ident}: {comp} iba detrás del texto.'
+        elif comp is None and not resto.strip() and 'Card' in self.tabla:
+            nuevo, nota = f'{ident} Card {cita}', f'{ident}: sin componente; con su texto, se lee como Card.'
+        else:
+            return linea
+        self.reparaciones.append(nota)
+        return linea[:len(linea) - len(linea.lstrip())] + nuevo
 
     def _con_id(self, linea: str, relativa: int) -> str:
         """Una línea con sangría que empieza por un componente del catálogo, sin id (`    Grid columns=3`): la sangría

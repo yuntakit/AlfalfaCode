@@ -112,7 +112,7 @@ def test_un_valor_explicito_gana_a_la_herencia():
     ('t Text "a" style=caption style=title', 'repetida'),
     ('t Text "a" query={"tipo":', 'JSON mal cerrado'),
     ('T Text "a"', 'empieza por un id'),
-    ('t "a"', 'Falta el componente'),
+    ('t "a" b=1', 'Falta el componente'),
     ('~t "a"', 'sólo van líneas de nodo'),
 ])
 def test_una_linea_mala_se_descarta_sin_corregirla(linea, motivo):
