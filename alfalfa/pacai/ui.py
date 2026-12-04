@@ -312,6 +312,16 @@ EJEMPLOS_EN = (('Sube un 3 % esta semana.', 'Up 3% this week.'), ('hoy · fruta'
                ('12 más que ayer', '12 more than yesterday'))
 
 
+# Lo que más restaba con un juez exigente: datos repetidos, cifras que no cuadran, enlaces inventados y valores de
+# filtro que no casan con las filas (perfil-ui §10.19).
+def contenido(metric: bool) -> str:
+    otro = 'a Metric or Text' if metric else 'a Text'
+    return (f'Content: show each fact once (not the same figure or status in a Card and again in {otro}). '
+            'Make the figures agree: a total is the sum of its parts, a percentage matches its numbers, and a count '
+            'matches the rows listed (or say "5 of 128 shown"). The values of a filter Select are the exact values '
+            'of that column. Never link to example.com or a made-up address: leave that button out.\n')
+
+
 def en_ingles(texto: str) -> str:
     for es, en in EJEMPLOS_EN:
         texto = texto.replace(es, en)
@@ -541,7 +551,7 @@ answer write plain text. Do not create files to show something in the chat.
                     'the item. open_url opens only https:// links (never tel: or mailto:): write a phone number or an '
                     'email as text, not as a button. '
                     'options, labels and series are never empty. Plain text, no HTML or markdown in the nodes. At '
-                    f'most {self.max_nodos} nodes.\n' + cifras + filtros)
+                    f'most {self.max_nodos} nodes.\n' + cifras + filtros + contenido('Metric' in self.propios))
         # El ejemplo de Stack, en el formato compacto, enseña tarjetas en rejilla (el JSON lo dice en una línea propia
         # que este prompt no lleva): sin él, los modelos usan Grid para «tarjetas en rejilla».
         nodos = [EJEMPLO_REJILLA if n['id'] == 'fila' else n for n in self.ejemplos()] if ejemplos else []

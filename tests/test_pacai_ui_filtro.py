@@ -89,7 +89,7 @@ def test_el_esquema_admite_filter_y_search():
 def test_ui_lang_lee_filter_y_search():
     nodos, errores, reparaciones = leer(
         'root Stack\n  prio Select "Priority" name=prio '
-        'options=[{"value":"","label":"All"},{"value":"high","label":"High"}]\n'
+        'options=[{"value":"","label":"All"},{"value":"High","label":"High"}]\n'
         '  q Input "Search" name=q\n'
         f'  t Table columns={COLUMNAS} rows={FILAS} filter={{"$":"prio","key":"priority"}} search=$q')
     assert errores == [] and reparaciones == []
@@ -188,3 +188,27 @@ def test_las_filas_que_vienen_del_estado_no_se_miran():
                                   '  t Table columns=[{"key":"region","label":"Region"}] rows=$filas '
                                   'filter={"$":"region","key":"region"}')
     assert nodos['r']['props']['options'][0]['value'] == 'all' and reparaciones == []
+
+
+@pytest.mark.parametrize('opcion', ['{"value":"high","label":"High priority"}', '{"value":"h","label":"High"}'])
+def test_una_opcion_que_casa_sin_mayusculas_o_por_etiqueta_se_escribe_como_en_las_filas(opcion):
+    nodos, errores, reparaciones = leer(
+        f'root Stack\n  prio Select "Priority" name=prio options=[{{"value":"","label":"All"}},{opcion}]\n'
+        f'  t Table columns={COLUMNAS} rows={FILAS} filter={{"$":"prio","key":"priority"}}')
+    assert errores == []
+    assert nodos['prio']['props']['options'][1]['value'] == 'High'
+    assert len(reparaciones) == 1 and 'se escribe como en las filas, "High"' in reparaciones[0]
+    assert filas_visibles(nodos['t'], {'prio': 'High'}, nodos) == [0]
+
+
+def test_una_opcion_que_ya_es_exacta_no_deja_nota():
+    _, _, reparaciones = leer(
+        'root Stack\n  prio Select "Priority" name=prio options=[{"value":"High","label":"High"},'
+        '{"value":"Low","label":"Low"}]\n'
+        f'  t Table columns={COLUMNAS} rows={FILAS} filter={{"$":"prio","key":"priority"}}')
+    assert reparaciones == []
+
+
+def test_el_manual_pide_cifras_que_cuadren_y_no_repetir():
+    manual = Catalogo.de({'version': '1'}, {ui_lang.FLAG: '1'}).manual()
+    assert 'Content: show each fact once' in manual and 'example.com' in manual

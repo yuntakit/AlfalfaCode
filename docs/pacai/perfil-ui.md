@@ -1271,3 +1271,25 @@ la tabla que enseñara sólo esas filas.
   - El juez de calidad sólo entiende el filtro si se le explica. Con esa frase, la nota media sube de 3,88 a 3,98 y bajan
     las pantallas con un filtro sin efecto, de 73 a 67 de 136.
 - Pruebas: `tests/test_pacai_ui_filtro.py` y, en la app, `ScreenFilterTests`.
+
+### 10.19 Datos que no se repiten, cifras que cuadran y opciones como en las filas (4 de diciembre de 2026)
+
+Con un juez más exigente (GPT-6.2 Sol, en esfuerzo medio), lo que más restaba a las pantallas era:
+- un dato repetido (el estado en una `Card` y otra vez en un `Text`);
+- cifras que no cuadran entre sí (un total que no suma, un porcentaje mal calculado);
+- enlaces a `example.com`;
+- opciones de un filtro escritas distinto que las filas.
+
+- **Una línea más en el prompt** (`ui.contenido`), detrás de la del filtro: cada dato una vez, que las cifras cuadren
+  («5 of 128 shown» si se enseñan menos filas de las que dice el total), los valores del filtro como los de la columna y
+  ningún enlace inventado. Sólo nombra `Metric` si el catálogo lo tiene.
+- **El motor escribe las opciones del filtro como en las filas** (`ui_lang.filtros_que_casan`). Una opción que ya casa
+  sin mayúsculas o por su etiqueta (`{"value":"high","label":"High priority"}` con filas `High`) pasa a llevar el texto
+  exacto de la fila. El filtro ya la encontraba, pero quien lee la pantalla veía dos textos distintos.
+- **Medido** con GPT-5.6 Luna, los 46 encargos en inglés y dos repeticiones, juzgado por GPT-6.2 Sol a ciegas frente a
+  las mismas pantallas de otro formato:
+  - con la línea del prompt, la nota media sube de 3,98 a 4,08, y las pantallas con nota 4 o 5 pasan de 62 a 66 de 92;
+  - con la reparación de las opciones, sube a 4,12. Las 13 pantallas que cambia suben 0,62 de media (8 suben, ninguna
+    baja); las demás se quedan igual.
+  - Válidas: 90 de 92, antes 91.
+- Pruebas: `tests/test_pacai_ui_filtro.py`.

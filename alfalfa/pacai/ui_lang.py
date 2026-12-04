@@ -409,6 +409,8 @@ def filtros_que_casan(nodos: dict[str, dict]) -> list[str]:
 
     - Una opción «todas» (`{"value":"all","label":"All regions"}`) cuyo valor no está en la columna pasa a valor vacío,
       que deja ver todas las filas. Si ese valor sí está en alguna fila, no se toca.
+    - Una opción que ya casa con una fila sin mayúsculas o por su etiqueta (`high` y `High`) pasa a llevar el texto
+      exacto de la fila, para que quien lee la pantalla vea lo mismo en los dos sitios.
     - Si el Select del filtro comparte `name` con un campo de un Form (el filtro de departamento y el departamento de un
       alta), el del filtro pasa a llamarse `<name>_filtro`, también en `filter` y `search`.
 
@@ -450,9 +452,26 @@ def filtros_que_casan(nodos: dict[str, dict]) -> list[str]:
         filas = props.get('rows')
         if not isinstance(filas, list) or len(selects) != 1:
             continue
+        exactos = {}
+        for f in filas:
+            v = f.get(filtro.get('key')) if isinstance(f, dict) else None
+            if isinstance(v, str) and _plano(v):
+                exactos.setdefault(_plano(v), v)
         valores = {_plano(f.get(filtro.get('key'))) for f in filas if isinstance(f, dict)}
         for opcion in (selects[0]['props'].get('options') or []):
-            if not isinstance(opcion, dict) or _plano(opcion.get('value')) in valores | {''}:
+            if not isinstance(opcion, dict) or opcion.get('value') in exactos.values() \
+                    or _plano(opcion.get('value')) == '':
+                continue
+            igual = next((exactos[_plano(x)] for x in (opcion.get('value'), opcion.get('label'))
+                          if _plano(x) in exactos), None)
+            if igual is not None:
+                # El filtro ya la encuentra (sin mayúsculas o por la etiqueta), pero quien lee la pantalla ve dos
+                # textos distintos: «high» en la opción y «High» en la fila. Se escribe como en la fila.
+                notas.append(f'{selects[0]["id"]}: la opción {json.dumps(opcion.get("value"), ensure_ascii=False)} '
+                             f'se escribe como en las filas, {json.dumps(igual, ensure_ascii=False)}.')
+                opcion['value'] = igual
+                continue
+            if _plano(opcion.get('value')) in valores:
                 continue
             texto = f'{opcion.get("label") or ""} {opcion.get("value") or ""}'.strip()
             if _OPCION_TODAS.match(texto):
