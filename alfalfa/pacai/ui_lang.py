@@ -481,6 +481,71 @@ def filtros_que_casan(nodos: dict[str, dict]) -> list[str]:
     return notas
 
 
+def _selects_por_nombre(nodos: dict[str, dict]) -> dict[str, dict]:
+    """El Select de una sola opción elegida que escribe cada clave (el primero, si hay varios)."""
+    salida: dict[str, dict] = {}
+    for nodo in nodos.values():
+        p = nodo.get('props') or {}
+        if nodo.get('component') == 'Select' and isinstance(p.get('name'), str) and not p.get('multiple'):
+            salida.setdefault(p['name'], nodo)
+    return salida
+
+
+def si_que_vale(nodos: dict[str, dict]) -> list[str]:
+    """`si={"$":"k","es":"v"}`: el nodo sólo se ve mientras el Select de `name` k guarda v. Con la pantalla ya entera:
+
+    - Si `es` casa con una opción sin mayúsculas o por su etiqueta (`marzo` y `{"value":"mar","label":"Marzo"}`), pasa
+      a llevar el valor exacto de la opción.
+    - Si no lo escribe ningún Select, o no casa con ninguna opción, el `si` se quita y el nodo se ve siempre: mejor
+      enseñar de más que esconder para siempre.
+
+    Devuelve las notas. Cambia los nodos en su sitio."""
+    from .ui import _plano
+
+    notas: list[str] = []
+    selects = _selects_por_nombre(nodos)
+    for nodo in nodos.values():
+        props = nodo.get('props') or {}
+        si = props.get('si')
+        if si is None:
+            continue
+        if not (isinstance(si, dict) and isinstance(si.get('$'), str) and isinstance(si.get('es'), str)):
+            del props['si']
+            notas.append(f'{nodo["id"]}: si ignorado, se escribe si={{"$":"clave","es":"valor"}}.')
+            continue
+        select = selects.get(si['$'])
+        if select is None:
+            del props['si']
+            notas.append(f'{nodo["id"]}: si ignorado, ningún Select guarda {si["$"]}; se ve siempre.')
+            continue
+        opciones = [o for o in (select['props'].get('options') or []) if isinstance(o, dict)]
+        if any(o.get('value') == si['es'] for o in opciones):
+            continue
+        igual = next((o.get('value') for o in opciones for x in (o.get('value'), o.get('label'))
+                      if _plano(x) and _plano(x) == _plano(si['es'])), None)
+        if isinstance(igual, str):
+            notas.append(f'{nodo["id"]}: si es="{si["es"]}" se escribe como la opción, "{igual}".')
+            si['es'] = igual
+        else:
+            del props['si']
+            notas.append(f'{nodo["id"]}: si ignorado, "{si["es"]}" no es una opción de {si["$"]}; se ve siempre.')
+    return notas
+
+
+def estado_de_si(nodos: dict[str, dict], estado: dict) -> dict:
+    """El valor de partida de cada Select del que depende un `si` y que aún no está en `estado`: su primera opción (o
+    vacío si es `required`). Sin él, la app y la web empiezan sin valor y esconderían todos los paneles."""
+    claves = {(n.get('props') or {}).get('si', {}).get('$') for n in nodos.values()
+              if isinstance((n.get('props') or {}).get('si'), dict)}
+    salida = {}
+    for nombre, select in _selects_por_nombre(nodos).items():
+        if nombre not in claves or nombre in estado:
+            continue
+        opciones = [o for o in (select['props'].get('options') or []) if isinstance(o, dict)]
+        salida[nombre] = '' if select['props'].get('required') is True or not opciones else opciones[0].get('value')
+    return salida
+
+
 def nodo_de(linea: Linea, catalogo: Catalogo, tabla: dict[str, Ficha], ficha: Ficha | None = None,
             reparaciones: list[str] | None = None, avisos: list[str] | None = None) -> dict:
     """El nodo `pacai.ui/1` de una línea de alta, ya validado contra el catálogo. `ErrorDeLinea` si no vale.
@@ -947,7 +1012,8 @@ class Flujo:
         for ident in nodos:
             if ident not in salida:
                 diagnosticos.append(Diagnostico(None, ident, f'{ident} no cuelga de root.'))
-        for nota in filtros_que_casan(salida):
+        notas = filtros_que_casan(salida) + ([] if self.catalogo.piezas else si_que_vale(salida))
+        for nota in notas:
             if nota not in self.reparaciones:
                 self.reparaciones.append(nota)
         return [salida[i] for i in orden], diagnosticos

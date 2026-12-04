@@ -85,7 +85,7 @@ private struct ScreenMarkdown {
 
     /// Los bloques de un nodo y de sus hijos, separados luego por una línea en blanco.
     func blocks(of node: ScreenNode, depth: Int) -> [String] {
-        guard depth < Screen.maxDepth else { return [] }
+        guard depth < Screen.maxDepth, node.isVisible(in: state) else { return [] }
         switch node.component {
         case "Text": return text(node)
         case "Card": return card(node, depth: depth)

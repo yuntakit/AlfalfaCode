@@ -142,7 +142,7 @@ export class Vista {
     // -- nodos --------------------------------------------------------------------------------------
     _nodo(nodo, profundidad, vistos, ambito) {
         if (profundidad >= MAX_PROFUNDIDAD || vistos.has(nodo.id)) return document.createTextNode('');
-        if (this.piezas && !esVisible(nodo, this.estado)) return document.createTextNode('');
+        if (!esVisible(nodo, this.estado)) return document.createTextNode('');
         vistos.add(nodo.id);
         const p = this._props(nodo.props ?? {}, ambito);
         const dibujar = (this.piezas && PIEZAS[nodo.component]) || COMPONENTES[nodo.component]
@@ -431,7 +431,8 @@ export function textoDePantalla(nodos, estado = {}, alt = '') {
         return valor && typeof valor === 'object' && !Array.isArray(valor) && '$' in valor ? estado[valor.$] : valor;
     };
     const texto = (nodo, clave) => comoCelda(leer(nodo, clave));
-    const hijosDe = nodo => [...new Set(nodo.children ?? [])].map(id => mapa.get(id)).filter(Boolean);
+    const hijosDe = nodo => [...new Set(nodo.children ?? [])].map(id => mapa.get(id))
+        .filter(h => h && esVisible(h, estado));
     const etiquetas = nodo => {
         const tags = (Array.isArray(leer(nodo, 'tags')) ? leer(nodo, 'tags') : []).map(comoCelda).filter(Boolean);
         return tags.map(t => '`' + t + '`').join(' ');
@@ -1065,9 +1066,13 @@ export function filasVisibles(nodo, estado, nodos) {
     return salida;
 }
 
-/** ¿Hay una Table o una List que filtra o busca por la clave `nombre`? Entonces cambiarla vuelve a dibujar. */
+/**
+ * ¿Hay una Table o una List que filtra o busca por la clave `nombre`, o un nodo que sólo se ve con un valor suyo
+ * (`si`)? Entonces cambiarla vuelve a dibujar.
+ */
 export function filtraPor(nodos, nombre) {
-    return lista(nodos).some(n => n.props?.filter?.$ === nombre || n.props?.search?.$ === nombre);
+    return lista(nodos).some(n => n.props?.filter?.$ === nombre || n.props?.search?.$ === nombre
+        || n.props?.si?.$ === nombre);
 }
 
 export function esVisible(nodo, estado) {

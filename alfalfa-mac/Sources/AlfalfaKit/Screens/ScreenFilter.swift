@@ -54,6 +54,14 @@ public extension ScreenNode {
         }
     }
 
+    /// `si={"$":"k","es":"v"}`: el nodo (y lo que lleva dentro) sólo se ve mientras el estado guarda `v` en `k`. Se
+    /// compara en NFC, como `piezas.visible` en el motor y `esVisible` en la web. Sin `si`, se ve siempre.
+    func isVisible(in state: [String: ScreenValue]) -> Bool {
+        guard let si = props["si"]?.object, let key = si["$"]?.string, let value = si["es"]?.string else { return true }
+        guard case let .string(current)? = state[key] else { return false }
+        return current.precomposedStringWithCanonicalMapping == value.precomposedStringWithCanonicalMapping
+    }
+
     // MARK: - Métodos privados
 
     /// El valor como texto que se compara: los enteros sin «.0», `true`/`false` y nada para listas u objetos.

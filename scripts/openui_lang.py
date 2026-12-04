@@ -82,14 +82,17 @@ def _firmas_de(clave: str):
     for nombre, props, hijos, eventos in componentes:
         propiedades = props.get('properties', {})
         req = [p for p in propiedades if p in props.get('required', [])]
-        opt = [p for p in propiedades if p not in req]
-        # Orden de la firma: las props obligatorias, los hijos, las opcionales y, al final, las acciones (una por
-        # evento). Así los opcionales del final se pueden omitir, como en la librería de referencia de OpenUI.
+        opt = [p for p in propiedades if p not in req and p != 'si']
+        # Orden de la firma: las props obligatorias, los hijos, las opcionales, las acciones (una por evento) y, la
+        # última, `si`, que tienen todos los componentes. Así los opcionales del final se pueden omitir, como en la
+        # librería de referencia de OpenUI, y `si` no mueve los argumentos de antes.
         orden = [(p, propiedades[p], True) for p in req]
         if hijos:
             orden.append(('children', {'type': 'array'}, False))
         orden += [(p, propiedades[p], False) for p in opt]
         orden += [(e, {'action': True}, False) for e in eventos]
+        if 'si' in propiedades:
+            orden.append(('si', propiedades['si'], False))
         firmas[nombre] = orden
     return firmas
 

@@ -314,6 +314,12 @@ EJEMPLOS_EN = (('Sube un 3 % esta semana.', 'Up 3% this week.'), ('hoy · fruta'
 
 # Lo que más restaba con un juez exigente: datos repetidos, cifras que no cuadran, enlaces inventados y valores de
 # filtro que no casan con las filas (perfil-ui §10.19).
+# Un selector de mes, trimestre o periodo que no cambiaba nada era el fallo más común que quedaba (perfil-ui §10.20).
+VISTAS = ('Views: si={"$":"key","es":"value"} on any node shows it, with its children, only while that Select stores '
+          'value. For a month, quarter, period or region selector, give each option its own Stack with si and that '
+          'option\'s figures, so choosing it changes what is shown.\n')
+
+
 def contenido(metric: bool) -> str:
     otro = 'a Metric or Text' if metric else 'a Text'
     return (f'Content: show each fact once (not the same figure or status in a Card and again in {otro}). '
@@ -551,7 +557,8 @@ answer write plain text. Do not create files to show something in the chat.
                     'the item. open_url opens only https:// links (never tel: or mailto:): write a phone number or an '
                     'email as text, not as a button. '
                     'options, labels and series are never empty. Plain text, no HTML or markdown in the nodes. At '
-                    f'most {self.max_nodos} nodes.\n' + cifras + filtros + contenido('Metric' in self.propios))
+                    f'most {self.max_nodos} nodes.\n' + cifras + filtros + (VISTAS if self.base else '')
+                    + contenido('Metric' in self.propios))
         # El ejemplo de Stack, en el formato compacto, enseña tarjetas en rejilla (el JSON lo dice en una línea propia
         # que este prompt no lleva): sin él, los modelos usan Grid para «tarjetas en rejilla».
         nodos = [EJEMPLO_REJILLA if n['id'] == 'fila' else n for n in self.ejemplos()] if ejemplos else []
@@ -916,7 +923,7 @@ class Vistas:
         """Un bloque ```pacai-ui-lang view=… (prototipo, versión 3). Si la vista ya existe es un cambio atómico contra
         la última revisión que se le enseñó al modelo; si no, un alta completa. El modelo nunca escribe `rev`: si lo
         pone, se ignora y queda anotado en `reparaciones`. Sin el flag se rechaza y el modelo debe usar el JSON."""
-        from .ui_lang import Flujo, aplicar_cambio, lectura_de_cambio
+        from .ui_lang import Flujo, aplicar_cambio, estado_de_si, lectura_de_cambio
 
         self.reparaciones = []
         if not self.catalogo.lang:
@@ -957,6 +964,9 @@ class Vistas:
             vista.nodos = cambio.nodos
             vista.rev += 1
             data: dict[str, Any] = {'view': nombre, 'op': 'patch', 'rev': vista.rev, 'nodes': cambio.actualizados}
+            if estado := estado_de_si(vista.nodos, vista.estado):
+                vista.estado.update(estado)
+                data['state'] = estado
             if cambio.borrados:
                 data['remove'] = cambio.borrados
             self.reparaciones += cambio.avisos      # la última línea de un id ganó: no es un error
@@ -972,8 +982,11 @@ class Vistas:
         vista.nodos = {n['id']: n for n in nodos}
         vista.rev += 1
         self.ultima = nombre
-        return ({'view': nombre, 'op': 'replace', 'rev': vista.rev, 'nodes': nodos, 'alt': self._resumen(vista)},
-                [d.texto() for d in diagnosticos])
+        data = {'view': nombre, 'op': 'replace', 'rev': vista.rev, 'nodes': nodos, 'alt': self._resumen(vista)}
+        if estado := estado_de_si(vista.nodos, {} if self.catalogo.piezas else vista.estado):
+            vista.estado.update(estado)
+            data['state'] = estado
+        return data, [d.texto() for d in diagnosticos]
 
     def resumen_lang(self, nombre: str) -> str:
         """Lo que lee el modelo para cambiar la vista: sus líneas enteras en PACAI UI Lang (sin revisión)."""

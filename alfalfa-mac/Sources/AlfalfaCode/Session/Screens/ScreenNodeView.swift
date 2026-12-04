@@ -11,7 +11,7 @@ struct ScreenNodeView: View {
     let context: ScreenContext
 
     var body: some View {
-        if depth < Screen.maxDepth {
+        if depth < Screen.maxDepth, node.isVisible(in: context.state) {
             component
         }
     }

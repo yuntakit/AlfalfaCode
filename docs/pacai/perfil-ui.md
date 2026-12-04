@@ -144,6 +144,8 @@ propiedades está en `pacai-ui-1.schema.json` (`$defs/base_props`).
 | `Form` | `submit_label` | sí | `submit` |
 | `Input` | `name`, `label`, `kind` (`text`/`number`/`multiline`/`email`/`date`), `placeholder`, `required` | no | `change` |
 | `Select` | `name`, `label`, `options` (`[{value, label}]`), `multiple`, `required` (empieza sin opción elegida y el `Form` no se envía hasta elegir una) | no | `change` |
+
+Cualquier componente admite además `si` (`{"$": clave, "es": valor}`): se ve, con sus hijos, sólo mientras el `Select` de esa clave guarda ese valor (§10.20).
 | `Chart` | `kind` (`bar`/`line`/`pie`), `labels`, `series` (`[{name, values}]`) | no | — |
 | `Image` | `src` (`https:` o `data:image/…`), `alt` (obligatorio) | no | — |
 | `Code` | `code`, `language` | no | — |
@@ -1293,3 +1295,37 @@ Con un juez más exigente (GPT-6.2 Sol, en esfuerzo medio), lo que más restaba 
     baja); las demás se quedan igual.
   - Válidas: 90 de 92, antes 91.
 - Pruebas: `tests/test_pacai_ui_filtro.py`.
+
+### 10.20 `si` en el protocolo base: un selector que cambia lo que se ve (4 de diciembre de 2026)
+
+Con el juez exigente, el fallo más común que quedaba era un selector de mes, trimestre, periodo o región que no cambia
+nada: lo que hay que cambiar son cifras y gráficos, no las filas de una tabla. `si`, que vivía en el prototipo de
+piezas, pasa al protocolo base.
+
+- **`si={"$":"k","es":"v"}`** en cualquier nodo: el nodo, con sus hijos, sólo se ve mientras el `Select` de `name` k
+  guarda v. Se compara en NFC. El modelo hace un `Stack` por opción, cada uno con sus cifras.
+- **El motor** (`ui_lang.si_que_vale`, con la pantalla nueva ya entera; con piezas sigue la comprobación estricta de
+  antes):
+  - un `es` que casa sin mayúsculas o por la etiqueta pasa a llevar el valor exacto de la opción;
+  - un `si` que no lee ningún `Select`, o cuyo valor no es una opción, se quita y el nodo se ve siempre, para no
+    esconderlo para siempre.
+- **El estado inicial** (`ui_lang.estado_de_si`): un `Select` del que depende un `si` empieza en su primera opción (o
+  vacío si es `required`), en el `state` del alta o del cambio. Sin eso, la app y la web empezaban sin valor y no se
+  veía ningún panel. Un valor que ya está en el estado no se toca.
+- **Los clientes:**
+  - la web y VS Code (`esVisible` en `ui.js`) lo aplican ya sin el flag de piezas, y un `Select` del que depende un
+    `si` vuelve a dibujar la pantalla al cambiar;
+  - la app de Mac (`ScreenNode.isVisible`) no dibuja el nodo ni lo copia en texto, y un campo obligatorio escondido no
+    bloquea el formulario.
+- **En el prompt**, una línea detrás de la del filtro: «Views: si=… For a month, quarter, period or region selector,
+  give each option its own Stack with si and that option's figures».
+- **El piloto posicional** (`scripts/openui_lang.py`) pone `si` el último en las firmas, para no mover los
+  argumentos de antes.
+- **Medido** con GPT-5.6 Luna, 46 encargos en inglés y dos repeticiones, con GPT-6.2 Sol de juez (sabiendo qué hace
+  `si`):
+  - la nota media pasa de 4,07 a 4,13, frente a 4,07 de la otra referencia;
+  - el modelo usa `si` en 8 de 92 pantallas. En las que lo usa, la nota sube unos 0,7 (de 4 a 5 y de 3 a 5 en el
+    presupuesto, de 2 a 4 en las finanzas);
+  - válidas: 89 de 92, antes 90. Los fallos no tienen que ver con `si`.
+  - Todavía quedan muchos selectores de periodo sin conectar: el modelo no usa `si` siempre que podría.
+- Pruebas: `tests/test_pacai_ui_si.py` y, en la app, `ScreenVisibilityTests`.

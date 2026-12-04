@@ -110,11 +110,12 @@ struct ScreenForm: View {
 
     // MARK: - Propiedades privadas
 
-    /// Los campos obligatorios del formulario (directos) tienen algo escrito o elegido.
+    /// Los campos obligatorios del formulario (directos) que se ven tienen algo escrito o elegido; uno que `si`
+    /// esconde no bloquea el envío.
     private var complete: Bool {
         context.screen.children(of: node).allSatisfy { child in
             guard child.component == "Input" || child.component == "Select", child.props["required"]?.bool == true,
-                  let name = child.props["name"]?.string else { return true }
+                  child.isVisible(in: context.state), let name = child.props["name"]?.string else { return true }
             if let values = context.state[name]?.array { return !values.isEmpty }
             return !(context.state[name]?.text ?? "").trimmingCharacters(in: .whitespaces).isEmpty
         }
