@@ -9,6 +9,11 @@ import Foundation
 /// `tests/conformidad/pacai-ui-filtro.json`.
 public extension ScreenNode {
 
+    // MARK: - Propiedades
+
+    /// Lo que enseña una Table o una List que tiene filas cuando el filtro o el buscador no deja ver ninguna.
+    static let noResults = "Sin resultados"
+
     // MARK: - Métodos públicos
 
     /// Los índices de las filas (`rows` en una Table, `items` en una List) que se ven. `nodes`: los de la pantalla,

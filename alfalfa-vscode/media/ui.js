@@ -476,13 +476,14 @@ export function textoDePantalla(nodos, estado = {}, alt = '') {
             if (!columnas.length) return [];
             const todas = Array.isArray(leer(nodo, 'rows')) ? leer(nodo, 'rows') : [];
             const filas = filasVisibles(nodo, estado, mapa).map(i => todas[i]);
-            return [tablaMarkdown(columnas.map(c => comoCelda(c.label ?? c.key)),
-                filas.map(f => columnas.map(c => comoCelda(f?.[comoCelda(c.key)]))))];
+            const tabla = tablaMarkdown(columnas.map(c => comoCelda(c.label ?? c.key)),
+                filas.map(f => columnas.map(c => comoCelda(f?.[comoCelda(c.key)]))));
+            return todas.length && !filas.length ? [tabla, '*' + SIN_RESULTADOS + '*'] : [tabla];
         }
         case 'List': {
             const todos = Array.isArray(leer(nodo, 'items')) ? leer(nodo, 'items') : [];
             const items = filasVisibles(nodo, estado, mapa).map(i => todos[i]);
-            if (!items.length) return [];
+            if (!items.length) return todos.length ? ['*' + SIN_RESULTADOS + '*'] : [];
             return [items.map(i => '- ' + enLinea(comoCelda(i.title))
                 + (comoCelda(i.subtitle) ? ' — ' + enLinea(comoCelda(i.subtitle)) : '')).join('\n')];
         }
@@ -667,6 +668,7 @@ const COMPONENTES = {
             }
         }
         envoltura.append(tabla);
+        if (filas.length && !cuerpo.rows.length) envoltura.append(crear('p', 'ui-text ui-text-muted', SIN_RESULTADOS));
         return envoltura;
     },
     List(nodo, p) {
@@ -683,6 +685,7 @@ const COMPONENTES = {
             }
             lista.append(li);
         }
+        if (items.length && !lista.children.length) return crear('p', 'ui-text ui-text-muted', SIN_RESULTADOS);
         return lista;
     },
     Button(nodo, p) {
@@ -1004,6 +1007,9 @@ export function estadoInicial(nodos, estado = {}) {
     }
     return salida;
 }
+
+/** Lo que enseña una Table o una List cuando tiene filas pero el filtro o el buscador no deja ver ninguna. */
+export const SIN_RESULTADOS = 'Sin resultados';
 
 const plano = valor => {
     let texto;

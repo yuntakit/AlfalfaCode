@@ -36,4 +36,18 @@ final class ScreenFilterTests: XCTestCase {
         XCTAssertFalse(screen.markdown().contains("T-2"))
         XCTAssertTrue(screen.markdown(state: ["prio": .string("")]).contains("T-2"), "sin elegir, todas")
     }
+
+    func testWhenTheFilterLeavesNoRowsTheTextSaysSo() throws {
+        let data: [String: Any] = ["view": "v", "op": "replace", "rev": 1, "nodes": [
+            ["id": "root", "component": "Stack", "children": ["tabla", "gente", "vacia"]],
+            ["id": "tabla", "component": "Table", "props": [
+                "columns": [["key": "id", "label": "Id"]], "rows": [["id": "T-1"]], "search": ["$": "q"]]],
+            ["id": "gente", "component": "List", "props": ["items": [["id": "a", "title": "Ana"]], "search": ["$": "q"]]],
+            ["id": "vacia", "component": "Table", "props": ["columns": [["key": "id"]], "rows": []]]
+        ], "state": ["q": "zzz"]]
+        let screen = try XCTUnwrap(Screen(name: "v").applying(XCTUnwrap(ScreenUpdate(json: data))))
+        XCTAssertEqual(screen.markdown().components(separatedBy: "*Sin resultados*").count - 1, 2,
+                       "la tabla y la lista filtradas lo dicen; la tabla que ya venía vacía, no")
+        XCTAssertFalse(screen.markdown(state: ["q": .string("")]).contains("Sin resultados"))
+    }
 }

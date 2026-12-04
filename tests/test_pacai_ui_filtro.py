@@ -50,6 +50,26 @@ def test_la_web_pasa_los_mismos_vectores():
     assert resultado == {'total': len(VECTORES), 'fallos': []}, salida.stderr
 
 
+@pytest.mark.skipif(shutil.which('node') is None, reason='sin Node.js')
+def test_la_web_dice_sin_resultados_si_el_filtro_no_deja_ninguna_fila():
+    nodos = {
+        'root': {'id': 'root', 'component': 'Stack', 'children': ['tabla', 'gente', 'vacia']},
+        'tabla': {'id': 'tabla', 'component': 'Table', 'props': {
+            'columns': [{'key': 'id', 'label': 'Id'}], 'rows': [{'id': 'T-1'}], 'search': {'$': 'q'}}},
+        'gente': {'id': 'gente', 'component': 'List', 'props': {
+            'items': [{'id': 'a', 'title': 'Ana'}], 'search': {'$': 'q'}}},
+        'vacia': {'id': 'vacia', 'component': 'Table', 'props': {'columns': [{'key': 'id'}], 'rows': []}},
+    }
+    ui_js = (RAIZ / 'docs' / 'demos' / 'pacai-ui' / 'ui.js').as_uri()
+    codigo = (f'const {{ textoDePantalla }} = await import({json.dumps(ui_js)});'
+              f'const n = {json.dumps(nodos)};'
+              'console.log(JSON.stringify([textoDePantalla(n, {q: "zzz"}), textoDePantalla(n, {q: ""})]));')
+    salida = subprocess.run(['node', '--input-type=module', '-e', codigo], capture_output=True, text=True, timeout=60)
+    filtrado, sin_filtro = json.loads(salida.stdout.strip().splitlines()[-1])
+    assert filtrado.count('*Sin resultados*') == 2, filtrado      # la tabla y la lista; la que venía vacía, no
+    assert 'Sin resultados' not in sin_filtro
+
+
 def test_la_extension_de_vscode_lleva_el_mismo_ui_js():
     web = (RAIZ / 'docs' / 'demos' / 'pacai-ui' / 'ui.js').read_text(encoding='utf-8')
     assert (RAIZ / 'alfalfa-vscode' / 'media' / 'ui.js').read_text(encoding='utf-8') == web

@@ -16,29 +16,39 @@ struct ScreenTable: View {
         let all = node.prop("rows", in: context.state)?.array ?? []
         let rows = node.visibleRows(in: context.state, nodes: context.screen.nodes).map { all[$0] }
         let pressable = context.has("row_press", node)
-        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 0) {
-            GridRow {
-                ForEach(columns.indices, id: \.self) { index in
-                    Text((columns[index]["label"] ?? columns[index]["key"] ?? .null).text.uppercased())
-                        .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
-                        .padding(.vertical, 6)
-                }
-            }
-            Divider()
-            ForEach(rows.indices, id: \.self) { index in
-                let row = rows[index].object ?? [:]
+        VStack(alignment: .leading, spacing: 8) {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 0) {
                 GridRow {
-                    ForEach(columns.indices, id: \.self) { column in
-                        Text(row[columns[column]["key"]?.text ?? ""]?.text ?? "")
-                            .font(.system(size: 13.5)).foregroundStyle(Theme.text).padding(.vertical, 7)
+                    ForEach(columns.indices, id: \.self) { index in
+                        Text((columns[index]["label"] ?? columns[index]["key"] ?? .null).text.uppercased())
+                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+                            .padding(.vertical, 6)
                     }
                 }
-                .contentShape(Rectangle())
-                .onTapGesture { if pressable { context.fire("row_press", node, rows[index]) } }
-                .accessibilityAddTraits(pressable ? .isButton : [])
-                if index < rows.count - 1 { Divider() }
+                Divider()
+                ForEach(rows.indices, id: \.self) { index in
+                    let row = rows[index].object ?? [:]
+                    GridRow {
+                        ForEach(columns.indices, id: \.self) { column in
+                            Text(row[columns[column]["key"]?.text ?? ""]?.text ?? "")
+                                .font(.system(size: 13.5)).foregroundStyle(Theme.text).padding(.vertical, 7)
+                        }
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { if pressable { context.fire("row_press", node, rows[index]) } }
+                    .accessibilityAddTraits(pressable ? .isButton : [])
+                    if index < rows.count - 1 { Divider() }
+                }
             }
+            if !all.isEmpty, rows.isEmpty { NoResults() }
         }
+    }
+}
+
+/// Una Table o una List con filas que el filtro o el buscador deja sin ninguna.
+struct NoResults: View {
+    var body: some View {
+        Text(ScreenNode.noResults).font(.system(size: 13)).foregroundStyle(Theme.muted).padding(.vertical, 4)
     }
 }
 
@@ -54,6 +64,7 @@ struct ScreenList: View {
         let all = node.prop("items", in: context.state)?.array ?? []
         let items = node.visibleRows(in: context.state, nodes: context.screen.nodes).compactMap { all[$0].object }
         VStack(alignment: .leading, spacing: 0) {
+            if !all.isEmpty, items.isEmpty { NoResults() }
             ForEach(items.indices, id: \.self) { index in
                 let item = items[index]
                 VStack(alignment: .leading, spacing: 2) {

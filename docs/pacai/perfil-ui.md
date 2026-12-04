@@ -1253,6 +1253,9 @@ la tabla que enseñara sólo esas filas.
   (`ScreenNode.visibleRows`) pasan los mismos vectores: `tests/conformidad/pacai-ui-filtro.json`. En la web, un `Input`
   o un `Select` del que filtra una tabla vuelve a dibujar la pantalla al cambiar. La copia en texto enseña sólo las
   filas que se ven.
+- **Sin resultados.** Si la tabla o la lista tiene filas y el filtro o el buscador no deja ver ninguna, el cliente
+  dice «Sin resultados»: debajo de la cabecera en una `Table` y en lugar de los elementos en una `List`. La copia en
+  texto también lo dice (`*Sin resultados*`). Una tabla que ya venía sin filas no lo dice.
 - **Medido** con los 46 encargos en inglés, una repetición y los tres modelos, con la línea del prompt sin la frase de
   «All»:
   - Las pantallas válidas se mantienen: 45, 45 y 46 de 46.
