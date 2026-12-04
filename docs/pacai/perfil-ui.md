@@ -1249,6 +1249,14 @@ la tabla que enseñara sólo esas filas.
   - un `search` que no lee el estado.
 
   Las claves pasan a ASCII, como `name`.
+- **Los valores del filtro casan con las filas** (`ui_lang.filtros_que_casan`, con la pantalla nueva ya entera):
+  - Una opción «todas» (`All…`, `Any`, `Todas`) cuyo valor no está en la columna pasa a valor vacío, que deja ver todas
+    las filas. Los modelos escribían `{"value":"all","label":"All regions"}`, y al elegirla no se veía ninguna fila.
+  - Si el `Select` del filtro comparte `name` con un campo de un `Form`, el del filtro pasa a `<name>_filtro`, también
+    en `filter` y `search`.
+  - Sólo mira filas escritas en la pantalla, no las que vienen del estado, y no actúa en los cambios.
+  - Sobre las respuestas guardadas de 46 encargos en inglés cambia 24 pantallas de 182, 16 de ellas de GPT-5.6 Luna. En
+    esas pantallas, la nota del juez sube 0,31 con GPT-5.6 Luna, 0,5 con Haiku y se queda igual con GPT-6 Luna.
 - **La referencia** es `ui.filas_visibles`. La web y VS Code (`filasVisibles` en `ui.js`) y la app de Mac
   (`ScreenNode.visibleRows`) pasan los mismos vectores: `tests/conformidad/pacai-ui-filtro.json`. En la web, un `Input`
   o un `Select` del que filtra una tabla vuelve a dibujar la pantalla al cambiar. La copia en texto enseña sólo las

@@ -400,6 +400,68 @@ def _filtro_que_vale(ident: str, componente: str, props: dict, notas: list[str] 
             busca['$'] = ascii_de(busca['$'])
 
 
+# Una opción que quiere decir «todas» (`All`, `All regions`, `Todas`, `Any`…) en el Select de un filtro.
+_OPCION_TODAS = re.compile(r'(all|any|every|tod[oa]s?|cualquiera?)\b', re.I)
+
+
+def filtros_que_casan(nodos: dict[str, dict]) -> list[str]:
+    """Lo que hace que el filtro de una Table esconda filas sin querer, arreglado en la pantalla ya entera:
+
+    - Una opción «todas» (`{"value":"all","label":"All regions"}`) cuyo valor no está en la columna pasa a valor vacío,
+      que deja ver todas las filas. Si ese valor sí está en alguna fila, no se toca.
+    - Si el Select del filtro comparte `name` con un campo de un Form (el filtro de departamento y el departamento de un
+      alta), el del filtro pasa a llamarse `<name>_filtro`, también en `filter` y `search`.
+
+    Devuelve las notas. Cambia los nodos en su sitio. Sólo mira filas escritas en la pantalla, no las que vienen del
+    estado."""
+    from .ui import _plano
+
+    notas: list[str] = []
+    padres = {h: n['id'] for n in nodos.values() for h in n.get('children') or []}
+
+    def en_form(ident: str) -> bool:
+        vistos = set()
+        while ident in padres and ident not in vistos:
+            vistos.add(ident)
+            ident = padres[ident]
+            if (nodos.get(ident) or {}).get('component') == 'Form':
+                return True
+        return False
+
+    for tabla in nodos.values():
+        props = tabla.get('props') or {}
+        filtro = props.get('filter')
+        if tabla.get('component') != 'Table' or not isinstance(filtro, dict) or not isinstance(filtro.get('$'), str):
+            continue
+        clave = filtro['$']
+        campos = [n for n in nodos.values() if n.get('component') in ('Select', 'Input')
+                  and (n.get('props') or {}).get('name') == clave]
+        selects = [n for n in campos if n['component'] == 'Select' and not en_form(n['id'])]
+        if len(campos) > 1 and len(selects) == 1 and any(en_form(n['id']) for n in campos):
+            nuevo = clave + '_filtro'
+            selects[0]['props']['name'] = nuevo
+            for otra in nodos.values():
+                for prop in ('filter', 'search'):
+                    enlace = (otra.get('props') or {}).get(prop)
+                    if isinstance(enlace, dict) and enlace.get('$') == clave:
+                        enlace['$'] = nuevo
+            notas.append(f'{selects[0]["id"]}: name={clave} también es un campo de un Form; el filtro pasa a {nuevo}.')
+            clave = nuevo
+        filas = props.get('rows')
+        if not isinstance(filas, list) or len(selects) != 1:
+            continue
+        valores = {_plano(f.get(filtro.get('key'))) for f in filas if isinstance(f, dict)}
+        for opcion in (selects[0]['props'].get('options') or []):
+            if not isinstance(opcion, dict) or _plano(opcion.get('value')) in valores | {''}:
+                continue
+            texto = f'{opcion.get("label") or ""} {opcion.get("value") or ""}'.strip()
+            if _OPCION_TODAS.match(texto):
+                notas.append(f'{selects[0]["id"]}: la opción {json.dumps(opcion.get("value"), ensure_ascii=False)} '
+                             '(todas) no está en las filas; pasa a valor vacío, que las deja ver todas.')
+                opcion['value'] = ''
+    return notas
+
+
 def nodo_de(linea: Linea, catalogo: Catalogo, tabla: dict[str, Ficha], ficha: Ficha | None = None,
             reparaciones: list[str] | None = None, avisos: list[str] | None = None) -> dict:
     """El nodo `pacai.ui/1` de una línea de alta, ya validado contra el catálogo. `ErrorDeLinea` si no vale.
@@ -866,6 +928,9 @@ class Flujo:
         for ident in nodos:
             if ident not in salida:
                 diagnosticos.append(Diagnostico(None, ident, f'{ident} no cuelga de root.'))
+        for nota in filtros_que_casan(salida):
+            if nota not in self.reparaciones:
+                self.reparaciones.append(nota)
         return [salida[i] for i in orden], diagnosticos
 
     def _reparar_root(self, nodos: dict[str, dict]) -> str:

@@ -127,3 +127,64 @@ def test_el_manual_explica_el_filtro_y_la_opcion_de_todas():
     assert 'filter={"$":"key","key":"column"} search=$key' in manual
     assert 'Filters: a Table shows only the rows' in manual and '{"value":"","label":"All"}' in manual
     assert 'Filters:' not in Catalogo.de({'version': '1'}, {ui_lang.FLAG: 'plano'}).manual()
+
+
+# -- los valores del filtro casan con las filas -------------------------------------------------------------------
+REGIONES = '[{"value":"all","label":"All regions"},{"value":"North","label":"North"},{"value":"South","label":"South"}]'
+FILAS_REGION = '[{"site":"A","region":"North"},{"site":"B","region":"South"}]'
+TABLA_REGION = (f'  t Table columns=[{{"key":"site","label":"Site"}},{{"key":"region","label":"Region"}}] '
+                f'rows={FILAS_REGION} filter={{"$":"region","key":"region"}}')
+
+
+def test_la_opcion_todas_que_no_esta_en_las_filas_pasa_a_valor_vacio():
+    nodos, errores, reparaciones = leer(f'root Stack\n  r Select "Region" name=region options={REGIONES}\n'
+                                        + TABLA_REGION)
+    assert errores == []
+    assert nodos['r']['props']['options'][0] == {'value': '', 'label': 'All regions'}
+    assert [o['value'] for o in nodos['r']['props']['options'][1:]] == ['North', 'South']
+    assert reparaciones == ['r: la opción "all" (todas) no está en las filas; pasa a valor vacío, que las deja ver '
+                            'todas.']
+    assert filas_visibles(nodos['t'], {'region': ''}, nodos) == [0, 1]
+
+
+@pytest.mark.parametrize('opciones', [
+    '[{"value":"todas","label":"Todas"},{"value":"North","label":"North"}]',
+    '[{"value":"any","label":"Any"},{"value":"North","label":"North"}]',
+])
+def test_tambien_en_espanol_y_con_any(opciones):
+    nodos, _, _ = leer(f'root Stack\n  r Select "Region" name=region options={opciones}\n' + TABLA_REGION)
+    assert nodos['r']['props']['options'][0]['value'] == ''
+
+
+def test_si_el_valor_todas_esta_en_una_fila_no_se_toca():
+    nodos, _, reparaciones = leer(
+        'root Stack\n  r Select "Region" name=region '
+        'options=[{"value":"all","label":"All"},{"value":"x","label":"X"}]\n'
+        '  t Table columns=[{"key":"region","label":"Region"}] rows=[{"region":"all"},{"region":"x"}] '
+        'filter={"$":"region","key":"region"}')
+    assert nodos['r']['props']['options'][0]['value'] == 'all' and reparaciones == []
+
+
+def test_una_opcion_que_no_es_todas_no_se_toca():
+    nodos, _, reparaciones = leer(
+        'root Stack\n  r Select "Region" name=region options=[{"value":"east","label":"East"},{"value":"North","label":'
+        '"North"}]\n' + TABLA_REGION)
+    assert nodos['r']['props']['options'][0]['value'] == 'east' and reparaciones == []
+
+
+def test_el_select_del_filtro_que_comparte_name_con_un_form_se_renombra():
+    nodos, errores, reparaciones = leer(
+        'root Stack\n  r Select "Region" name=region options=[{"value":"","label":"All"},{"value":"North","label":'
+        '"North"}]\n' + TABLA_REGION + '\n  alta Form "Add site" @submit={"send":"add_site","with":["region"]}\n'
+        '    nueva Select "Region" name=region options=[{"value":"North","label":"North"}]')
+    assert errores == []
+    assert nodos['r']['props']['name'] == 'region_filtro' and nodos['t']['props']['filter']['$'] == 'region_filtro'
+    assert nodos['nueva']['props']['name'] == 'region' and nodos['alta']['events']['submit']['with'] == ['region']
+    assert reparaciones == ['r: name=region también es un campo de un Form; el filtro pasa a region_filtro.']
+
+
+def test_las_filas_que_vienen_del_estado_no_se_miran():
+    nodos, _, reparaciones = leer(f'root Stack\n  r Select "Region" name=region options={REGIONES}\n'
+                                  '  t Table columns=[{"key":"region","label":"Region"}] rows=$filas '
+                                  'filter={"$":"region","key":"region"}')
+    assert nodos['r']['props']['options'][0]['value'] == 'all' and reparaciones == []
