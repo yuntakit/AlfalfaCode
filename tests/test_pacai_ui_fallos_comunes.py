@@ -61,7 +61,8 @@ def test_el_prompt_dice_que_with_lleva_campos_y_open_url_solo_https():
     manual = catalogo().manual()
     assert 'with names fields (the name of an Input or Select), never values' in manual
     assert 'give each button its own action (ver_t104) or use a List or Table, which sends the item' in manual
-    assert 'open_url opens only https:// links: write a phone number or an email as text.' in manual
+    assert ('open_url opens only https:// links (never tel: or mailto:): write a phone number or an email as text, '
+            'not as a button.') in manual
     # El anterior no cambia.
     assert 'never values' not in Catalogo.de({'version': '1'}, {ui_lang.FLAG: 'plano'}).manual()
 

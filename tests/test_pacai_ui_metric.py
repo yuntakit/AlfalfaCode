@@ -31,6 +31,7 @@ def test_el_modelo_lo_aprende_del_manual_con_su_firma_y_su_ejemplo():
     assert 'Metric "label" value=… detail=…' in manual
     assert '  abiertos Metric "Open tickets" value="128" detail="12 more than yesterday"' in manual
     assert 'Figures: Metric shows any figure' in manual
+    assert 'written in value as text (value="1,284"); $key only reads what an Input or Select stores' in manual
     plano = Catalogo.de(DECLARACION, {ui_lang.FLAG: 'plano'}).manual()
     assert 'abiertos Metric "Tickets abiertos" value="128" detail="12 más que ayer"' in plano
 

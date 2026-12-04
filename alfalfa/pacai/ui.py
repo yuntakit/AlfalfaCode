@@ -452,7 +452,9 @@ Componentes:
             nodos = [EJEMPLO_REJILLA if n['id'] == 'fila' else n for n in self.ejemplos()] if ejemplos else []
             bloque = ('Example of a screen, one line per node (copy the form; the ids and texts are yours):\n'
                       + en_ingles(a_lang_sangria(nodos, self)) + '\n') if nodos else ''
-            cifras = ('Figures: Metric shows any figure (money, percentages, counts, dates).\n'
+            # La cifra va escrita: Haiku copiaba `$clave` (del ejemplo `text=$moneda`) en `value`, sin datos detrás.
+            cifras = ('Figures: Metric shows any figure (money, percentages, counts, dates), written in value as text '
+                      '(value="1,284"); $key only reads what an Input or Select stores, so never use it for a figure.\n'
                       if 'Metric' in self.propios else '')
             return ('''
 Screens in the chat (ui profile): the client draws screens inside the conversation. Answer with a screen when the
@@ -463,7 +465,8 @@ answer write plain text. Do not create files to show something in the chat.
                     'store their value in name by themselves: do not give them @change (it only accepts set, written '
                     '{"set":{"key":value}}). with names fields (the name of an Input or Select), never values: to '
                     'say which item, give each button its own action (ver_t104) or use a List or Table, which sends '
-                    'the item. open_url opens only https:// links: write a phone number or an email as text. '
+                    'the item. open_url opens only https:// links (never tel: or mailto:): write a phone number or an '
+                    'email as text, not as a button. '
                     'options, labels and series are never empty. Plain text, no HTML or markdown in the nodes. At '
                     f'most {self.max_nodos} nodes.\n' + cifras)
         # El ejemplo de Stack, en el formato compacto, enseña tarjetas en rejilla (el JSON lo dice en una línea propia

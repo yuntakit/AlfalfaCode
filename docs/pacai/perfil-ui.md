@@ -1172,3 +1172,23 @@ id») y sus hijos se quedaban sin padre. También escribe, 2 veces, el component
   - 690 respuestas de mediciones anteriores pasan de 657 a 659, sin perder ninguna.
 - Pruebas: `tests/test_pacai_ui_sin_componente.py`.
 
+### 10.16 Dos frases para Claude Haiku: cifras escritas y nada de `tel:` (4 de diciembre de 2026)
+
+Con el motor de §10.15, los fallos de Haiku que quedaban eran sobre todo dos:
+- una cifra de `Metric` escrita como `value=$uvas_hoy`, sin datos detrás: copiaba `$clave` del ejemplo `text=$moneda`;
+- un botón con `open_url` a `tel:` o `mailto:`, pese a la frase de §10.13.
+
+El prompt suma dos frases:
+- en «Figures», que la cifra va escrita en `value` como texto (`value="1,284"`) y que `$key` sólo lee lo que guarda un
+  `Input` o un `Select`;
+- en «Actions», que `open_url` nunca lleva `tel:` ni `mailto:`, y que un teléfono o un correo van como texto, no como
+  botón.
+
+**Medido**, con el motor de `main` y las instrucciones en inglés:
+- **Haiku.** Con las frases ya no escribe ningún `tel:`, `mailto:` ni `$` en una cifra; antes eran 6. En 46 encargos de
+  pantallas de negocio (dos veces cada uno) pasa de 86 a 87 válidas de 92. En 30 encargos propios, de 56 a 60 de 60.
+- **Los dos Luna**, en los 46 encargos con tres repeticiones: 267 de 276 frente a 271 sin las frases (p 0,38). En la
+  repetición medida con los dos prompts a la vez, 89 frente a 88. Sus fallos con las frases no tienen que ver con ellas.
+
+Pruebas: `test_el_prompt_dice_que_with_lleva_campos_y_open_url_solo_https` y `tests/test_pacai_ui_metric.py`.
+
