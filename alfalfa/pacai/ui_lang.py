@@ -417,6 +417,14 @@ def nodo_de(linea: Linea, catalogo: Catalogo, tabla: dict[str, Ficha], ficha: Fi
             nota = f'{linea.ident}: {prop}={props[prop]} se lee como texto.'
             if notas is not None and nota not in notas:
                 notas.append(nota)
+    if 'gap' in props and spec and esquema.get('additionalProperties') is False and \
+            'gap' not in (esquema.get('properties') or {}):
+        # El espacio entre hijos de Stack, escrito en un componente propio que no lo tiene (`resumen Grid columns=3
+        # gap=small`): sólo cambia cómo se ve, así que se quita en vez de perder la pieza y todo lo que lleva dentro.
+        del props['gap']
+        nota = f'{linea.ident}: gap ignorado, {ficha.componente} no lo tiene.'
+        if notas is not None and nota not in notas:
+            notas.append(nota)
     if isinstance(props.get('name'), str) and ascii_de(props['name']) != props['name']:
         # El campo y las acciones que lo leen (`with`) pasan a ASCII igual, como en JSON (`ui._normalizar_nodo`).
         if reparaciones is not None:
@@ -647,9 +655,10 @@ class Flujo:
             for nota in self.alias.comprobar(leida):
                 if f'{nota}: los ids van en a-z, 0-9 y _.' not in self.reparaciones:
                     self.reparaciones.append(f'{nota}: los ids van en a-z, 0-9 y _.')
-            if padre == leida.ident and padre in self.nodos:
-                # Por la sangría va dentro de otro nodo con su mismo id (`nota Form` y, debajo, `nota Input`): un nodo
-                # no puede estar dentro de sí mismo, así que es otro y se numera. Lo demás repetido sigue igual.
+            if leida.ident in self.nodos and leida.ident in {i for s, i in self.pila if s < relativa}:
+                # Por la sangría va dentro de otro nodo con su mismo id, debajo o más adentro (`nota Form` y, debajo,
+                # `nota Input`; o `mensaje Panel` > `formulario Form` > `mensaje Input`): un nodo no puede estar
+                # dentro de sí mismo, así que es otro y se numera. Lo demás repetido sigue igual.
                 viejo, n = leida.ident, 2
                 while f'{viejo}_{n}' in self.nodos:
                     n += 1

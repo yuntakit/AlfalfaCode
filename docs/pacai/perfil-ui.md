@@ -1138,3 +1138,22 @@ variantes (tres modelos, encargos en español y cambios por chat).
   Sin las frases, los dos Luna sacaban 116 de 120. Los `tel:` bajan de 4 a 2.
 - Pruebas: `tests/test_pacai_ui_fallos_comunes.py`.
 
+### 10.14 Piezas que se quedaban fuera de la pantalla (3 de diciembre de 2026)
+
+Con el prompt de §10.12 y el motor de §10.13, en 46 encargos de pantallas de negocio en inglés (dos veces cada uno con
+los tres modelos, 276 respuestas), 264 salen válidas a la primera. De los 12 fallos, 6 son piezas que no cuelgan de
+`root` o una prop de más en un componente propio. El motor arregla dos causas:
+
+- **El mismo id más adentro de sí mismo** (`mensaje Card`, debajo `formulario Form` y dentro `mensaje Input`), en 4 respuestas,
+  sobre todo con los dos Luna. La línea de dentro sustituía a la de fuera, y el `Form` y sus campos se quedaban sin
+  padre. Ya se numeraba un hijo con el id de su padre directo (`nota_2`). Ahora vale lo mismo con cualquier nodo que lo
+  contiene: el de dentro se llama `mensaje_2` y queda anotado. El campo no cambia de `name`, así que `with` sigue
+  valiendo. Un id repetido fuera de su rama sigue la regla de la última línea.
+- **`gap` en un componente propio que no lo tiene** (`resumen Grid columns=3 gap=small`), en 2 respuestas. La prop es de
+  `Stack` y sólo cambia cómo se ve, pero perdía la pieza con todo lo que lleva dentro. Si el esquema del componente no
+  admite más props y no declara `gap`, se ignora y queda anotado. Otra prop de más sigue siendo un error.
+- **Medido.** Las mismas 276 respuestas pasan de 264 válidas a 269: GPT-5.6 Luna 92 de 92, GPT-6 Luna 91 de 92 y Claude
+  Haiku 5.5 86 de 92. Las 690 respuestas guardadas de §10.13 pasan de 655 a 657, sin perder ninguna.
+- Quedan sobre todo fallos de Haiku: `with` como lista de valores, `$` como valor de una cifra y un `mailto:`.
+- Pruebas: `tests/test_pacai_ui_piezas_sueltas.py`.
+

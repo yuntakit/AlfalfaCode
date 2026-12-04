@@ -253,7 +253,7 @@ def test_sin_nodos_de_primer_nivel_sigue_faltando_root():
 
 
 def test_un_root_que_se_rechaza_no_se_sustituye_por_otro():
-    nodos, diagnosticos = ui_lang.traducir('root Grid columns=2 gap=medium > a,b\na Text "A"\nb Text "B"',
+    nodos, diagnosticos = ui_lang.traducir('root Grid columns=2 inventada=1 > a,b\na Text "A"\nb Text "B"',
                                            catalogo())
     assert nodos == [] and 'Falta root.' in [d.motivo for d in diagnosticos]
 
@@ -426,7 +426,7 @@ def test_la_raiz_sólo_se_renombra_si_la_primera_línea_es_un_contenedor_que_val
     nodos, _ = flujo.cerrar()
     assert nodos[0]['component'] == 'Stack' and nodos[0]['children'] == ['caja'] and 'caja' in [n['id'] for n in nodos]
     # Un root escrito y rechazado no se sustituye ni por renombrado.
-    nodos, diagnosticos = ui_lang.traducir('raiz Stack > a\na Text "A"\nroot Grid columns=2 gap=medium > raiz',
+    nodos, diagnosticos = ui_lang.traducir('raiz Stack > a\na Text "A"\nroot Grid columns=2 inventada=1 > raiz',
                                            catalogo())
     assert nodos == [] and 'Falta root.' in [d.motivo for d in diagnosticos]
 
