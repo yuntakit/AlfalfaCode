@@ -1,8 +1,7 @@
-Con los modelos del plan de ChatGPT, la conversación se resume antes de llegar al tramo caro, no al rozar el límite del modelo.
-Ves cuántos tokens son nuevos, cuántos salen de la caché y cuántos de respuesta, y cuánto habría costado por API como referencia.
-Puedes poner un tope de tokens a una sesión: avisa a la mitad y al 80 %, y se pausa al llegar hasta que decidas seguir.
-Una nota de memoria propuesta ya no detiene el trabajo: queda en pendientes para que la revises cuando quieras.
-Cuando una sesión espera tu respuesta, la barra lateral lo indica y, si pasan dos minutos, te llega una notificación.
-Al pedir permiso para un script, ves su contenido y si cambió desde la última vez; aprobarlo para la sesión vale mientras no cambie.
-Al negar un permiso puedes decir «ahora no» o «sí, si cambias esto», y el agente lo entiende como una corrección, no como un no definitivo.
-Las compilaciones de varias sesiones esperan su turno en vez de pisarse, tienen más tiempo y el primer error real aparece delante.
+Las pantallas que dibuja el agente pierden muchas menos piezas: un panel sin componente, un id repetido, una hora o un nombre traducido ya no dejan partes fuera.
+Si escribes en inglés, la pantalla sale en inglés; si escribes en español, en español.
+Al cambiar una pantalla, el agente ve cómo está ahora, así que los cambios encajan con lo que ya había.
+Las cifras sueltas (dinero, porcentajes, recuentos) se ven como cifras destacadas en la app, en VS Code y en la web.
+Los teléfonos y los correos salen como texto, no como botones que no abren nada.
+Una tabla o una lista de una pantalla se filtra con un desplegable o un buscador al momento, sin esperar al agente.
+Si el filtro no deja ninguna fila, la tabla o la lista dice «Sin resultados»; la opción «Todas» ya no la deja vacía.
