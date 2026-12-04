@@ -1107,3 +1107,34 @@ inglés. Cómo se cambia una pantalla ya no está en el prompt: va en el mensaje
   seguidos.
 - Pruebas: `tests/test_pacai_ui_prompt_sangria.py`, incluida una sesión `--pacai` de verdad con un modelo falso.
 
+### 10.13 Los fallos más comunes del prompt con sangría (3 de diciembre de 2026)
+
+Con el prompt de §10.12 quedaban cinco fallos repetidos. Salen de las respuestas guardadas de ese prompt y de sus
+variantes (tres modelos, encargos en español y cambios por chat).
+
+- **Una línea con sangría sin id** (`    Grid columns=3`), sobre todo con GPT-6 Luna: 4 de 60 respuestas con el prompt
+  final, y 32 líneas en 120 respuestas cuando el ejemplo de la regla de idioma no llevaba id. La sangría ya dice de
+  quién cuelga, así que el motor (`Flujo._con_id`) le pone uno (`grid_1`, el primero libre) y queda anotado. Sus hijos
+  cuelgan de ella. Sin sangría, o si la palabra no es un componente del catálogo, sigue siendo un error.
+
+- **El nombre del componente traducido delante del de verdad** (`riesgo Tabla Table …`, `revisiones Lista List …`), 2
+  veces. Lo arregla el motor (`leer_linea` y `nodo_de`): la palabra sobra si no es un componente del catálogo y la
+  siguiente sí, y queda anotado. Si la de delante es un componente o la de detrás no lo es (`t Text Hola`), sigue
+  siendo «Esperaba clave=valor». Vale en un alta y en un cambio.
+- **Un tipo de campo que no existe** (`kind=time`), 2 veces. Lo arregla el motor: `time`, `tel` y `url` se piden como
+  `text`, con `HH:MM` o `https://…` de ejemplo si el campo no lo trae, y queda anotado (`KIND_COMO_TEXTO`). Cambia el
+  teclado del campo, no lo que se pide. Otro tipo (`password`) sigue siendo un error.
+- **`open_url` con `tel:`**, 16 veces, casi todas en un encargo que pide llamar. El protocolo y la app de Mac
+  publicada sólo aceptan `https://`, así que no se abre. El prompt lo dice: un teléfono o un correo van como texto.
+- **`with` con valores** (`{"send":"ver_trabajo","with":["T-104"]}`), 3 veces. `with` lleva nombres de campos. El
+  prompt lo dice, y explica cómo indicar el elemento: una acción propia por botón (`ver_t104`), o una `List` o una
+  `Table`, que mandan el elemento.
+- **Medido.** Con los tres arreglos del motor, 690 respuestas guardadas pasan de 639 válidas a 655. Con las dos frases
+  del prompt, 30 encargos en español, dos veces por modelo, válidas a la primera con el motor nuevo:
+  - GPT-5.6 Luna, 59 de 60;
+  - GPT-6 Luna, 59 de 60;
+  - Claude Haiku 5.5, 56 de 60.
+
+  Sin las frases, los dos Luna sacaban 116 de 120. Los `tel:` bajan de 4 a 2.
+- Pruebas: `tests/test_pacai_ui_fallos_comunes.py`.
+

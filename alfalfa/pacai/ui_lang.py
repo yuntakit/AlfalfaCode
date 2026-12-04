@@ -86,6 +86,9 @@ PROMPT_BASE = {
     'Data': 'name=q query={"tipo":…}',
 }
 
+# Tipos de campo que el catálogo base no tiene y que se escriben como texto, con el ejemplo que se pone si falta.
+KIND_COMO_TEXTO = {'time': 'HH:MM', 'tel': '', 'url': 'https://…'}
+
 _ID = re.compile(r'[a-z][a-z0-9_]*')
 # Un id como lo escriben a veces los modelos: con tildes, eñes o mayúsculas después de la primera letra
 # (`previsión_panel`, `serviceTable`). Se lee como su forma ASCII en minúsculas si el resultado es un id válido; dos ids
@@ -211,6 +214,7 @@ class Linea:
     tipo: str                                   # alta | cambio | baja
     ident: str
     componente: str | None = None
+    sobrante: str | None = None                 # una palabra con mayúscula antes del componente (`riesgo Tabla Table`)
     posicional: Any = None
     hay_posicional: bool = False
     props: dict[str, Any] = field(default_factory=dict)
@@ -310,6 +314,14 @@ def leer_linea(linea: str) -> Linea:
         if not c or c.end() < len(texto) and not texto[c.end()].isspace():
             raise ErrorDeLinea('Falta el componente después del id.', salida.ident)
         salida.componente, i = c.group(0), c.end()
+        # `riesgo Tabla Table …`: el nombre del componente traducido delante del de verdad. Lo decide `nodo_de`, que
+        # mira el catálogo.
+        k = i
+        while k < len(texto) and texto[k].isspace():
+            k += 1
+        otro = _COMP.match(texto, k) if k > i else None
+        if otro and (otro.end() == len(texto) or texto[otro.end()].isspace()):
+            salida.sobrante, salida.componente, i = salida.componente, otro.group(0), otro.end()
     primero = True
     try:
         while i < len(texto):
@@ -360,14 +372,31 @@ def nodo_de(linea: Linea, catalogo: Catalogo, tabla: dict[str, Ficha], ficha: Fi
     """El nodo `pacai.ui/1` de una línea de alta, ya validado contra el catálogo. `ErrorDeLinea` si no vale.
     Con `reparaciones` (sólo en un alta) el texto posicional y la misma prop nombrada no son un error: se queda la
     nombrada y se anota ahí. `avisos`: dónde anotar lo que se arregla también en un cambio (por defecto, ahí mismo)."""
+    notas = reparaciones if avisos is None else avisos
+    if linea.sobrante is not None:
+        # Sólo si la palabra de delante no es un componente y la de detrás sí: si no, es un valor sin `clave=`.
+        if linea.sobrante in tabla or linea.componente not in tabla:
+            raise ErrorDeLinea(f'Esperaba clave=valor en «{linea.componente}».', linea.ident)
+        nota = f'{linea.ident}: «{linea.sobrante}» sobraba antes de {linea.componente}.'
+        if notas is not None and nota not in notas:
+            notas.append(nota)
     ficha = ficha or tabla.get(linea.componente or '')
     if ficha is None:
         raise ErrorDeLinea(f'{linea.componente} no está en el catálogo.', linea.ident)
     props = _props_con_posicional(linea, ficha, reparaciones)
+    if ficha.componente == 'Input' and props.get('kind') in KIND_COMO_TEXTO:
+        # Un tipo de campo que el catálogo no tiene y que se escribe igual como texto: se pide como texto, con un
+        # ejemplo de la forma si no lo trae. Cambia sólo el teclado del campo, no lo que se pide.
+        ejemplo = KIND_COMO_TEXTO[props['kind']]
+        nota = f'{linea.ident}: kind={props["kind"]} se pide como texto.'
+        props['kind'] = 'text'
+        if ejemplo:
+            props.setdefault('placeholder', ejemplo)
+        if notas is not None and nota not in notas:
+            notas.append(nota)
     if ficha.componente == 'Select' and props.get('kind') == 'text':
         # `kind` es de Input. Con `text`, su valor por defecto, no pide nada; con otro (`date`) no se adivina.
         del props['kind']
-        notas = reparaciones if avisos is None else avisos
         nota = f'{linea.ident}: kind=text ignorado, Select no lo tiene.'
         if notas is not None and nota not in notas:
             notas.append(nota)
@@ -385,7 +414,6 @@ def nodo_de(linea: Linea, catalogo: Catalogo, tabla: dict[str, Ficha], ficha: Fi
         tipo = ((esquema.get('properties') or {}).get(prop) or {}).get('type')
         if tipo == 'string' and isinstance(valor, (int, float)) and not isinstance(valor, bool):
             props[prop] = json.dumps(valor)
-            notas = reparaciones if avisos is None else avisos
             nota = f'{linea.ident}: {prop}={props[prop]} se lee como texto.'
             if notas is not None and nota not in notas:
                 notas.append(nota)
@@ -610,7 +638,7 @@ class Flujo:
             self.base = sangria_linea
         relativa, padre, al_margen = self._situar(sangria_linea, None)
         try:
-            leida = leer_linea(linea)
+            leida = leer_linea(self._con_id(linea, relativa))
             relativa, padre, al_margen = self._situar(sangria_linea, leida.ident)
             if leida.tipo != 'alta':
                 raise ErrorDeLinea('En una pantalla nueva sólo van líneas de nodo (para borrar, la vista tiene que '
@@ -659,6 +687,22 @@ class Flujo:
         self._apilar(relativa, nodo['id'])
         self._colgar(padre if padre != nodo['id'] else None, nodo['id'], al_margen)
         return self._publicar()
+
+    def _con_id(self, linea: str, relativa: int) -> str:
+        """Una línea con sangría que empieza por un componente del catálogo, sin id (`    Grid columns=3`): la sangría
+        ya dice de quién cuelga, así que se le pone uno (`grid_1`, el primero libre) y queda anotado. Sin sangría, o
+        con una palabra que no es un componente, la línea sigue siendo un error."""
+        texto = linea.strip()
+        comp = _COMP.match(texto)
+        if relativa <= 0 or not comp or comp.group(0) not in self.tabla or \
+                comp.end() < len(texto) and texto[comp.end()] not in ' \t"':
+            return linea
+        base, k = comp.group(0).lower(), 1
+        while f'{base}_{k}' in self.nodos or f'{base}_{k}' in self.alias.formas:
+            k += 1
+        ident = f'{base}_{k}'
+        self.reparaciones.append(f'Una línea {comp.group(0)} sin id: se llama {ident}.')
+        return linea[:len(linea) - len(linea.lstrip())] + ident + ' ' + texto
 
     def _visible(self) -> tuple[list[str], dict[str, list[str]], dict[str, dict]]:
         orden: list[str] = []

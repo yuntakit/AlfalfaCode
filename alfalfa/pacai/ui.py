@@ -461,8 +461,11 @@ answer write plain text. Do not create files to show something in the chat.
 ''' + (BUSCAR_ANTES if web else '') + prompt_sangria(self) + '\n' + (piezas + '\n' if piezas else '') + bloque
                     + f'Actions: {", ".join(sorted(self.acciones))}; at most one send per event. Input and Select '
                     'store their value in name by themselves: do not give them @change (it only accepts set, written '
-                    '{"set":{"key":value}}). options, labels and series are never empty. Plain text, no HTML or '
-                    f'markdown in the nodes. At most {self.max_nodos} nodes.\n' + cifras)
+                    '{"set":{"key":value}}). with names fields (the name of an Input or Select), never values: to '
+                    'say which item, give each button its own action (ver_t104) or use a List or Table, which sends '
+                    'the item. open_url opens only https:// links: write a phone number or an email as text. '
+                    'options, labels and series are never empty. Plain text, no HTML or markdown in the nodes. At '
+                    f'most {self.max_nodos} nodes.\n' + cifras)
         # El ejemplo de Stack, en el formato compacto, enseña tarjetas en rejilla (el JSON lo dice en una línea propia
         # que este prompt no lleva): sin él, los modelos usan Grid para «tarjetas en rejilla».
         nodos = [EJEMPLO_REJILLA if n['id'] == 'fila' else n for n in self.ejemplos()] if ejemplos else []
