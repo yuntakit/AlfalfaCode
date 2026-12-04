@@ -59,7 +59,8 @@ from .ui import BASE, CON_HIJOS, EVENTOS, Catalogo, ascii_de, eventos_en_ascii
 __all__ = ['FLAG', 'VALLA_LANG', 'MODELOS_MEDIDOS', 'activo', 'forzado', 'medido', 'para_modelo', 'Ficha', 'fichas',
            'ErrorDeLinea', 'Linea', 'leer_linea', 'nodo_de',
            'Flujo', 'traducir', 'aplicar_cambio', 'a_lang', 'a_lang_sangria', 'resumen', 'prompt', 'prompt_sangria',
-           'prompt_piezas', 'MAX_LINEAS_PROMPT', 'plano', 'cabecera_de_pantalla', 'pantalla_para_el_modelo']
+           'prompt_piezas', 'MAX_LINEAS_PROMPT', 'plano', 'cabecera_de_pantalla', 'pantalla_para_el_modelo',
+           'LINEA_IDIOMA']
 
 FLAG = 'ALFALFA_PACAI_UI_LANG'
 VALLA_LANG = 'pacai-ui-lang'
@@ -451,6 +452,22 @@ def nodo_de(linea: Linea, catalogo: Catalogo, tabla: dict[str, Ficha], ficha: Fi
         if reparaciones is not None:
             reparaciones += [nota for nota in _acciones_en_ascii(linea.eventos, nodo['events'])
                              if nota not in reparaciones]
+        cambio = nodo['events'].get('change')
+        acciones = cambio if isinstance(cambio, list) else [cambio]
+        quedan = [a for a in acciones if not (isinstance(a, dict) and 'send' in a)]
+        if cambio is not None and len(quedan) < len(acciones):
+            # `@change={"send":"filtrar_estado","with":["estado"]}` en un Select, para filtrar: change sólo admite
+            # set. El campo ya guarda su valor solo, y otra acción lo manda con `with`; sin el send la pieza no se
+            # pierde.
+            if quedan:
+                nodo['events']['change'] = quedan if isinstance(cambio, list) else quedan[0]
+            else:
+                del nodo['events']['change']
+            if not nodo['events']:
+                del nodo['events']
+            nota = f'{linea.ident}: @change no llama al modelo (sólo admite set); se quita el send.'
+            if notas is not None and nota not in notas:
+                notas.append(nota)
     _validar(nodo, catalogo, linea.ident)
     return nodo
 
@@ -1282,10 +1299,16 @@ def _firmas(tabla: dict[str, Ficha], hijos: str, ancho: int) -> list[str]:
 # español, unas 3 de cada 4 pantallas pedidas en inglés salían en español. La regla de idioma va primero y con un
 # ejemplo que lleva id: al final, Haiku escribía una de cada tres pantallas en inglés, y sin id los Luna copiaban líneas
 # sin id.
+# Los dos idiomas, el español primero y cada uno con su contraste. Con el ejemplo sólo en español, los Luna respondían
+# en español a mensajes en inglés; con el inglés primero, Haiku volvía a responder en inglés a los mensajes en español.
 IDIOMA = ('Language: every text people see on the screen (titles, labels, values, notes, options) goes in the language '
           "of the user's message, even though these instructions are in English. If the user writes in Spanish, the "
-          'screen is in Spanish: proxima Card "Próxima donación", not proxima Card "Next donation". Ids, view, action '
-          'names and keys stay in ASCII.')
+          'screen is in Spanish: proxima Card "Próxima donación", not proxima Card "Next donation". If the user writes '
+          'in English, it is in English: proxima Card "Next donation", not proxima Card "Próxima donación". Ids, view, '
+          'action names and keys stay in ASCII.')
+# Va como mensaje aparte justo después del del usuario (`TransportePacai.linea_de_idioma`): sólo con la regla, Haiku
+# seguía respondiendo en inglés a una de cada seis pantallas pedidas en español.
+LINEA_IDIOMA = '(Write the texts of the screen in the language of the message above.)'
 
 
 def prompt_sangria(catalogo: Catalogo, tabla: dict[str, Ficha] | None = None, ancho: int = 150) -> str:

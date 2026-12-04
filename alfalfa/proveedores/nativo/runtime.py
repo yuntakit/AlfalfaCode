@@ -1382,6 +1382,15 @@ class NativeRuntime:
         texto = adjuntar(self.state.get('messages', []), getattr(prompt, 'vista', None))
         return texto if isinstance(texto, str) else ''
 
+    def _linea_de_idioma(self):
+        """Con el prompt de sangría, la línea de idioma que va después del mensaje del usuario (vacía si no). Sólo en la
+        sesión principal, como la pantalla."""
+        linea = getattr(getattr(self.manager, 'transport', None), 'linea_de_idioma', None)
+        if linea is None or self.task.get('subagente_de'):
+            return ''
+        texto = linea()
+        return texto if isinstance(texto, str) else ''
+
     def user_message(self, text):
         """Añade un mensaje real del usuario; con compactación Codex queda marcado.
 
@@ -3151,6 +3160,9 @@ class NativeRuntime:
                 # Antes del mensaje, como en lo medido: la pantalla y cómo se cambia, y después lo que pide el usuario.
                 self.state['messages'].append({'role': 'user', 'content': pantalla})
             self.user_message(prompt)
+            idioma = self._linea_de_idioma()
+            if idioma:
+                self.state['messages'].append({'role': 'user', 'content': idioma})
             if contextos:
                 self.state['messages'].append({'role': 'user', 'content': HOOKS_CONTEXTO + '\n\n'.join(contextos)})
             if self.state.get('checks') or self.state.get('changes'):

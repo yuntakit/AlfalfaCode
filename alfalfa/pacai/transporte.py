@@ -738,6 +738,17 @@ class TransportePacai(Transport):
             return ''
         return pantalla_para_el_modelo(nombre, rev, vistas.resumen_lang(nombre))
 
+    def linea_de_idioma(self) -> str:
+        """Con el prompt de sangría, la línea que va después del mensaje del usuario para que la pantalla salga en su
+        idioma (`ui_lang.LINEA_IDIOMA`). Vacío sin el perfil `ui`, sin PACAI UI Lang o con
+        ALFALFA_PACAI_UI_LANG=plano."""
+        vistas = self.t.vistas if self.t is not None else None
+        if vistas is None or not self.vista_enriquecida or not vistas.catalogo.lang or vistas.catalogo.plano:
+            return ''
+        from .ui_lang import LINEA_IDIOMA
+
+        return LINEA_IDIOMA
+
     def ui_bajo_demanda(self) -> bool:
         """Si esta sesión ofrece la herramienta ui_manual: perfil `ui` negociado y el prototipo encendido."""
         vistas = self.t.vistas if self.t is not None else None

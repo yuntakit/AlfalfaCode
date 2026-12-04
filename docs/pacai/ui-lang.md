@@ -42,7 +42,8 @@ dice con cuáles se midió y cumple el criterio de adopción: **GPT-6 Luna** y *
 en cada inferencia.
 
 **Qué lee el modelo.** El prompt va en inglés y sólo enseña a crear, con sangría. Lleva primero la regla de idioma: los
-textos van en el idioma del usuario. Para cambiar una pantalla, el motor pone antes del mensaje del usuario la pantalla
+textos van en el idioma del usuario, con un ejemplo en español y otro en inglés. Después de cada mensaje del usuario, el
+motor añade una línea que lo recuerda. Para cambiar una pantalla, el motor pone antes del mensaje del usuario la pantalla
 actual, plana y con `> hijos`, y las reglas de cambio. Lo hace sólo si el modelo no la tiene ya en el historial con esa
 revisión. `ALFALFA_PACAI_UI_LANG=plano` vuelve al prompt anterior, en español, que enseña a crear y a cambiar con
 `> hijos`, sin la pantalla en el mensaje. Detalles y medidas en
@@ -200,6 +201,7 @@ reparaciones:
 | **Un tipo de campo que no existe pero se escribe como texto** (`kind=time`, `tel`, `url`) se pide como `text`, con `HH:MM` o `https://…` de ejemplo si falta. Otro (`password`) es un error. | `hora Input "Hora" name=hora kind=time` | `test_kind_time_se_pide_como_texto_con_la_forma_de_ejemplo` |
 | **El nombre del componente traducido delante del de verdad** sobra, si no es un componente y el siguiente sí. | `riesgo Tabla Table …` | `test_una_palabra_que_no_es_componente_delante_de_uno_que_si_sobra` |
 | **Una línea con id y texto pero sin componente** se lee como un `Card` con ese título, si no lleva nada más; si el componente va detrás del texto, se pone delante. Con algo más detrás, sigue siendo un error. | `p_turno "En turno"`; `comida "Comidas" Card …` | `test_id_y_texto_sin_componente_es_un_card_con_sus_hijos` y `test_el_componente_detras_del_texto_se_pone_delante` |
+| **`@change` con `send` en un campo** se quita, porque `change` sólo admite `set`. El campo sigue guardando su valor y la pieza no se pierde. | `estado Select … @change={"send":"filtrar","with":["estado"]}` | `test_un_change_con_send_en_un_select_se_quita_y_el_campo_no_se_pierde` |
 | **Con sangría, una línea sin id** que empieza por un componente del catálogo recibe uno (`grid_1`, el primero libre), y sus hijos cuelgan de ella. Sin sangría sigue siendo un error. | `    Grid columns=3` | `test_una_linea_con_sangria_sin_id_recibe_uno_y_sus_hijos_cuelgan_de_ella` |
 | **UI Lang en la valla del JSON.** Un bloque ```` ```pacai-ui ```` sin ninguna línea `{` cuyas líneas son todas nodos del catálogo o bajas se lee como UI Lang (`op` no cuenta). Una línea que no es ni lo uno ni lo otro deja el bloque como JSON, que la rechaza. | `pacai-ui view=tablero op=replace` con el tablero en UI Lang | `test_ui_lang_en_la_valla_del_json_se_lee_como_ui_lang` |
 | **Vallas de tildes o de dos puntos** (`~~~`, `:::`). | `~~~pacai-ui-lang view=resumen` | `test_un_bloque_con_valla_de_tildes_o_de_dos_puntos_tambien_vale` |

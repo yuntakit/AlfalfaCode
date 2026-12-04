@@ -107,3 +107,24 @@ def test_sin_sangria_o_sin_componente_sigue_siendo_un_error():
     for bloque in ('root Stack > a\nGrid columns=2', 'root Stack\n  Tabla columns=[]', 'root Stack\n  Texto "Hola"'):
         _, errores, reparaciones = leer(bloque)
         assert any('Una línea empieza por un id' in e for e in errores) and not reparaciones
+
+
+# -- @change con send en un campo ----------------------------------------------------------------------------------
+def test_un_change_con_send_en_un_select_se_quita_y_el_campo_no_se_pierde():
+    """Visto con Haiku en encargos en inglés: un Select para filtrar con `@change={"send":…}`. change sólo admite
+    set."""
+    nodos, errores, reparaciones = leer(
+        'root Stack\n  estado Select "Status" name=estado options=[{"value":"a","label":"A"}] '
+        '@change={"send":"filtrar_estado","with":["estado"]}\n'
+        '  otro Select "Otro" name=otro options=[{"value":"a","label":"A"}] '
+        '@change=[{"set":{"visto":true}},{"send":"x"}]')
+    assert errores == []
+    assert 'events' not in nodos['estado'] and nodos['estado']['props']['name'] == 'estado'
+    assert nodos['otro']['events'] == {'change': [{'set': {'visto': True}}]}
+    assert 'estado: @change no llama al modelo (sólo admite set); se quita el send.' in reparaciones
+
+
+def test_un_change_con_set_sigue_igual():
+    nodos, errores, reparaciones = leer('root Stack\n  e Select "S" name=e options=[{"value":"a","label":"A"}] '
+                                        '@change={"set":{"visto":true}}')
+    assert errores == [] and nodos['e']['events'] == {'change': {'set': {'visto': True}}} and reparaciones == []

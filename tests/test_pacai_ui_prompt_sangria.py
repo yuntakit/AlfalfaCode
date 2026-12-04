@@ -27,6 +27,9 @@ def test_el_prompt_va_en_ingles_ensena_a_crear_con_sangria_y_no_a_cambiar():
     # La regla de idioma va justo después de cuándo dibujar, con un ejemplo que lleva id.
     assert lineas[3].startswith('Language: every text people see')
     assert 'proxima Card "Próxima donación", not proxima Card "Next donation"' in lineas[3]
+    # De los dos lados, el español primero: con el ejemplo sólo en español, los Luna respondían en español en inglés.
+    assert 'If the user writes in English, it is in English: proxima Card "Next donation"' in lineas[3]
+    assert lineas[3].index('in Spanish') < lineas[3].index('in English, it is')
     assert lineas[4].startswith('New screen: a ```pacai-ui-lang view=name block')
     assert 'Do not write lists of children.' in manual and '(takes children)' in manual
     # Nada del formato plano: ni > hijos ni las reglas de cambio, que van en el mensaje.
@@ -87,6 +90,7 @@ class Transporte:
     """Lo que `pantalla_para_el_modelo` necesita del transporte PACAI."""
     from alfalfa.pacai.transporte import TransportePacai
     pantalla_para_el_modelo = TransportePacai.pantalla_para_el_modelo
+    linea_de_idioma = TransportePacai.linea_de_idioma
 
     def __init__(self, vistas, enriquecida=True):
         self.t = type('T', (), {'vistas': vistas})()
@@ -138,6 +142,13 @@ def test_no_va_sin_perfil_ui_con_plano_o_sin_pantallas():
     assert Transporte(None).pantalla_para_el_modelo([]) == ''
 
 
+def test_la_linea_de_idioma_va_con_el_prompt_de_sangria_y_no_sin_el():
+    assert Transporte(Vistas(catalogo())).linea_de_idioma() == ui_lang.LINEA_IDIOMA
+    assert Transporte(Vistas(catalogo()), enriquecida=False).linea_de_idioma() == ''
+    assert Transporte(Vistas(catalogo({ui_lang.FLAG: 'plano'}))).linea_de_idioma() == ''
+    assert Transporte(None).linea_de_idioma() == ''
+
+
 # -- con el motor de verdad ----------------------------------------------------------------------------------------
 # Inferencia sustituida: el primer mensaje dibuja una pantalla con sangría; cada inferencia apunta lo que recibe.
 MODELO = """
@@ -151,7 +162,9 @@ async def inference(self, client, endpoint, payload, **kwargs):
     mensajes = payload['messages']
     with open('inferencias.jsonl', 'a', encoding='utf-8') as f:
         f.write(json.dumps([m for m in mensajes if m['role'] != 'system'], ensure_ascii=False) + '\\n')
-    texto = str(mensajes[-1]['content'])
+    # Lo último que escribió el usuario; la línea de idioma del motor va detrás.
+    texto = next(str(m['content']) for m in reversed(mensajes) if m['role'] == 'user'
+                 and not str(m['content']).startswith('(Write the texts'))
     if 'Enséñame' in texto:
         respuesta = ('Aquí está:\\n```pacai-ui-lang view=tablero\\nroot Stack\\n  titulo Text "Préstamos"\\n'
                      '  ver Button "Ver" @press={"send":"ver"}\\n```')
@@ -208,13 +221,17 @@ def test_el_modelo_lee_la_pantalla_antes_del_mensaje_una_vez_y_el_usuario_no_la_
     # Primer mensaje: aún no hay pantalla.
     assert not any('Current screen' in str(m['content']) for m in inferencias[0])
     # Segundo: la pantalla plana y cómo se cambia, justo antes de lo que escribe el usuario.
-    *_, pantalla, usuario = inferencias[1]
+    *_, pantalla, usuario, idioma = inferencias[1]
     assert pantalla['role'] == 'user' and pantalla['content'].startswith('Current screen (view=tablero, rev ')
     assert 'root Stack > titulo,ver' in pantalla['content'] and 'How to write a change to it' in pantalla['content']
     assert usuario == {'role': 'user', 'content': 'Quita el botón'}
+    assert idioma == {'role': 'user', 'content': ui_lang.LINEA_IDIOMA}
     # Tercero: no cambió, así que no se repite.
     assert sum('Current screen' in str(m['content']) for m in inferencias[2]) == 1
-    assert inferencias[2][-1] == {'role': 'user', 'content': '¿Y mañana?'}
+    assert inferencias[2][-2:] == [{'role': 'user', 'content': '¿Y mañana?'},
+                                   {'role': 'user', 'content': ui_lang.LINEA_IDIOMA}]
+    # La línea de idioma va tras cada mensaje del usuario, también el primero.
+    assert inferencias[0][-1] == {'role': 'user', 'content': ui_lang.LINEA_IDIOMA}
     # El usuario sólo ve lo que escribió.
     ecos = [m['payload']['text'] for m in log if m['type'] == 'alfalfa.user_message']
-    assert all('Current screen' not in e for e in ecos)
+    assert all('Current screen' not in e and '(Write the texts' not in e for e in ecos)

@@ -1192,3 +1192,37 @@ El prompt suma dos frases:
 
 Pruebas: `test_el_prompt_dice_que_with_lleva_campos_y_open_url_solo_https` y `tests/test_pacai_ui_metric.py`.
 
+### 10.17 Las pantallas salen en el idioma del usuario, también en inglés (4 de diciembre de 2026)
+
+La regla de idioma de §10.12 sólo tenía un ejemplo, en español. Con mensajes en inglés, los Luna respondían con la
+pantalla en español: en 46 encargos en inglés, GPT-5.6 Luna sólo dibujó 11 en inglés y GPT-6 Luna, 25. Sin esa regla
+eran 89 de 92 y 91 de 92. Quien escribiera en inglés podía recibir la pantalla en español.
+
+- **La regla pone los dos idiomas, el español primero y cada uno con su contraste**: «If the user writes in Spanish… not
+  "Next donation". If the user writes in English… not "Próxima donación"».
+  - Con el ejemplo inglés delante, Haiku volvía a responder en inglés a los mensajes en español: 16 de 30.
+  - Sólo con la regla, 25 de 30.
+- **El motor añade una línea tras cada mensaje del usuario** (`ui_lang.LINEA_IDIOMA`, `TransportePacai.linea_de_idioma`):
+  «(Write the texts of the screen in the language of the message above.)». Va como mensaje aparte, como la pantalla, y
+  el usuario no la ve. Sólo con el prompt de sangría y en la sesión principal; con `ALFALFA_PACAI_UI_LANG=plano` no va.
+- **`@change` con `send` en un campo se quita** (`nodo_de`), porque `change` sólo admite `set`. Con mensajes en inglés,
+  Haiku ponía en un `Select` para filtrar `@change={"send":"filtrar_estado","with":["estado"]}`, y la línea fallaba
+  entera: 6 de 46 veces.
+- **Medido**, con una repetición y la línea al final del mensaje, que en lo medido decía «of this message»:
+
+  | Pantallas en el idioma del mensaje | GPT-5.6 Luna | GPT-6 Luna | Haiku |
+  |---|---|---|---|
+  | Inglés, antes | 11/46 | 25/46 | 39/46 |
+  | Inglés, ahora | 46/46 | 45/46 | 45/46 |
+  | Español, antes | 30/30 | 30/30 | 29/30 |
+  | Español, ahora | 30/30 | 30/30 | 29/30 |
+
+  Válidas con el motor de este cambio:
+  - en inglés, 44, 46 y 46 de 46;
+  - en español, 28, 28 y 29 de 30.
+
+  Las 690 respuestas guardadas pasan de 659 válidas a 660.
+- **Sin medir**: la línea tal como va en el producto, como mensaje aparte («the message above»), y su efecto en una
+  conversación sin pantallas.
+- Pruebas: `tests/test_pacai_ui_prompt_sangria.py` y `tests/test_pacai_ui_fallos_comunes.py`.
+
