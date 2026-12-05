@@ -1,7 +1,4 @@
-Las pantallas que dibuja el agente pierden muchas menos piezas: un panel sin componente, un id repetido, una hora o un nombre traducido ya no dejan partes fuera.
-Si escribes en inglés, la pantalla sale en inglés; si escribes en español, en español.
-Al cambiar una pantalla, el agente ve cómo está ahora, así que los cambios encajan con lo que ya había.
-Las cifras sueltas (dinero, porcentajes, recuentos) se ven como cifras destacadas en la app, en VS Code y en la web.
-Los teléfonos y los correos salen como texto, no como botones que no abren nada.
-Una tabla o una lista de una pantalla se filtra con un desplegable o un buscador al momento, sin esperar al agente.
-Si el filtro no deja ninguna fila, la tabla o la lista dice «Sin resultados»; la opción «Todas» ya no la deja vacía.
+Las pantallas que dibuja el agente no repiten el mismo dato en dos sitios y sus cifras cuadran entre sí.
+El filtro de una tabla encuentra sus filas aunque la opción venga escrita con otras mayúsculas.
+Un desplegable de mes, trimestre o región puede cambiar qué parte de la pantalla se ve, sin esperar al agente.
+Una tabla o una lista con título, o una pieza mal sangrada, ya no dejan fuera parte de la pantalla.

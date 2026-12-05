@@ -1235,10 +1235,10 @@ para leer el texto de los PDF adjuntos (más abajo). Con pipx:
 sudo apt update
 sudo apt install -y pipx git bubblewrap poppler-utils
 pipx ensurepath
-pipx install "git+https://github.com/yuntakit/AlfalfaCode@v0.102.0"
+pipx install "git+https://github.com/yuntakit/AlfalfaCode@v0.102.1"
 ```
 
-Cambia `v0.102.0` por la [última release](https://github.com/yuntakit/AlfalfaCode/releases/latest).
+Cambia `v0.102.1` por la [última release](https://github.com/yuntakit/AlfalfaCode/releases/latest).
 Abre otra terminal para que `~/.local/bin` entre en el PATH y comprueba con
 `alfalfa --version`. Para actualizar, `pipx install --force` con la versión nueva; para
 quitarlo, `pipx uninstall alfalfa` (tus sesiones de `~/.alfalfa` se quedan).
@@ -1247,7 +1247,7 @@ Sin pipx, en un venv propio:
 
 ```bash
 python3 -m venv ~/.local/share/alfalfa-venv
-~/.local/share/alfalfa-venv/bin/pip install "git+https://github.com/yuntakit/AlfalfaCode@v0.102.0"
+~/.local/share/alfalfa-venv/bin/pip install "git+https://github.com/yuntakit/AlfalfaCode@v0.102.1"
 mkdir -p ~/.local/bin && ln -sf ~/.local/share/alfalfa-venv/bin/alfalfa ~/.local/bin/alfalfa
 ```
 
