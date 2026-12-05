@@ -110,12 +110,12 @@ def test_una_linea_al_margen_despues_de_root_cuelga_de_root_si_el_bloque_usa_san
     assert [d.motivo for d in diagnosticos] == ['b no cuelga de root.']
 
 
-def test_un_hijo_debajo_de_un_nodo_sin_hijos_es_un_error_y_lo_suyo_no_sube_al_abuelo():
+def test_un_hijo_debajo_de_un_nodo_sin_hijos_va_a_su_lado_con_lo_suyo():
     texto = 'root Stack\n  t Text "T"\n    x Card "X"\n      y Text "Y"\n  z Text "Z"'
     nodos, diagnosticos = ui_lang.traducir(texto, base())
-    assert [n['id'] for n in nodos] == ['root', 't', 'z']
-    assert diagnosticos[0].ident == 'x' and 'va más adentro que t' in diagnosticos[0].motivo
-    assert any(d.ident == 'y' for d in diagnosticos)                 # cuelga de x, que no valió: no sube a root
+    assert diagnosticos == []
+    arbol = {n['id']: n.get('children') for n in nodos}
+    assert arbol['root'] == ['t', 'x', 'z'] and arbol['x'] == ['y'] and arbol['t'] is None
 
 
 def test_los_hijos_de_una_linea_rechazada_no_suben_a_un_root_nuevo():

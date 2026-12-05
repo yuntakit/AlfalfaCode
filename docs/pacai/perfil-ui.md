@@ -1329,3 +1329,27 @@ piezas, pasa al protocolo base.
   - válidas: 89 de 92, antes 90. Los fallos no tienen que ver con `si`.
   - Todavía quedan muchos selectores de periodo sin conectar: el modelo no usa `si` siempre que podría.
 - Pruebas: `tests/test_pacai_ui_si.py` y, en la app, `ScreenVisibilityTests`.
+
+### 10.21 El título de una tabla y lo sangrado bajo una pieza sin hijos (4 de diciembre de 2026)
+
+Las 3 pantallas de GPT-5.6 Luna que no valían en §10.20 fallaban por dos formas de escribir que el motor rechazaba:
+
+- **Un título en una tabla o una lista** (`best_sellers Table "Best-selling items" columns=…`). `Table`, `List` y
+  `Chart` no tienen título, así que la línea fallaba («Table no tiene texto posicional») y la pieza se perdía. En los
+  datos guardados hay 18 tablas y 1 lista así.
+  - **El motor lo arregla en un alta** (`Flujo._titulo_encima`): el texto va encima, como un `Text` con
+    `style=subtitle` llamado `<id>_titulo`, dentro del mismo padre. Si la tabla lleva `si`, el título también, para
+    que se vea y se esconda con ella.
+  - **Si no hay dónde ponerlo** (sin padre por la sangría, en `root` o en un padre que nombra la tabla en su lista
+    `>`), el texto se quita. Las dos quedan anotadas. Otro componente sin texto posicional (`Stack "Resumen"`) sigue
+    siendo un error.
+- **Una línea sangrada debajo de una pieza que no admite hijos**, como un `Select` debajo de `filters Filters` o
+  algo debajo de una `Metric` o un `Text`. La línea fallaba («va más adentro que filters, pero Filters no admite
+  hijos»).
+  - **El motor la cuelga del primer nodo de encima que la admite**, detrás de esa pieza (`Flujo._padre_que_admite`),
+    y lo anota. Lo que va sangrado debajo de ella sigue colgando de ella.
+  - Un contenedor que rechaza a ese hijo sigue siendo un error.
+- **Medido** con las respuestas ya guardadas, sin pedir nada nuevo:
+  - GPT-5.6 Luna en §10.20: 92 de 92 válidas, antes 89;
+  - 4364 respuestas de mediciones anteriores pasan de 4158 a 4166 válidas, sin perder ninguna.
+- Pruebas: `tests/test_pacai_ui_titulo_encima.py`.

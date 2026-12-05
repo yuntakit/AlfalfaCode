@@ -69,6 +69,10 @@ MAX_LINEAS_PROMPT = 15
 # El posicional y la línea del prompt de cada componente base (el catálogo base no lleva estas marcas en su esquema).
 POSICIONAL_BASE = {'Text': 'text', 'Card': 'title', 'Button': 'label', 'Input': 'label', 'Select': 'label',
                    'Form': 'submit_label', 'Code': 'code'}
+# Componentes sin título: un texto posicional (`ventas Table "Best sellers" columns=…`) es el título que el modelo
+# quería ponerle. En un alta va encima, como Text, dentro del mismo padre (`Flujo._titulo_encima`); si no hay dónde, se
+# quita.
+TITULO_ENCIMA = ('Table', 'List', 'Chart')
 # Cada prop como se escribe (`clave=…`, `clave=a|b`, `clave=true`): una palabra suelta la copia el modelo tal cual.
 PROMPT_BASE = {
     'Stack': 'direction=vertical|horizontal|grid gap=none|small|medium|large',
@@ -668,6 +672,10 @@ def _props_con_posicional(linea: Linea, ficha: Ficha, reparaciones: list[str] | 
     props = dict(linea.props)
     if linea.hay_posicional:
         if ficha.posicional is None:
+            if reparaciones is not None and ficha.componente in TITULO_ENCIMA and isinstance(linea.posicional, str):
+                reparaciones.append(f'{linea.ident}: {ficha.componente} no lleva título; se quita '
+                                    f'{json.dumps(linea.posicional, ensure_ascii=False)}.')
+                return props
             raise ErrorDeLinea(f'{ficha.componente} no tiene texto posicional; nombra la prop.', linea.ident)
         if ficha.posicional in props:
             if reparaciones is None:
@@ -716,6 +724,7 @@ class Flujo:
         self.primero: str | None = None            # el id de la primera línea si valió; '' si no valió
         self.provisional: dict[str, dict] = {}     # el nodo de la línea que aún no llegó entera, si ya se lee
         self.alias = Alias()                       # ids escritos con tildes o mayúsculas, y cómo
+        self.titulos: dict[str, str] = {}          # id de una tabla, lista o gráfica → el Text de su título encima
         self._empezar_sangria()
 
     def _empezar_sangria(self) -> None:
@@ -777,6 +786,60 @@ class Flujo:
             raise ErrorDeLinea(f'{hijo} va más adentro que {padre}, pero ' + '; '.join(errores[:2]).rstrip('.')
                                + ': sácalo de su sangría o ponlo dentro de un contenedor.', hijo)
 
+    def _padre_que_admite(self, padre: str, hijo: str) -> tuple[str, str | None]:
+        """De quién cuelga `hijo`, que por la sangría va dentro de `padre`, y la nota si cambia. Si `padre` no admite
+        hijos (`filters Filters` o una Metric con algo sangrado debajo), el modelo quería ponerlo a su lado: cuelga del
+        primer nodo de encima que lo admite, detrás de `padre`. Un contenedor que rechaza ese hijo sigue siendo un
+        error, y también si ningún nodo de encima lo admite."""
+        try:
+            self._puede_colgar(padre, hijo)
+            return padre, None
+        except ErrorDeLinea:
+            ficha = self.tabla.get(self.nodos[padre].get('component', ''))
+            if ficha is None or ficha.hijos:
+                raise
+            idents = [i for _, i in self.pila]
+            hasta = len(idents) - 1 - idents[::-1].index(padre) if padre in idents else 0
+            for arriba in reversed(idents[:hasta]):
+                if arriba is None or arriba not in self.nodos:
+                    break
+                try:
+                    self._puede_colgar(arriba, hijo)
+                except ErrorDeLinea:
+                    continue
+                return arriba, f'{hijo} iba dentro de {padre}, que no admite hijos: va detrás, en {arriba}.'
+            raise
+
+    def _titulo_encima(self, leida: Linea, padre: str | None, al_margen: bool) -> dict | None:
+        """El Text del título de una tabla, lista o gráfica escrita con texto posicional (`ventas Table "Best
+        sellers" …`), para ponerlo encima, en el mismo padre; quita el posicional de `leida`. None si no hace falta o
+        no hay dónde ponerlo (sin padre, root, o un padre que la nombra en su lista `>`): entonces `nodo_de` lo
+        quita."""
+        ficha = self.tabla.get(leida.componente or '')
+        texto = leida.posicional
+        if ficha is None or ficha.componente not in TITULO_ENCIMA or ficha.posicional is not None or \
+                not leida.hay_posicional or not isinstance(texto, str) or not texto.strip() or \
+                'Text' not in self.tabla or padre is None or padre == leida.ident or leida.ident == 'root' or \
+                any(leida.ident in n.get('children', []) for n in self.nodos.values()):
+            return None
+        ident = self.titulos.get(leida.ident)
+        if ident is None:
+            ident, n = f'{leida.ident}_titulo', 2
+            while ident in self.nodos or ident in self.alias.formas:
+                ident, n = f'{leida.ident}_titulo_{n}', n + 1
+        props: dict[str, Any] = {'text': texto, 'style': 'subtitle'}
+        if 'si' in leida.props:
+            props['si'] = copy.deepcopy(leida.props['si'])     # se ve y se esconde con su tabla
+        titulo = {'id': ident, 'component': 'Text', 'props': props}
+        try:
+            _validar(titulo, self.catalogo, ident)
+            if not al_margen:
+                self._puede_colgar(padre, ident)
+        except ErrorDeLinea:
+            return None
+        leida.posicional, leida.hay_posicional = None, False
+        return titulo
+
     def _materializar(self, nodos: dict[str, dict], extra: tuple[str, str] | None = None) -> dict[str, dict]:
         """Los nodos con los hijos que dice la sangría añadidos tras los de su lista `>`. Un id que nombra la lista
         de algún nodo no se añade por la sangría; los que van al margen, sólo si el bloque usa la sangría."""
@@ -825,7 +888,7 @@ class Flujo:
             if al_margen and not self.con_sangria:
                 padre = None
             if padre is not None:
-                self._puede_colgar(padre, leida.ident)
+                padre, _ = self._padre_que_admite(padre, leida.ident)
             self.provisional_padre = padre         # la sangría llega antes que el resto: ya se sabe dónde va
             return {leida.ident: nodo}
         except ErrorDeLinea:
@@ -861,12 +924,18 @@ class Flujo:
                     n += 1
                 leida.ident = f'{viejo}_{n}'
                 self.reparaciones.append(f'{viejo} va dentro de otro {viejo}: el de dentro se llama {leida.ident}.')
-            nodo = nodo_de(leida, self.catalogo, self.tabla, reparaciones=self.reparaciones)
             if padre is not None and padre != leida.ident and not al_margen:
-                self._puede_colgar(padre, leida.ident)
+                padre, nota = self._padre_que_admite(padre, leida.ident)
+                if nota and nota not in self.reparaciones:
+                    self.reparaciones.append(nota)
+            titulo = self._titulo_encima(leida, padre, al_margen)
+            nodo = nodo_de(leida, self.catalogo, self.tabla, reparaciones=self.reparaciones)
             if leida.ident in self.nodos:
                 if self.nodos[leida.ident] == nodo:
                     self._apilar(relativa, leida.ident)    # la misma línea otra vez: sólo cuenta su sitio
+                    if titulo is not None:
+                        self.nodos[titulo['id']] = titulo
+                        self._colgar(padre, titulo['id'], al_margen)
                     self._colgar(padre, leida.ident, al_margen)
                     return self._publicar()
                 # La última línea de un id gana (también en el reintento, donde el modelo reenvía el bloque).
@@ -887,6 +956,13 @@ class Flujo:
             if ident is not None and padre is not None and padre != ident:
                 self._colgar(padre, ident, al_margen)
             return []
+        if titulo is not None:
+            self.nodos[titulo['id']] = titulo
+            self.titulos[nodo['id']] = titulo['id']
+            self._colgar(padre, titulo['id'], al_margen)
+            self.reparaciones.append(f"{nodo['id']}: {nodo['component']} no lleva título; "
+                                     f"{json.dumps(titulo['props']['text'], ensure_ascii=False)} va encima, "
+                                     f"como {titulo['id']}.")
         self.nodos[nodo['id']] = nodo
         if self.primero is None:
             self.primero = nodo['id']
