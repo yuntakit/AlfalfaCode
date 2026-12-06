@@ -1,4 +1,4 @@
-Las pantallas que dibuja el agente no repiten el mismo dato en dos sitios y sus cifras cuadran entre sí.
-El filtro de una tabla encuentra sus filas aunque la opción venga escrita con otras mayúsculas.
-Un desplegable de mes, trimestre o región puede cambiar qué parte de la pantalla se ve, sin esperar al agente.
-Una tabla o una lista con título, o una pieza mal sangrada, ya no dejan fuera parte de la pantalla.
+El chat de Mac muestra las aprobaciones de sesiones externas y conserva sus decisiones al reabrir el chat.
+Las pausas por presupuesto o tokens muestran el límite alcanzado, el último hito y el paso pendiente.
+El chat muestra los hitos del encargo y la configuración efectiva antes de que responda el modelo.
+El modo Ahorro de GPT-6.2 Astra tiene en cuenta el tramo de contexto largo de la API.
