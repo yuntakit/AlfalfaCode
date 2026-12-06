@@ -44,6 +44,44 @@ public struct AgentEvent: Equatable, Sendable {
     /// El id PACAI del mensaje (`id_mensaje`) si salió antes a trozos (`partialMessage`): la conversación sustituye
     /// lo que pintó en vez de añadir otra respuesta. nil en `--stdio` v2 y en el historial.
     public var messageID: String? = nil
+    var approvalRecord: SavedApproval? = nil
+    var sessionNotice: SessionNotice? = nil
+}
+
+enum SessionNotice: String, Equatable, Sendable {
+    case pause = "Sesión en pausa"
+    case milestone = "Hito completado"
+    case settings = "Configuración del turno"
+}
+
+struct SavedApproval: Equatable, Sendable {
+    let id: String
+    let purpose: String
+    let tool: String
+    let reason: String
+    let scope: String
+    let result: String?
+    let client: String?
+
+    init?(_ value: Any?, purpose: String) {
+        guard let row = value as? [String: Any], let id = row["id"] as? String,
+              let tool = row["herramienta"] as? String, let reason = row["motivo"] as? String,
+              let scope = row["alcance"] as? String else { return nil }
+        self.id = id
+        self.purpose = purpose
+        self.tool = tool
+        self.reason = PermissionReason(rawValue: reason)?.title ?? reason
+        self.scope = scope
+        self.result = row["resultado"] as? String
+        self.client = row["cliente"] as? String
+    }
+
+    var rows: [InfoRow] {
+        var rows = [InfoRow("Acción", purpose), InfoRow("Herramienta", tool), InfoRow("Motivo", reason),
+                    InfoRow("Alcance", scope), InfoRow("Solicitud", id)]
+        if let client { rows.append(InfoRow("Resolvió", client)) }
+        return rows
+    }
 }
 
 /// Lo que lleva escrito el agente mientras escribe (PACAI, `message_delta` con el perfil `ui`): todo el texto hasta
@@ -165,15 +203,17 @@ public struct Compaction: Equatable, Sendable {
     public var summary: String
     /// Lo que pidió el usuario para el resumen (`/compactar instrucciones`).
     public var instructions: String?
+    public var threshold: Int?
 
     public init(state: State, reason: String, before: Int = 0, after: Int = 0, summary: String = "",
-                instructions: String? = nil) {
+                instructions: String? = nil, threshold: Int? = nil) {
         self.state = state
         self.reason = reason
         self.before = before
         self.after = after
         self.summary = summary
         self.instructions = instructions
+        self.threshold = threshold
     }
 }
 
@@ -1082,12 +1122,24 @@ public enum AlfalfaMessage: Equatable, Sendable {
     /// autorizar.
     static func agentEvent(_ row: [String: Any]) -> AgentEvent? {
         guard let role = row["rol"] as? String, let text = row["texto"] as? String else { return nil }
+        let notice: SessionNotice?
+        if row["pausa"] is [String: Any] {
+            notice = .pause
+        } else if row["hito"] is [String: Any] {
+            notice = .milestone
+        } else if row["configuracion"] is [String: Any] {
+            notice = .settings
+        } else {
+            notice = nil
+        }
         return AgentEvent(role: role, text: text, time: number(row["hora"]) ?? 0, turn: Self.text(row["turno"]),
                           priceWarning: PriceWarning.parse(row["tarifa"], text: text),
                           compaction: compaction(row["compactacion"]), tool: ToolInfo.parse(row["herramienta"]),
                           undo: UndoStep.parse(row["deshacer"], text: text), queueID: Self.text(row["id_cola"]),
                           importNotice: role == "system" ? ImportNotice.parse(row["importadas"], text: text) : nil,
-                          screens: ScreenUpdate.list(row["pantallas"]), messageID: Self.text(row["id_mensaje"]))
+                          screens: ScreenUpdate.list(row["pantallas"]), messageID: Self.text(row["id_mensaje"]),
+                          approvalRecord: SavedApproval(row["aprobacion_historial"], purpose: text),
+                          sessionNotice: notice)
     }
 
     /// Sólo los booleanos JSON: NSNumber también convertiría 0 y 1.
@@ -1189,7 +1241,8 @@ public enum AlfalfaMessage: Equatable, Sendable {
               let state = Compaction.State(rawValue: raw) else { return nil }
         return Compaction(state: state, reason: object["motivo"] as? String ?? "auto",
                           before: integer(object["antes"]) ?? 0, after: integer(object["despues"]) ?? 0,
-                          summary: object["resumen"] as? String ?? "", instructions: text(object["instrucciones"]))
+                          summary: object["resumen"] as? String ?? "", instructions: text(object["instrucciones"]),
+                          threshold: integer(object["umbral"]))
     }
 
     private static func outcome(_ object: [String: Any]) -> Outcome? {

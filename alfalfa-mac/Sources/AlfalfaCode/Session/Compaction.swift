@@ -52,6 +52,10 @@ struct CompactionMarker: View {
             }
             Text(compaction.summary).font(.system(size: 13)).foregroundStyle(Theme.secondary)
                 .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            if let threshold = compaction.threshold {
+                Text("Umbral automático de este turno: \(threshold.formatted()) tokens.")
+                    .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+            }
             Text("El historial completo sigue guardado; el modelo sigue desde este resumen.")
                 .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
         }

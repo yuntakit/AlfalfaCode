@@ -103,6 +103,11 @@ final class LiveSession: ObservableObject, Identifiable {
 
     func appendExternal(_ events: [AgentEvent]) { timeline.appendSaved(events) }
 
+    func updateExternalSettings(model: String?, effort: String?) {
+        if let model, model != self.model { self.model = model }
+        if let effort, effort != self.effort { self.effort = effort }
+    }
+
     func updateExternalTotals(tokens: Int, cost: Double?) { timeline.updateSavedTotals(tokens: tokens, cost: cost) }
 
     /// Pinta la conversación guardada y espera el mensaje que la continúe.
@@ -424,6 +429,7 @@ final class LiveSession: ObservableObject, Identifiable {
 
     /// Como /model en Codex: vale para el siguiente turno; el que está en marcha sigue igual.
     func change(model newModel: String? = nil, effort newEffort: String? = nil, mode newMode: String? = nil) {
+        guard !runningElsewhere else { return }
         let model = newModel.flatMap { $0 == self.model ? nil : $0 }
         let effort = newEffort.flatMap { $0 == self.effort ? nil : $0 }
         let mode = newMode.flatMap { $0 == self.mode ? nil : $0 }

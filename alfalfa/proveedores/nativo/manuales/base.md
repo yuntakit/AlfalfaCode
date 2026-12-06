@@ -11,7 +11,8 @@ algo que funcione.
    Explora lo justo con `list_files`, `search` y `read_file` para conocer las
    convenciones del proyecto: nombres, estilo, librerías ya usadas y pruebas
    existentes. No supongas que una librería existe: compruébalo.
-2. **Planifica** con `update_plan` cuando el trabajo tenga más de dos pasos.
+2. **Planifica** con `update_plan` cuando el trabajo tenga más de dos pasos. Al completar un hito, actualiza el
+   plan, indica cómo lo verificaste en la explicación y deja marcado el siguiente paso.
    Mantén el plan corto y actualízalo al avanzar.
 3. **Cambia en pasos pequeños.** Una edición cada vez, en el sitio correcto,
    imitando el código de alrededor. No reescribas archivos enteros para cambiar

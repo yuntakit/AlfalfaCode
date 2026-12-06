@@ -47,9 +47,10 @@ _SIN_CAMBIO = object()
 class PresupuestoAgotado(ValueError):
     """El turno se detiene: el gasto llegó al tope. `cual` es «sesion», «mes» o «tokens»."""
 
-    def __init__(self, texto, cual):
+    def __init__(self, texto, cual, datos=None):
         super().__init__(texto)
         self.cual = cual
+        self.datos = dict(datos or {}, agotado=cual)
 
 
 def importe(valor):
@@ -592,8 +593,12 @@ class Presupuesto:
         agotado = self.agotado(estimado, clave, tokens, en_dolares)
         if agotado:
             texto, cual = agotado
-            self._decir(texto, dict(self.estado(), agotado=cual))
-            raise PresupuestoAgotado(texto, cual)
+            estado = self.estado()
+            self._decir(texto, dict(estado, agotado=cual))
+            cifras = {k: estado[cual][k] for k in ('tope', 'gastado')}
+            if clave is not None:
+                cifras['estimado'] = tokens if cual == 'tokens' else estimado
+            raise PresupuestoAgotado(texto, cual, cifras)
         if estimado > 0:
             self._reservas[clave] = estimado
         if tokens > 0:

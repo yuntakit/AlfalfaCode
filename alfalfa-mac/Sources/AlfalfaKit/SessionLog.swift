@@ -26,7 +26,8 @@ public enum SessionLog {
             saved["compactacion"] = compaction
         }
         if let turn = row["turno"] as? String, !turn.isEmpty { saved["turno"] = turn }
-        for key in ["herramienta", "deshacer", "tarifa", "importadas"] {
+        for key in ["herramienta", "deshacer", "tarifa", "importadas", "aprobacion_historial",
+                    "pausa", "hito", "configuracion"] {
             if let value = row[key] as? [String: Any] { saved[key] = value }
         }
         return AlfalfaMessage.agentEvent(saved)

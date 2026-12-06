@@ -1958,6 +1958,8 @@ class NativeRuntime:
         if 'thinking' in (self.task.get('runtime_capabilities') or []):
             payload['think'] = False
         datos = {'estado': 'en_curso', 'motivo': reason}
+        if self.context_tokens:
+            datos['umbral'] = self._tope()
         if instructions:
             datos['instrucciones'] = instructions.strip()[:2000]
         self._compaction_event('Compactando el contexto (' + reason + ')…', datos)
@@ -3118,11 +3120,11 @@ class NativeRuntime:
                                              TIEMPO.get(self.task.get('effort'), 3600))
             session_deadline = min(session_deadline, time.monotonic() + deadline - time.time())
             self.save()
-        _, model, cliente = self._cliente(timeout)
-        # Con el tope ya alcanzado el mensaje no entra en el historial ni corren los hooks.
-        self._comprobar_presupuesto()
-        self._avisar_sin_precio()
+        proveedor, model, cliente = self._cliente(timeout)
         async with cliente as client:
+            # Con el tope alcanzado el mensaje no entra al modelo ni corren los hooks.
+            self._comprobar_presupuesto()
+            self._avisar_sin_precio()
             # inspect_image con el modelo de la sesión reutiliza este cliente.
             self._ollama = (client, model, session_deadline)
             info = await self.request(client, '/api/show', {'model':model},
@@ -3138,6 +3140,9 @@ class NativeRuntime:
             from ... import proveedores as _proveedores
             self.vision_del_turno = _proveedores.vision_de(info)
             context_tokens = self._ventana(model, info)
+            configuracion = getattr(self.manager, 'configuracion_turno', None)
+            if callable(configuracion):
+                configuracion(self.task, proveedor.id, model, self._tope(), self._modo_contexto())
             nube = self.task['runtime_cloud']
             system = self.system_instructions(model)
             if self.state['messages']:
@@ -3231,8 +3236,12 @@ class NativeRuntime:
                             await self.compact(client, model, session_deadline=session_deadline,
                                                **({'reason': due} if self.compaction == 'codex' else {}))
                             context = self.context()
+                        except presupuesto.PresupuestoAgotado:
+                            raise
                         except ValueError:
                             pass  # no hay historia vieja que resumir: se sigue igual
+                except presupuesto.PresupuestoAgotado:
+                    raise
                 except ValueError:
                     await self.compact(client,model,session_deadline=session_deadline)
                     context = self.context()

@@ -305,6 +305,14 @@ def temporal_manual(carpeta):
 _CARGAR_EQUIPO = object()
 
 
+def siguiente_del_plan(pasos):
+    for estado in ('in_progress', 'pending'):
+        paso = next((p['step'] for p in pasos if p['status'] == estado), None)
+        if paso is not None:
+            return paso
+    return None
+
+
 class TerminalManager:
     TERMINADAS = {'completed', 'failed', 'interrupted', 'blocked'}
 
@@ -731,28 +739,99 @@ class TerminalManager:
 
     def plan(self, task, pasos, explicacion=None):
         """`plan`: la lista de tareas del agente, como la de Codex; la app la enseña."""
+        if task is self.task:
+            hito = next((p['step'] for p in reversed(pasos) if p['status'] == 'completed'), None)
+            anterior = task.get('hito') or {}
+            if hito and hito != anterior.get('paso'):
+                siguiente = siguiente_del_plan(pasos)
+                datos = {'paso': hito, 'explicacion': explicacion, 'pendiente': siguiente}
+                from .tachado import tachar_textos
+                task['hito'] = tachar_textos(self.transport.clean(datos) if self.transport else datos)
+                texto = hito
+                if explicacion:
+                    texto += '\n' + explicacion
+                if siguiente:
+                    texto += '\nSiguiente paso: ' + siguiente
+                self._aviso_con_datos(task, texto, 'hito', datos)
         if self.transport:
             self.transport.emit('plan', pasos=[{'paso': p['step'], 'estado': p['status']} for p in pasos],
                                 **({'explicacion': explicacion} if explicacion else {}))
 
-    def _aviso_con_datos(self, task, text, campo, datos):
-        """Un aviso del sistema con datos para la app en `campo` (`compactacion`, `tarifa`, `importadas`): se apunta
-        en la transcripción y sale en el `evento`; sin transporte, sólo el texto."""
+    def _aviso_con_datos(self, task, text, campo, datos, *, emitir=True):
+        """Guarda un aviso con sus datos en la transcripción y, si corresponde, lo entrega al cliente."""
         if self.transport:
             text = self.transport.clean(text)
             datos = self.transport.clean(datos)
-        row = dict(role='system', text=text, time=time.time(), **{campo: datos})
+        from .tachado import tachar_textos
+        row = dict(role='system', text=tachar_textos(text), time=time.time(), **{campo: tachar_textos(datos)})
         if task.get('turno_actual'):
             row['turno'] = task['turno_actual']
         path = self.directory / (task['id'] + '.jsonl')
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, 'a') as stream:
             stream.write(json.dumps(row, ensure_ascii=False) + '\n')
+        if not emitir:
+            return
         if self.transport:
             self.transport.emit('evento', rol='system', texto=text, hora=row['time'], **{campo: datos},
                                 **({'turno': row['turno']} if 'turno' in row else {}))
         else:
             print('AlfalfaCode · system: ' + text, flush=True)
+
+    def aprobacion_pacai(self, datos):
+        """La app que sigue un proceso externo lee esta ficha; su cliente ya tiene el mensaje PACAI."""
+        try:
+            self._aviso_con_datos(self.task, datos['proposito'], 'aprobacion_historial', datos, emitir=False)
+        except OSError:
+            pass  # Si no se puede escribir el historial, el permiso se sigue pidiendo.
+
+    def configuracion_turno(self, task, proveedor, modelo, umbral, modo):
+        if task is not self.task:
+            return
+        from .presupuesto import dolares, miles
+        esfuerzo_sesion = task.get('effort')
+        esfuerzo = esfuerzo_sesion
+        if proveedor in ('openai', 'chatgpt'):
+            from .proveedores import openai
+            esfuerzo = openai.esfuerzo_para(esfuerzo_sesion, *openai.razonamiento(modelo))
+        elif proveedor == 'anthropic':
+            from .proveedores import anthropic
+            esfuerzo = anthropic.esfuerzo_para(modelo, esfuerzo_sesion, pensar=None)
+        datos = {'id': task['id'], 'proveedor': proveedor, 'modelo': modelo, 'esfuerzo': esfuerzo,
+                 'umbral': umbral, 'modo': modo, 'sesion': self.presupuesto.sesion, 'mes': self.presupuesto.mes,
+                 'tokens': self.presupuesto.tokens}
+        detalle = esfuerzo or 'no aplicable'
+        if esfuerzo != esfuerzo_sesion:
+            detalle += f' (solicitado: {esfuerzo_sesion})'
+        texto = (f"{proveedor} / {modelo} · Esfuerzo {detalle}\n"
+                 f"Sesión {datos['id']} · Contexto {modo} · Compactación automática a {miles(umbral)} tokens.\n"
+                 f"Topes de sesión: {dolares(datos['sesion']) if datos['sesion'] else 'sin tope en dólares'}, "
+                 f"{miles(datos['tokens']) + ' tokens' if datos['tokens'] else 'sin tope en tokens'}.")
+        if datos['mes']:
+            texto += ' Tope mensual: ' + dolares(datos['mes']) + '.'
+        self._aviso_con_datos(task, texto, 'configuracion', datos)
+
+    def _pausa_presupuesto(self, exc, rt):
+        datos = dict(exc.datos)
+        from .presupuesto import dolares, miles
+        pasos = rt.state.get('plan_pasos') or []
+        hito = self.task.get('hito')
+        if not hito:
+            ultimo = next((p['step'] for p in reversed(pasos) if p['status'] == 'completed'), None)
+            hito = {'paso': ultimo} if ultimo else None
+        datos['pendiente'] = siguiente_del_plan(pasos) or 'Retomar el turno desde el último estado guardado.'
+        texto = str(exc)
+        if datos.get('estimado') and datos['gastado'] >= datos['tope']:
+            formato = miles if exc.cual == 'tokens' else dolares
+            unidad = ' tokens' if exc.cual == 'tokens' else ''
+            texto += '\nEntrada estimada de la siguiente petición: ' + formato(datos['estimado']) + unidad + '.'
+        if hito:
+            datos['hito'] = hito
+            texto += '\nÚltimo hito guardado: ' + hito['paso']
+            if hito.get('explicacion'):
+                texto += '\n' + hito['explicacion']
+        texto += '\nAl reanudar: ' + datos['pendiente']
+        self._aviso_con_datos(self.task, texto, 'pausa', datos)
 
     def compaction_event(self, task, text, datos):
         """Como `event`, con los datos de la compactación (`compactacion`): la app pinta la
@@ -1311,6 +1390,7 @@ class TerminalManager:
         except PresupuestoAgotado as exc:
             # Un corte limpio, no un fallo: la sesión sigue lista para cuando suba el tope.
             self.task.update(status='blocked', summary=str(exc))
+            self._pausa_presupuesto(exc, rt)
             return 1
         except (ValueError, OSError, httpx.HTTPError) as exc:
             self.task.update(status='failed', summary=str(exc))

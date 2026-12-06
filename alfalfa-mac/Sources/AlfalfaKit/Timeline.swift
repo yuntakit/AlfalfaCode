@@ -284,6 +284,8 @@ public struct Timeline: Equatable, Sendable {
     /// El usuario ya escribió algo encima de la frase sugerida: no vuelve hasta el próximo cierre.
     public private(set) var suggestionDismissed = false
     private var counter = 0
+    private var savedApprovals: [String: Int] = [:]
+    private var pausedTurn: String?
     /// Por pantalla del perfil `ui`, el id del elemento que se puede usar.
     private var liveScreens: [String: Int] = [:]
     /// Lo que pintó cada respuesta que llega a trozos (`partialMessage`), por id del mensaje. Sigue aquí tras su
@@ -659,7 +661,8 @@ public struct Timeline: Equatable, Sendable {
                 status = .idle
             }
             // El resumen suele llegar ya como texto del agente: no se repite.
-            if !outcome.summary.isEmpty && outcome.exitCode != 0 && !showsAgentText(outcome.summary) {
+            let showedPause = pausedTurn != nil && pausedTurn == outcome.turn
+            if !showedPause && !outcome.summary.isEmpty && outcome.exitCode != 0 && !showsAgentText(outcome.summary) {
                 items.append(.notice(id: nextID(), text: BlockedSummary.readable(outcome.summary)))
             }
             if let wrapUp = outcome.wrapUp { appendWrapUp(wrapUp) }
@@ -780,6 +783,22 @@ public struct Timeline: Equatable, Sendable {
     }
 
     private mutating func apply(_ event: AgentEvent) {
+        if let approval = event.approvalRecord {
+            let id = savedApprovals[approval.id] ?? nextID()
+            let item = TimelineItem.info(id: id, title: approval.result ?? "Esperando aprobación", rows: approval.rows)
+            if let index = items.firstIndex(where: { $0.id == id }) {
+                items[index] = item
+            } else {
+                items.append(item)
+            }
+            savedApprovals[approval.id] = approval.result == nil ? id : nil
+            return
+        }
+        if let notice = event.sessionNotice {
+            if notice == .pause { pausedTurn = event.turn }
+            items.append(.info(id: nextID(), title: notice.rawValue, rows: [InfoRow("", event.text)]))
+            return
+        }
         if let undo = event.undo {
             addUndo(undo)
             return
@@ -913,7 +932,11 @@ public struct Timeline: Equatable, Sendable {
 
     /// Da por cortadas las llamadas que siguen sin resultado: el turno terminó o empezó otro.
     private mutating func closeOpenCalls() {
+        let pending = Set(savedApprovals.values)
         for index in items.indices {
+            if case let .info(id, title, rows) = items[index], pending.contains(id), title == "Esperando aprobación" {
+                items[index] = .info(id: id, title: "Aprobación sin respuesta registrada", rows: rows)
+            }
             guard case let .events(id, events) = items[index] else { continue }
             let open = ToolCalls.open(in: events)
             guard !open.isEmpty else { continue }

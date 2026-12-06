@@ -105,6 +105,8 @@ class TransportePacai(Transport):
         self.vistos: dict[str, dict] = {}
         self._retenidos: list[tuple[str, dict]] = []     # eventos v2 que esperan al saludo o al cierre de un turno
         self._cerrando: asyncio.Future | None = None
+        self._aprobaciones_historial: dict[str, dict] = {}
+        self._nombre_cliente = 'Cliente PACAI'
         self._diferidos: dict[str, dict] = {}            # permisos v2 aún sin soltar (¿los resuelve la política?)
         self._temporizadores: dict[str, asyncio.TimerHandle] = {}
         self._ocupado = False                            # hay una entrada en manos del motor hasta que cierra su turno
@@ -385,7 +387,39 @@ class TransportePacai(Transport):
             if ident in self.pending:
                 self.resolve(ident, False, self.t.motivo_rechazo or 'Sin ejecución activa')
             return
+        guardar = getattr(self.manager, 'aprobacion_pacai', None)
+        if guardar is not None:
+            peticion = mensajes[-1]
+            payload = peticion['payload']
+            alcances = ['Una vez']
+            if 'session' in payload['scopes']:
+                alcances.append('Sesión')
+            if campos.get('prefijo'):
+                alcances += ['Encargo', 'Siempre']
+            if isinstance(campos.get('sitio'), dict):
+                alcances.append('Proyecto')
+            datos = {'id': peticion['id'], 'proposito': str(campos.get('proposito') or 'Permiso')[:500],
+                     'herramienta': payload['name'], 'motivo': campos.get('motivo') or payload['reason'],
+                     'alcance': ', '.join(alcances)}
+            self._aprobaciones_historial[ident] = datos
+            guardar(datos)
         self._enviar_todo(mensajes)
+
+    def resolve(self, ident, approved, reason, session=False, site=None, always=False, job=False, denial=None):
+        super().resolve(ident, approved, reason, session=session, site=site, always=always, job=job, denial=denial)
+        datos = self._aprobaciones_historial.pop(ident, None)
+        if datos is None:
+            return
+        respondio = reason == 'Respuesta del cliente'
+        if respondio:
+            cierre = 'Aprobación concedida' if approved else 'Aprobación denegada'
+        else:
+            cierre = 'Aprobación caducada' if reason == 'Sin respuesta a tiempo' else 'Aprobación cancelada'
+        datos = dict(datos, resultado=cierre, cliente=self._nombre_cliente if respondio else 'Motor')
+        if approved:
+            datos['alcance'] = ('Siempre' if always else 'Encargo' if job else 'Proyecto' if site == 'proyecto'
+                                else 'Sesión' if session or site == 'sesion' else 'Una vez')
+        self.manager.aprobacion_pacai(datos)
 
     def _vigilar_caducidad(self, request_id: str) -> None:
         a = self.t.aprobacion(request_id)
@@ -553,6 +587,11 @@ class TransportePacai(Transport):
         if self.empezado:
             return self._error('invalid_message', 'Una sesión sólo se negocia una vez.', m['id'])
         self.emisor.sesion = m['session']
+        implementacion = p.get('implementation')
+        if isinstance(implementacion, dict):
+            nombre = str(implementacion.get('name') or '').strip()[:80]
+            if nombre:
+                self._nombre_cliente = nombre
         if 'resume_after_seq' in p:
             # La reanudación en red queda fuera: este proceso no retiene una sesión anterior.
             self._error('retention_expired', 'Este agente no retiene sesiones para reanudar.', m['id'])

@@ -454,9 +454,11 @@ class ChatGPT(Proveedor):
             nombre = fila.get('display_name')
             info = openai.mostrar(slug)
             vision = None if info.get('vision_conocida') is False else 'vision' in info['capabilities']
+            _, esfuerzos = openai.razonamiento(slug)
             modelos.append({'name': ID + '/' + slug, 'model': ID + '/' + slug, 'proveedor': ID,
                             'nombre': nombre if isinstance(nombre, str) and nombre else slug,
                             'ventana': info['model_info']['openai.context_length'],
-                            'vision': vision, **self._precio_api(slug),
+                            'vision': vision, 'herramientas': 'tools' in info['capabilities'],
+                            **({'esfuerzos': esfuerzos} if esfuerzos else {}), **self._precio_api(slug),
                             **self._tramo(slug, info['model_info']['openai.context_length'])})
         return modelos

@@ -45,6 +45,7 @@ struct ComposerToolbar: View {
         }
         .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Modelo")
         .help(changeHelp("Modelo de la sesión"))
+        .disabled(session.runningElsewhere)
     }
 
     private var effortMenu: some View {
@@ -63,6 +64,7 @@ struct ComposerToolbar: View {
         }
         .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Esfuerzo")
         .help(changeHelp("Esfuerzo de la sesión"))
+        .disabled(session.runningElsewhere)
     }
 
     private var groups: [(provider: String, names: [String])] {

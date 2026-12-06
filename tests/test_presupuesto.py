@@ -160,10 +160,11 @@ def test_el_turno_se_para_al_llegar_al_tope_de_la_sesion(tmp_path, monkeypatch):
     assert 'se agotó' in m.task['summary'] and '1,26 $ de 1,00 $' in m.task['summary']
     assert '--budget' in m.task['summary'] and 'Ajustes' in m.task['summary']
     salidas = eventos(salida)
-    # Un solo camino por aviso: la app pinta el 80 % del evento `presupuesto` y el corte del resumen
-    # del turno; ninguno de los dos llega además como `evento` de sistema.
-    textos = [e['texto'] for e in salidas if e['tipo'] == 'evento' and e['rol'] == 'system']
-    assert not any('Llevas' in t or 'se agotó' in t for t in textos)
+    # El aviso del 80 % se pinta desde el panel de presupuesto. El corte tiene su propia ficha en el chat.
+    sistema = [e for e in salidas if e['tipo'] == 'evento' and e['rol'] == 'system']
+    assert not any('Llevas' in e['texto'] for e in sistema)
+    pausa, = [e for e in sistema if 'se agotó' in e['texto']]
+    assert pausa['pausa']['agotado'] == 'sesion'
     transcripcion = (m.directory / (m.task['id'] + '.jsonl')).read_text()
     assert 'Llevas 0,84 $ de 1,00 $ del presupuesto de esta sesión (84 %)' in transcripcion
     avisos = [e for e in salidas if e['tipo'] == 'presupuesto']
@@ -316,10 +317,10 @@ def test_lo_que_gasta_un_subagente_cuenta_para_la_sesion(tmp_path, monkeypatch):
     assert s.m.task['coste_usd'] == pytest.approx(3 * (100_000 * 4 + 10 * 20) / 1e6)
     sub = s.m.subagentes.agentes['a1']
     assert sub.estado == 'fallido' and 'se agotó' in sub.error
-    # El corte se dice en el resumen del turno de la sesión, no como evento suelto.
+    # Sólo se registra la pausa cuando el turno principal queda bloqueado.
     assert s.m.task['summary'].startswith('El presupuesto de esta sesión se agotó')
-    assert not any(e['tipo'] == 'evento' and e.get('rol') == 'system' and 'se agotó' in e.get('texto', '')
-                   and not e['texto'].startswith('Subagente') for e in eventos(s.salida))
+    pausa, = [e for e in eventos(s.salida) if 'pausa' in e]
+    assert pausa['pausa']['agotado'] == 'sesion'
 
 
 # ---------------------------------------------------------------- --stdio
@@ -369,7 +370,12 @@ def test_corta_por_lo_que_costara_la_siguiente_peticion(tmp_path, monkeypatch):
     proyecto(tmp_path, monkeypatch)
     claude = Claude()
     m = opus_con_tope(tmp_path, claude, '5', monkeypatch, gastado=4.8)
+    monkeypatch.setenv('ALFALFA_HOME', str(tmp_path / 'home'))
     assert correr(m, 'Revisa esto: ' + 'x' * 400_000) == 1
+    from alfalfa.stdio import history
+    pausa, = [e['pausa'] for e in history(m.task['id'])['eventos'] if 'pausa' in e]
+    assert (pausa['agotado'], pausa['gastado'], pausa['tope']) == ('sesion', 4.8, 5.0)
+    assert 0.4 <= pausa['estimado'] < 0.5
     assert claude.peticiones == 0
     assert 'no alcanza para la siguiente petición' in m.task['summary']
     assert '4,80 $ de 5,00 $' in m.task['summary'] and 'su entrada costaría unos 0,4' in m.task['summary']

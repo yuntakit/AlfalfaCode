@@ -98,6 +98,16 @@ def razonamiento(modelo):
     return (True if _RAZONA.match(str(modelo or '')) else None), None
 
 
+def esfuerzo_para(esfuerzo, razona, admitidos, pensar=None):
+    """El valor que se envía a Responses; None si el modelo no admite razonamiento."""
+    if razona is False:
+        return None
+    if pensar is False:
+        return elegir_esfuerzo(admitidos, 'minimal') if admitidos and 'none' not in admitidos else 'none'
+    nivel = ESFUERZOS.get(esfuerzo, 'medium')
+    return elegir_esfuerzo(admitidos, nivel) if admitidos else nivel
+
+
 def traducir_peticion(payload, esfuerzo=None, identificador=None, razona=None, admitidos=None):
     """El cuerpo de `/v1/responses` para un `/api/chat` de Ollama.
 
@@ -171,20 +181,9 @@ def traducir_peticion(payload, esfuerzo=None, identificador=None, razona=None, a
     opciones = payload.get('options') or {}
     if isinstance(opciones.get('num_predict'), int) and opciones['num_predict'] > 0:
         cuerpo['max_output_tokens'] = opciones['num_predict']
-    # Los modelos que razonan no admiten temperature ni top_p: no se mandan.
-    if razona is False:
-        pass
-    elif admitidos:
-        if payload.get('think') is False:
-            nivel = 'none' if 'none' in admitidos else elegir_esfuerzo(admitidos, 'minimal')
-        else:
-            nivel = elegir_esfuerzo(admitidos, ESFUERZOS.get(esfuerzo, 'medium'))
-        if nivel:
-            cuerpo['reasoning'] = {'effort': nivel, **({} if nivel == 'none' else {'summary': 'auto'})}
-    elif payload.get('think') is False:
-        cuerpo['reasoning'] = {'effort': 'none'}
-    else:
-        cuerpo['reasoning'] = {'effort': ESFUERZOS.get(esfuerzo, 'medium'), 'summary': 'auto'}
+    nivel = esfuerzo_para(esfuerzo, razona, admitidos, payload.get('think'))
+    if nivel is not None:
+        cuerpo['reasoning'] = {'effort': nivel, **({} if nivel == 'none' else {'summary': 'auto'})}
     formato = payload.get('format')
     if formato == 'json':
         cuerpo['text'] = {'format': {'type': 'json_object'}}

@@ -1462,6 +1462,9 @@ def history(ident):
                 if row['compactacion'].get('estado') == 'en_curso':
                     continue  # Sólo interesa cómo acabó.
                 evento['compactacion'] = row['compactacion']
+            for campo in ('aprobacion_historial', 'pausa', 'hito', 'configuracion'):
+                if isinstance(row.get(campo), dict):
+                    evento[campo] = row[campo]
             if row.get('turno'):
                 evento['turno'] = row['turno']
             if isinstance(row.get('herramienta'), dict):

@@ -293,7 +293,10 @@ final class AppModel: ObservableObject {
                 let wasRunning = session.runningElsewhere
                 session.runningElsewhere = summary.isRunningElsewhere
                 session.externalWait = summary.waiting
-                if session.runningElsewhere { session.updateExternalTotals(tokens: summary.tokens, cost: summary.cost) }
+                if wasRunning || session.runningElsewhere {
+                    session.updateExternalSettings(model: summary.model, effort: summary.effort)
+                    session.updateExternalTotals(tokens: summary.tokens, cost: summary.cost)
+                }
                 // Los pasos llegan por la transcripción (`followExternal`). El historial entero, sólo al empezar o
                 // terminar fuera (para ver el final y poder continuarla) o si se perdió el hilo de la transcripción.
                 if wasRunning != session.runningElsewhere || (session.runningElsewhere && session.externalLog == nil) {
@@ -702,6 +705,7 @@ final class AppModel: ObservableObject {
                 }
                 session.restore(timeline,
                                 launcher: launcher, resumable: resumable)
+                followExternal(id)
                 historyError[id] = nil
                 return
             }

@@ -150,7 +150,7 @@ def test_catalogo_usa_los_modelos_visibles_de_la_cuenta(almacen, monkeypatch):
     fila, = proveedor.modelos()
     assert modelo == MODELO and fila['name'] == 'chatgpt/' + MODELO and proveedor.precio(modelo) is None
     # El tramo de la API decide cuándo compactar, sin que el plan parezca cobrar por token.
-    assert 'precio' not in fila
+    assert 'precio' not in fila and fila['herramientas']
 
 
 def test_el_plan_compacta_por_el_tramo_de_la_api_sin_cobrar_por_token(monkeypatch):
@@ -171,4 +171,5 @@ def test_el_plan_compacta_por_el_tramo_de_la_api_sin_cobrar_por_token(monkeypatc
     # Un catálogo que aún no trae el modelo: la tabla propia. Un modelo que nadie describe: sin inventar tramo.
     fichas.clear()
     assert plan.tarifa('gpt-6.2-sol') == esperada and plan.precio_de_referencia('gpt-6.2-sol') is None
+    assert plan.tarifa('gpt-6.2-astra') == esperada
     assert plan.tarifa('gpt-desconocido') is None

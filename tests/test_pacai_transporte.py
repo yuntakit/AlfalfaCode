@@ -7,7 +7,8 @@ from unittest.mock import Mock
 import pytest
 
 from alfalfa.pacai.transporte import COMANDOS
-from alfalfa.stdio import Transport
+from alfalfa.stdio import Transport, history
+from alfalfa.terminal import TerminalManager
 from tests.pacai_comun import (
     SESION,
     Cliente,
@@ -340,6 +341,70 @@ async def pedir(c, argv=('touch', 'x'), **extra):
 def responder(c, peticion, decision='approved', scope='once', **cambios):
     payload = {'decision': decision, **({'scope': scope} if decision == 'approved' else {})}
     return c.enviar('approval_result', payload, reply_to=peticion['id'], **cambios)
+
+
+@pytest.mark.parametrize('decision, alcance, resultado', [
+    ('approved', 'session', 'Aprobación concedida'),
+    ('denied', 'once', 'Aprobación denegada'),
+])
+async def test_aprobacion_externa_se_guarda_mientras_espera_y_al_resolver(tmp_path, monkeypatch,
+                                                                           decision, alcance, resultado):
+    project = tmp_path / 'proyecto'
+    project.mkdir()
+    monkeypatch.chdir(project)
+    monkeypatch.setenv('ALFALFA_HOME', str(tmp_path / 'alfalfa'))
+    c = Cliente()
+    m = TerminalManager('Probar PACAI', transport=c.t)
+    c.t.conectar(m)
+    m.save()
+    try:
+        c.hello['implementation'] = {'name': 'Cliente de prueba'}
+        await abrir(c)
+        tarea, peticion = await pedir(c, para_sesion=True)
+        ident = m.task['id']
+
+        def fichas():
+            return [f['aprobacion_historial'] for f in history(ident)['eventos'] if 'aprobacion_historial' in f]
+
+        pendiente, = fichas()
+        assert pendiente['id'] == peticion['id']
+        assert pendiente['herramienta'] == 'run_command' and pendiente['alcance'] == 'Una vez, Sesión'
+        assert 'resultado' not in pendiente and 'argv' not in pendiente
+        responder(c, peticion, decision, scope=alcance)
+        if decision == 'approved':
+            assert await tarea == 'sesion'
+        else:
+            with pytest.raises(ValueError, match='rechazado'):
+                await tarea
+        resuelta = fichas()[-1]
+        assert (resuelta['id'], resuelta['resultado'], resuelta['cliente']) == (
+            peticion['id'], resultado, 'Cliente de prueba')
+        assert resuelta['alcance'] == ('Sesión' if decision == 'approved' else pendiente['alcance'])
+        assert codigo(responder(c, peticion, 'denied')) == 'unknown_approval'
+        assert len(fichas()) == 2
+    finally:
+        m.close()
+
+
+@pytest.mark.parametrize('extensiones', [(), ('alfalfa',)])
+async def test_el_cliente_recibe_la_configuracion_y_la_pausa_sin_cambiar_el_nucleo(extensiones):
+    c = Cliente(extensiones=extensiones)
+    await abrir(c)
+    c.t.emit('evento', rol='system', texto='openai / gpt-6.2-astra',
+             configuracion={'proveedor': 'openai', 'modelo': 'gpt-6.2-astra', 'esfuerzo': 'max', 'umbral': 630000})
+    c.t.emit('evento', rol='system', texto='900 de 1000 tokens. Siguiente petición: 150.',
+             pausa={'agotado': 'tokens', 'gastado': 900, 'tope': 1000, 'estimado': 150})
+    await cerrar(c, 'blocked')
+    if extensiones:
+        settings, pause = [m['payload'] for m in c.del_agente('alfalfa.notice')]
+        assert settings['configuration'] == {
+            'provider': 'openai', 'model': 'gpt-6.2-astra', 'effort': 'max', 'threshold': 630000,
+        }
+        assert pause['pause'] == {'exhausted': 'tokens', 'spent': 900, 'cap': 1000, 'estimated': 150}
+    else:
+        assert len(c.del_agente('message_end')) == 2
+    assert c.del_agente('run_finished')[-1]['payload']['outcome'] == 'blocked'
+    c.comprobar()
 
 
 async def test_la_peticion_lleva_el_digest_de_los_argumentos_y_sus_campos_obligatorios():

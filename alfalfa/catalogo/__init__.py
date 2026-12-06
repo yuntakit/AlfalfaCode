@@ -55,7 +55,10 @@ DESDE_200K = 200_000
 TARIFAS_PROPIAS = {
     ('openai', 'gpt-6-luna'): {'desde': 272_000, 'entrada': 2.0, 'salida': 1.5},
     ('openai', 'gpt-6.1-sol'): {'desde': 272_000, 'entrada': 2.0, 'salida': 1.5},
+    # https://developers.openai.com/api/docs/models/gpt-6.2-sol
     ('openai', 'gpt-6.2-sol'): {'desde': 272_000, 'entrada': 2.0, 'salida': 1.5},
+    # https://developers.openai.com/api/docs/models/gpt-6.2-astra
+    ('openai', 'gpt-6.2-astra'): {'desde': 272_000, 'entrada': 2.0, 'salida': 1.5},
     ('anthropic', 'claude-haiku-5-5'): {'desde': 100_000, 'entrada': 5.0, 'salida': 5.0},
 }
 

@@ -77,6 +77,60 @@ final class SessionLogTests: XCTestCase {
         XCTAssertEqual(tail.read(), .restart)
     }
 
+    func testAnExternalApprovalUpdatesInPlaceAndSurvivesReopening() throws {
+        let url = folder.appendingPathComponent("session.jsonl")
+        let request = ["id": "m_approval", "herramienta": "run_command", "motivo": "modo", "alcance": "Una vez, Sesión"]
+        let pendingRow: [String: Any] = ["text": "Compilar", "time": 1, "aprobacion_historial": request]
+        let pending = try XCTUnwrap(SessionLog.event(fromLine: line(pendingRow)))
+        var timeline = Timeline(history: [pending], wrapUp: nil, running: true)
+        guard case let .info(id, title, _) = try XCTUnwrap(timeline.items.first) else { return XCTFail() }
+        XCTAssertEqual(title, "Esperando aprobación")
+        XCTAssertTrue(timeline.pendingPermissions.isEmpty)
+
+        var resolved = request
+        resolved["resultado"] = "Aprobación concedida"
+        resolved["alcance"] = "Sesión"
+        resolved["cliente"] = "Cliente de prueba"
+        let resolvedRow: [String: Any] = ["text": "Compilar", "time": 2, "aprobacion_historial": resolved]
+        let tail = SessionLogTail(url: url, offset: 0, after: 1)
+        try append(line(pendingRow) + line(resolvedRow), to: url)
+        guard case let .events(events) = tail.read() else { return XCTFail() }
+        XCTAssertEqual(events.count, 1)
+        timeline.appendSaved(events)
+
+        let reopened = Timeline(history: [pending] + events, wrapUp: nil)
+        XCTAssertEqual(timeline.items, reopened.items)
+        XCTAssertEqual(reopened.items.count, 1)
+        guard case let .info(resolvedID, resolvedTitle, rows) = try XCTUnwrap(reopened.items.first) else {
+            return XCTFail()
+        }
+        XCTAssertEqual(resolvedID, id)
+        XCTAssertEqual(resolvedTitle, "Aprobación concedida")
+        XCTAssertTrue(rows.contains(InfoRow("Resolvió", "Cliente de prueba")))
+        XCTAssertTrue(rows.contains(InfoRow("Alcance", "Sesión")))
+    }
+
+    func testThePauseAndMilestoneStayVisibleOutsideTheToolLog() throws {
+        let milestone = try XCTUnwrap(SessionLog.event(fromLine: line([
+            "text": "Mapa verificado", "time": 1, "hito": ["paso": "Mapa"]
+        ])))
+        let pause = try XCTUnwrap(SessionLog.event(fromLine: line([
+            "text": "900 de 1.000 tokens. Siguiente petición: 150.",
+            "time": 2, "turno": "t1", "pausa": ["agotado": "tokens", "gastado": 900, "tope": 1000, "estimado": 150]
+        ])))
+        let timeline = Timeline(history: [milestone, pause], wrapUp: nil)
+        XCTAssertEqual(timeline.items, [
+            .info(id: 1, title: "Hito completado", rows: [InfoRow("", milestone.text)]),
+            .info(id: 2, title: "Sesión en pausa", rows: [InfoRow("", pause.text)]),
+        ])
+        var live = Timeline()
+        live.apply(.event(milestone))
+        live.apply(.event(pause))
+        live.apply(.turnFinished(Outcome(state: "blocked", summary: pause.text, exitCode: 1, tokens: 900, turn: "t1")))
+        XCTAssertEqual(live.items, timeline.items)
+        XCTAssertEqual(live.status, .blocked)
+    }
+
     func testARunningSessionKeepsItsOpenToolUntilItsEndArrives() {
         let start = AgentEvent(role: "tool", text: "Inicio read_file", time: 2,
                                tool: ToolInfo.parse(["nombre": "read_file", "fase": "inicio", "descripcion": "Leer x"]))

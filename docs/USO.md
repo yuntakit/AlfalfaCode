@@ -363,8 +363,8 @@ petición. `--token-budget TOKENS` (`50M`, `500K`… o `ALFALFA_TOPE_TOKENS`; en
 `presupuesto`, `"tokens":50000000`; en `alfalfa.set_budget`, `tokens`) pone el tope en tokens de la sesión, con
 sus subagentes y la caché incluida: frena también a los modelos de un plan, que no tienen
 precio. Avisa a la mitad y al 80 %, con `aviso: "tokens"` y también como `evento` `system`,
-para que lo vea cualquier cliente; sin tope, avisa cada 10 millones. El turno termina con `estado: "blocked"` y el motivo en `resumen`, que es el
-único texto del corte. También lleva `cache` si la hay.
+para que lo vea cualquier cliente; sin tope, avisa cada 10 millones. El turno termina con `estado: "blocked"` y el motivo en `resumen`. La misma pausa queda en la conversación con sus cifras y el punto de reanudación.
+El cierre también lleva `cache` si la hay.
 
 Proveedores (las claves y el código se leen por la entrada estándar, nunca en los
 argumentos):
@@ -710,6 +710,24 @@ como un `input` con un solo bloque `structured` cuyo `schema` es la orden (`alfa
 `alfalfa.jobs_command`, con `data` como su payload). Si el motor pone el trabajo en marcha, ese `input` abre una
 ejecución raíz que dura lo que él: sus permisos son `approval_request` de esa ejecución. Un `input` que llega
 mientras corre no espera: el motor para el trabajo y abre el turno, como en v2.
+
+### Aprobaciones, pausas y avance en el historial
+
+Al abrir en Mac una sesión lanzada por otro cliente PACAI, la conversación
+muestra su solicitud de aprobación y la actualiza en el mismo lugar cuando el
+cliente original responde. Si el cliente declara su nombre en
+`hello.implementation.name`, queda junto a la decisión y el alcance aplicado.
+
+La configuración del turno aparece antes de la inferencia. Los hitos usan los
+pasos completados en `update_plan`: la explicación puede indicar cómo se
+verificó y el plan señala qué sigue. Una pausa por presupuesto o tokens queda
+en la conversación con el uso, el tope, la estimación si la hay y el paso
+pendiente. La compactación conserva su propio registro y umbral.
+
+En `--historial --json`, estos datos aparecen en `aprobacion_historial`, `pausa`,
+`hito` y `configuracion` dentro de los eventos. En `alfalfa.notice` viajan
+`pause`, `milestone` y `configuration`. El cliente PACAI que abre la ejecución
+sigue respondiendo al `approval_request` del núcleo.
 
 ### Reglas que PACAI exige
 
