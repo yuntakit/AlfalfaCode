@@ -1,4 +1,5 @@
-El chat de Mac muestra las aprobaciones de sesiones externas y conserva sus decisiones al reabrir el chat.
-Las pausas por presupuesto o tokens muestran el límite alcanzado, el último hito y el paso pendiente.
-El chat muestra los hitos del encargo y la configuración efectiva antes de que responda el modelo.
-El modo Ahorro de GPT-6.2 Astra tiene en cuenta el tramo de contexto largo de la API.
+Cada llamada a un servidor MCP pide un solo permiso, y «para la sesión» ya no vuelve a preguntar en los servidores locales.
+Con "salida_confiable" en mcp.json y --approve al lanzar, un bucle con un servidor local puede trabajar sin que nadie mire.
+--mcp y --light-context reducen el contexto inicial, y al empezar se ve cuántos tokens van en cada parte.
+El modelo recibe un aviso al acercarse al tope de gasto o de pasos; --max-steps cambia el tope de pasos y, al agotarlo, la sesión se reanuda sin perder nada.
+Deshacer ya no bloquea en carpetas grandes sin git, y los servidores MCP arrancan solo cuando hacen falta.
