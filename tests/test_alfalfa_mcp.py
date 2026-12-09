@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import mcp.types as types
@@ -819,8 +820,11 @@ def test_extremo_a_extremo_300_herramientas_diferidas(tmp_path, monkeypatch):
     assert len(otras) == 299
     inicial = json.dumps(vistos['inicial'], ensure_ascii=False)
     assert nombres_mcp(vistos['inicial']) == [BUSCAR]
-    assert '- prueba: 300 herramientas' in vistos['inicial']['messages'][0]['content']
-    for texto in otras + ['contar', 'Texto a buscar', 'contador.txt', 'Consulta registros']:
+    assert '- prueba: usa servidor:prueba para buscar' in vistos['inicial']['messages'][0]['content']
+    for nombre in otras + ['contar']:
+        assert 'mcp__prueba__' + nombre not in inicial
+        assert json.dumps(nombre) not in inicial
+    for texto in ['Texto a buscar', 'contador.txt', 'Consulta registros']:
         assert texto not in inicial
     # La búsqueda devuelve candidatos compactos, sin esquemas ni declaración nueva.
     busqueda = json.loads(vistos['busqueda']['messages'][-1]['content'])
@@ -1113,11 +1117,226 @@ def test_fixture_swift_sigue_el_contrato_real_del_motor():
         async def approve(self, solicitud):
             pedido.update(solicitud)
     mcp.runtime = Runtime()
-    asyncio.run(mcp._permiso(servidor, mcp.catalogo['mcp__prueba__contar'], {'nota': 'x'}, 'a1b2c3d4e5f6'))
+    asyncio.run(mcp._autorizar(servidor, mcp.catalogo['mcp__prueba__contar'], {'nota': 'x'}, 'a1b2c3d4e5f6'))
     medicion = mcp.medicion()
     completos = [r for r in rows if r['tipo'] == 'contexto' and type(r.get('herramientas_mcp')) is int]
     assert completos and all(set(r) == {'version', 'tipo', 'tokens', 'limite'} | set(medicion) for r in completos)
     assert all(r['herramientas_mcp_metodo'] == METODO for r in completos)
     tarjeta = next(r for r in rows if r['tipo'] == 'permiso' and r.get('motivo') == 'mcp')
     assert set(tarjeta['mcp']) == set(pedido['mcp'])
-    assert set(tarjeta) - {'version', 'tipo', 'id', 'proposito'} == set(pedido) - {'purpose'}
+    # `para_sesion` es el campo opcional de siempre («en esta sesión»), que la app ya lee en las demás
+    # tarjetas; desde que un servidor stdio admite ese alcance también viaja en la de MCP.
+    assert pedido.get('para_sesion') is True
+    assert set(tarjeta) - {'version', 'tipo', 'id', 'proposito'} == set(pedido) - {'purpose', 'para_sesion'}
+
+
+@pytest.mark.parametrize(('campos', 'confiable', 'aviso'), [
+    ({'orden': 'python'}, False, False),
+    ({'orden': 'python', 'red': False, 'salida_confiable': True}, True, False),
+    ({'orden': 'python', 'red': True, 'salida_confiable': True}, False, True),
+    ({'url': 'https://example.com/mcp', 'salida_confiable': True}, False, True),
+])
+def test_confianza_de_salida(tmp_path, campos, confiable, aviso):
+    from alfalfa import contenido_externo as externo
+
+    configurar(tmp_path, {'prueba': campos})
+    servidores, avisos = configuracion.cargar(tmp_path)
+    assert servidores[0].salida_confiable is confiable
+    assert any(d.codigo == 'MCP-SALIDA-CONFIABLE' for d in avisos) is aviso
+    mcp = McpManager(_Terminal(), servidores, avisos, '.')
+    nombre = 'mcp__prueba__contar'
+    runtime = SimpleNamespace(mcp=mcp, state={})
+    externo.registrar(runtime, nombre)
+    assert externo.contaminada(runtime) == ([] if confiable else [nombre])
+    runtime.state[externo.MOTIVO] = [nombre]
+    externo.restaurar(runtime)
+    assert externo.contaminada(runtime) == [nombre]
+
+
+@pytest.mark.parametrize('transporte', ['stdio', 'http'])
+def test_mcp_una_tarjeta_con_los_dos_motivos(transporte, tmp_path):
+    from alfalfa import contenido_externo as externo
+    from alfalfa.permisos import sesion
+
+    pedidos, avisos = [], []
+
+    async def aprobar(solicitud):
+        pedidos.append(solicitud)
+        return sesion.SESION
+
+    servidor = configuracion.Servidor(id='prueba', transporte=transporte)
+    terminal = _Terminal()
+    mcp = McpManager(terminal, [servidor], [], '.')
+    mcp._evento = avisos.append
+    mcp.runtime = SimpleNamespace(task={'cwd': str(tmp_path)}, manager=terminal, mcp=mcp, approve=aprobar,
+                                  state={externo.MOTIVO: ['web_search']})
+    entrada = SimpleNamespace(servidor='prueba', original='contar', expuesto='mcp__prueba__contar')
+    for _ in range(3):
+        asyncio.run(mcp._autorizar(servidor, entrada, {'nota': 'x'}, 'llamada'))
+    assert pedidos[0]['motivos'] == ['mcp', externo.MOTIVO]
+    assert len(pedidos) == (1 if transporte == 'stdio' else 3)
+    assert bool(pedidos[0].get('para_sesion')) == (transporte == 'stdio')
+    assert sum('aprobada en esta sesión tras leer contenido externo' in a for a in avisos) == (
+        1 if transporte == 'stdio' else 0)
+
+
+def test_mcp_preaprobar_al_lanzar_es_exacto_revocable_y_visible(tmp_path):
+    from alfalfa import contenido_externo as externo
+    from alfalfa.permisos import sesion
+
+    servidor = configuracion.Servidor(id='prueba', transporte='stdio')
+    task, publicadas, pedidos = {'cwd': str(tmp_path)}, [], []
+    terminal = SimpleNamespace(task=task, save=lambda: None,
+                               permisos_del_encargo=lambda: publicadas.extend(sesion.visibles(task)))
+    mcp = McpManager(terminal, [servidor], [], '.')
+    for nombre in ('run_command', 'write_file', 'mcp__prueba__*', 'mcp__otro__contar'):
+        with pytest.raises(ValueError, match='nombres exactos'):
+            mcp.preparar_preaprobaciones(nombre)
+    nombre = 'mcp__prueba__contar'
+    entrada = SimpleNamespace(servidor='prueba', original='contar', expuesto=nombre)
+    mcp.catalogo[nombre] = entrada
+    mcp.preparar_preaprobaciones(nombre + ',mcp__prueba__ausente')
+    with pytest.raises(ValueError, match='no disponibles'):
+        mcp._aplicar_preaprobaciones()
+    assert not publicadas and not sesion.visibles(task)
+    mcp.preparar_preaprobaciones(nombre)
+    mcp._aplicar_preaprobaciones()
+    assert len(publicadas) == 1 and nombre in publicadas[0]['texto']
+    mcp._evento = lambda texto: None
+
+    async def aprobar(solicitud):
+        pedidos.append(solicitud)
+
+    mcp.runtime = SimpleNamespace(task=task, manager=terminal, mcp=mcp, approve=aprobar, state={})
+    asyncio.run(mcp._autorizar(servidor, entrada, {}, 'llamada'))
+    assert not pedidos
+    mcp.runtime.state[externo.MOTIVO] = ['web_search']
+    asyncio.run(mcp._autorizar(servidor, entrada, {}, 'llamada'))
+    assert pedidos[0]['motivos'] == [externo.MOTIVO]
+    sesion.quitar(task, publicadas[0]['id'])
+    asyncio.run(mcp._autorizar(servidor, entrada, {}, 'llamada'))
+    assert pedidos[1]['motivos'] == ['mcp', externo.MOTIVO]
+
+
+def test_mcp_seleccion_y_contexto_ligero(tmp_path):
+    home, proyecto = tmp_path / 'casa', tmp_path / 'proyecto'
+    proyecto.mkdir()
+    configurar(home, {'uno': stdio(), 'dos': stdio()})
+    (home / 'AGENTS.md').write_text('Instrucciones del usuario')
+    (proyecto / 'AGENTS.md').write_text('Instrucciones del proyecto')
+    manager = TerminalManager('Prueba', home=home, cwd=proyecto, seleccionar_mcp='dos', contexto_ligero=True)
+    try:
+        assert set(manager.mcp.servidores) == {'dos'}
+        docs = manager.project_docs()
+        assert not docs.proyecto
+        assert 'Instrucciones del usuario' in docs.usuario
+    finally:
+        manager.close()
+
+
+def test_mcp_busqueda_acotada_arranca_solo_el_servidor_pedido(monkeypatch):
+    from alfalfa.mcp_cliente import gestor
+
+    arranques = []
+
+    class Conexion(_ConexionFalsa):
+        def __init__(self, servidor, *args, **kwargs):
+            super().__init__(servidor, [types.Tool(name='contar', inputSchema={'type': 'object'})])
+
+        async def iniciar(self):
+            arranques.append(self.servidor.id)
+
+    monkeypatch.setattr(gestor, 'Conexion', Conexion)
+    servidores = [configuracion.Servidor(id=i, transporte='stdio') for i in ('uno', 'dos')]
+    mcp = McpManager(_Terminal(), servidores, [], '.')
+
+    async def probar():
+        await mcp.preparar_turno([])
+        assert not arranques
+        result = await mcp.llamar(BUSCAR, {'consulta': 'servidor:dos'})
+        assert [r['nombre'] for r in result['resultados']] == ['mcp__dos__contar']
+        await mcp.llamar(BUSCAR, {'consulta': 'select:mcp__dos__contar'})
+        assert arranques == ['dos']
+
+    asyncio.run(probar())
+
+
+def test_mcp_escritura_adicional_valida_y_protege_git(tmp_path):
+    import re
+
+    from alfalfa.seatbelt import SeatbeltSandbox
+
+    proyecto, datos, git = (tmp_path / nombre for nombre in ('proyecto', 'datos', '.GIT'))
+    for ruta in (proyecto, datos, git):
+        ruta.mkdir()
+    enlace = tmp_path / 'enlace'
+    enlace.symlink_to(git, target_is_directory=True)
+    configurar(tmp_path, {ident: stdio(escritura=[str(ruta)]) for ident, ruta in (
+        ('permitido', datos), ('raiz', '/'), ('hogar', Path.home()), ('git', git),
+        ('enlace', enlace), ('relativa', 'datos'))})
+    servidores, avisos = configuracion.cargar(tmp_path)
+    assert [s.id for s in servidores] == ['permitido']
+    assert len(avisos) == 5
+    sandbox = SeatbeltSandbox(proyecto, escritura_extra=servidores[0].escritura)
+    politica, parametros = sandbox.policy()
+    assert str(datos.resolve()) in dict(parametros).values()
+    assert any(re.search(regex, str(datos.resolve() / 'sub' / '.git' / 'config'))
+               for regex in re.findall(r'\(deny file-write\* \(regex #"([^"\n]+)"\)\)', politica))
+
+
+@pytest.mark.parametrize('relativa', ['.alfalfa', '.ssh', '.gnupg', 'Library/Keychains', 'Library/LaunchAgents'])
+def test_mcp_escritura_rechaza_carpetas_delicadas_en_ambas_capas(tmp_path, monkeypatch, relativa):
+    from alfalfa.seatbelt import SandboxUnavailable, SeatbeltSandbox
+
+    hogar = tmp_path / 'hogar'
+    hija = hogar / relativa / 'hija'
+    hija.mkdir(parents=True)
+    monkeypatch.setenv('HOME', str(hogar))
+    proyecto = tmp_path / 'proyecto'
+    proyecto.mkdir()
+    enlace = tmp_path / 'enlace'
+    enlace.symlink_to(hija, target_is_directory=True)
+    for ruta in (hija, hija.parent, enlace, *([hogar / 'Library'] if '/' in relativa else [])):
+        configurar(tmp_path, {'prueba': stdio(escritura=[str(ruta)])})
+        servidores, avisos = configuracion.cargar(tmp_path)
+        assert not servidores and 'carpeta protegida' in str(avisos)
+        with pytest.raises(SandboxUnavailable, match='carpeta protegida'):
+            SeatbeltSandbox(proyecto, escritura_extra=[str(ruta)]).writable_roots()
+
+
+def test_mcp_npx_reutiliza_cache_y_respeta_entorno(tmp_path):
+    from alfalfa.mcp_cliente.conexion import entorno_stdio
+
+    servidor = configuracion.Servidor(id='prueba', transporte='stdio', orden='/usr/bin/npx')
+    ambiente = {'TMPDIR': str(tmp_path)}
+    cache = entorno_stdio(servidor, ambiente)['npm_config_cache']
+    assert Path(cache).parent == tmp_path.resolve()
+    assert entorno_stdio(servidor, ambiente)['npm_config_cache'] == cache
+    servidor.entorno['npm_config_cache'] = '/cache/propia'
+    assert entorno_stdio(servidor, ambiente)['npm_config_cache'] == '/cache/propia'
+
+
+def test_mcp_path_base_y_path_explicito(monkeypatch):
+    from alfalfa.mcp_cliente import conexion
+
+    monkeypatch.setattr(conexion.sys, 'platform', 'darwin')
+    servidor = configuracion.Servidor(id='prueba', transporte='stdio')
+    assert conexion.entorno_stdio(servidor, {'PATH': '/usr/bin'})['PATH'] == '/usr/bin:/opt/homebrew/bin'
+    servidor.entorno['PATH'] = '/ruta/propia'
+    assert conexion.entorno_stdio(servidor, {})['PATH'] == '/ruta/propia'
+
+
+def test_mcp_confianza_se_anota_una_vez_y_salida_larga_se_recorta():
+    from alfalfa.mcp_cliente.gestor import MAX_SALIDA
+
+    servidor = configuracion.Servidor(id='prueba', transporte='stdio', confianza=frozenset({'contar'}))
+    mcp = McpManager(_Terminal(), [servidor], [], '.')
+    eventos = []
+    mcp._evento = eventos.append
+    entrada = SimpleNamespace(servidor='prueba', original='contar', expuesto='mcp__prueba__contar')
+    for _ in range(3):
+        asyncio.run(mcp._autorizar(servidor, entrada, {}, 'llamada'))
+    assert len(eventos) == 1 and 'confiable por configuración' in eventos[0]
+    resultado = types.CallToolResult(content=[types.TextContent(type='text', text='a' * (MAX_SALIDA + 1))])
+    salida = mcp._resultado(entrada, 'llamada', resultado)
+    assert salida['truncado'] and len(salida['texto']) == MAX_SALIDA

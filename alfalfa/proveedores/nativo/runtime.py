@@ -108,6 +108,9 @@ PERFILES = {
 # Tiempo por sesión según esfuerzo: con 30 minutos fijos un ticket de
 # desarrollo se cortaba a medias aunque avanzara bien.
 TIEMPO = {'low': 1800, 'medium': 3600, 'high': 7200, 'xhigh': 10800, 'max': 14400}
+PASOS_POR_ESFUERZO = {'low': 80, 'medium': 150, 'high': 250, 'xhigh': 350, 'max': 500}
+MAX_PASOS = 1000
+PASOS_AGOTADOS = 'pasos_agotados'
 REVIEW_FINAL_STEPS = 2
 REVIEW_SCHEMA = {
     'type': 'object', 'additionalProperties': False,
@@ -121,6 +124,16 @@ REVIEW_SCHEMA = {
                 'kind': {'type': 'string', 'enum': ['repair', 'verify', 'optional', 'out_of_scope']},
                 'text': {'type': 'string', 'minLength': 12}}}},
         'missing_resources': {'type': 'array', 'maxItems': 20, 'items': {'type': 'string'}}}}
+
+
+class PasosAgotados(ValueError):
+    """El turno se puede reanudar sin perder el trabajo guardado."""
+
+
+def validar_max_pasos(valor):
+    if type(valor) is not int or not 1 <= valor <= MAX_PASOS:
+        raise ValueError(f'El tope de pasos debe ser un entero entre 1 y {MAX_PASOS}.')
+    return valor
 
 
 def perfil(model):
@@ -1289,6 +1302,8 @@ class NativeRuntime:
         if not perfil(self.task.get('model')).get('preserve_thinking'):
             for m in messages:
                 m.pop('thinking', None)
+        for m in messages:
+            m.pop('alfalfa_resultado_local', None)
         if not str(self.task.get('model') or '').startswith('anthropic/'):
             # Los bloques firmados y la marca de fallo sólo los entiende Claude.
             for m in messages:
@@ -2575,7 +2590,8 @@ class NativeRuntime:
         try:
             result = await self.tools.call(name, final)
         except (ValueError, OSError, UnicodeError, asyncio.TimeoutError) as exc:
-            result = {'error': str(exc) or 'La operación excedió su tiempo límite.'}
+            from ...contenido_externo import resultado_de_error
+            result = resultado_de_error(exc)
         after = await self.hooks.despues(name, final, result, ident)
         if after.contextos:
             notes['hooks_contexto'] = notes.get('hooks_contexto', []) + after.contextos
@@ -2695,7 +2711,8 @@ class NativeRuntime:
                                 result = await self.tools.call(name, args)
                                 executed = True
                             except (ValueError, OSError, UnicodeError, asyncio.TimeoutError) as exc:
-                                result = {'error': str(exc) or 'La operación excedió su tiempo límite.'}
+                                from ...contenido_externo import resultado_de_error
+                                result = resultado_de_error(exc)
                                 executed = True
                     finally:
                         self._llamada = None
@@ -2713,7 +2730,8 @@ class NativeRuntime:
             if not cerrada:
                 # Lo que no llegó a correr no cuenta como llamada, ni como fallo, ni como lectura externa.
                 from ...contenido_externo import registrar
-                registrar(self, name)
+                if executed:
+                    registrar(self, name, result)
                 metrics = self.state.setdefault('metrics', {})
                 metrics['tool_calls'] = metrics.get('tool_calls', 0)+1
                 if operation_failed:
@@ -2727,6 +2745,9 @@ class NativeRuntime:
                 # Se recorta el campo largo, no el JSON ya serializado (ver recorte.py).
                 output = serializar_resultado(dict(result, **hook_notes) if hook_notes else result)
             fila = {'role':'tool','tool_name':str(name),'content':output}
+            from ...contenido_externo import ResultadoLocal
+            if not executed or isinstance(result, ResultadoLocal):
+                fila['alfalfa_resultado_local'] = True
             if operation_failed:
                 # Claude lo recibe como `is_error`; los demás proveedores no lo ven.
                 fila['alfalfa_fallo'] = True
@@ -3190,12 +3211,16 @@ class NativeRuntime:
             # tareas de GLM (24 de 49 en una semana) se cortaban sin terminar;
             # ahora que compacta al 60 % puede trabajar sesiones largas. El
             # detector de bucles sigue parando a quien se repite sin avanzar.
-            max_steps = {'low':80, 'medium':150, 'high':250, 'xhigh':350, 'max':500}.get(self.task.get('effort'), 150)
+            review = self.task.get('review') and not self.task.get('conversation_only')
+            max_steps = PASOS_POR_ESFUERZO.get(self.task.get('effort'), 150)
             lluvia_limite = self.task.get('lluvia_limite')
             if lluvia_limite:
                 max_steps = 3 if self.task.get('subagente_de') else lluvia_limite + 4
+            elif not review and self.task.get('max_steps') is not None:
+                max_steps = validar_max_pasos(self.task['max_steps'])
+            # Aun con un tope pequeño queda al menos una petición para reaccionar.
+            aviso_pasos = min(max_steps - 1, (4 * max_steps + 4) // 5)
             compactado = -99
-            review = self.task.get('review') and not self.task.get('conversation_only')
             first_step = self.state.get('review_steps', 0) if review else 0
             if review and first_step >= max_steps and not self.state.get('review_closing'):
                 self._review_closing_context()['cause'] = (
@@ -3324,11 +3349,24 @@ class NativeRuntime:
                     salida = min(salida, tope_catalogo)
                 opciones = {'num_ctx':context_tokens, **perfil(model).get('options', {}),
                             'num_predict':salida}
+                cuenta = self._presupuesto()
+                aviso = cuenta.nota_de_cierre() if cuenta is not None else None
+                if aviso:
+                    context = [*context, {'role': 'user', 'content': aviso}]
+                if not review and not lluvia_limite and step >= aviso_pasos:
+                    context = [*context, {'role': 'user', 'content':
+                               f'Aviso del arnés: quedan {max_steps - step} pasos de {max_steps} en este turno. '
+                               'Prioriza dejar el trabajo en orden y, si queda algo, explica qué falta para reanudar.'}]
                 mensajes = await self._con_archivos(await self._con_imagenes(context, info), info)
                 payload = {'model':model, 'messages':mensajes, 'stream':False,
                            'options':opciones}
                 if allowed_tools:
                     payload['tools'] = allowed_tools
+                if not getattr(self, '_contexto_inicial_anunciado', False):
+                    anunciar = getattr(self.manager, 'anunciar_contexto_inicial', None)
+                    if anunciar is not None:
+                        anunciar(self._desglose(payload, None, self.system_parts))
+                        self._contexto_inicial_anunciado = True
                 if 'thinking' in info.get('capabilities', []):
                     # Boolean is portable; effort also sets the tool-step budget above.
                     payload['think'] = self.task.get('effort') != 'low'
@@ -3504,7 +3542,8 @@ class NativeRuntime:
                     self.state['unresolved_nudged'] = True
                     self.state['messages'].append({'role': 'user', 'content': (
                         'Antes de terminar: estas operaciones fallaron y siguen sin resolver: '
-                        + json.dumps(bloqueantes, ensure_ascii=False)[:1500] + '. Una explicación '
+                        + json.dumps(self.evidence.detalles_bloqueantes(bloqueantes), ensure_ascii=False)
+                        + '. Una explicación '
                         'no las resuelve. Una comprobación (run_checks) se resuelve al volver a pasarla en verde '
                         'con la misma orden, o con la misma de pytest lanzada desde otra carpeta o con otra '
                         'verbosidad; una edición fallida, al volver a leer el archivo y repetirla con '
@@ -3576,7 +3615,8 @@ class NativeRuntime:
                         self.task['proposal_status'] = 'pending'
                         self.manager.event(self.task, 'proposal', clean['content'][:12000])
                     bloqueantes = self.evidence.bloqueantes()
-                    pendiente = (('Operaciones sin resolver: ' + json.dumps(bloqueantes, ensure_ascii=False))
+                    pendiente = (('Operaciones sin resolver: ' + json.dumps(
+                        self.evidence.detalles_bloqueantes(bloqueantes), ensure_ascii=False))
                                  if bloqueantes else
                                  ('Verificación pendiente: ' + json.dumps(verification, ensure_ascii=False))
                                  if self.evidence.verificacion_bloquea(verification) else None)
@@ -3612,4 +3652,5 @@ class NativeRuntime:
                 self.task.update(status='blocked', summary='Cierre de revisión fallido: ' + closing['cause'][:400])
                 self.save()
                 raise ValueError(self.task['summary'] + '; evidencia parcial conservada.')
-            raise ValueError('Presupuesto de pasos agotado; plan, archivos e historial conservados.')
+            raise PasosAgotados(f'Presupuesto de pasos agotado ({max_steps}); plan, archivos e historial conservados. '
+                                f'Puedes continuar con --reanudar {self.task["id"]}.')

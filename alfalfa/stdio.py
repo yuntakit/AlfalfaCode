@@ -458,9 +458,8 @@ class Transport:
             self.inbox.append(text)
             self.wake.set()
 
-    def settings(self, model, effort, mode=None):
-        """Modelo y esfuerzo para los turnos siguientes, como /model en Codex. El turno en
-        marcha sigue con los suyos; el cambio se aplica al empezar el próximo."""
+    def settings(self, model, effort, mode=None, max_pasos=None):
+        """El turno en marcha conserva sus ajustes; el cambio se aplica al empezar el próximo."""
         from .terminal import EFFORTS
         if model is not None and (not isinstance(model, str) or not re.fullmatch(r'[\w.:/-]{1,200}', model)):
             raise ValueError()
@@ -469,9 +468,13 @@ class Transport:
         from .permisos.modos import MODOS
         if mode is not None and mode not in MODOS:
             raise ValueError()
-        if model is None and effort is None and mode is None:
+        if max_pasos is not None:
+            from .proveedores.nativo.runtime import validar_max_pasos
+            validar_max_pasos(max_pasos)
+        if model is None and effort is None and mode is None and max_pasos is None:
             raise ValueError()
-        self.pending_settings.update({k: v for k, v in (('model', model), ('effort', effort), ('modo', mode))
+        self.pending_settings.update({k: v for k, v in (('model', model), ('effort', effort), ('modo', mode),
+                                                        ('max_steps', max_pasos))
                                       if v is not None})
 
     async def pedir_navegador(self, accion, campos, tiempo):
@@ -513,7 +516,9 @@ class Transport:
             elif value.get('tipo') == 'interrumpir':
                 self.interrumpir_turno()
             elif value.get('tipo') == 'ajustes':
-                self.settings(value.get('modelo'), value.get('esfuerzo'), value.get('modo'))
+                if 'max_pasos' in value and value['max_pasos'] is None:
+                    raise ValueError()
+                self.settings(value.get('modelo'), value.get('esfuerzo'), value.get('modo'), value.get('max_pasos'))
             elif value.get('tipo') == 'compactar':
                 self.compact(value.get('instrucciones'))
             elif value.get('tipo') == 'contexto':
@@ -807,6 +812,7 @@ async def run(args, transport):
                                                    else OBJETIVO_PACAI if pacai and not args.reanudar else None),
                                   resume=args.reanudar, model=args.modelo,
                                   effort=args.esfuerzo, auto=args.auto, transport=transport,
+                                  max_pasos=getattr(args, 'max_pasos', None),
                                   read_only=getattr(args, 'solo_lectura', False),
                                   sin_plan=getattr(args, 'sin_plan', False),
                                   compact_limit=getattr(args, 'compactar_en', None), mode=getattr(args, 'modo', None),
@@ -822,7 +828,10 @@ async def run(args, transport):
                                   diagnosticos_swift=swift_diagnostics(args),
                                   lluvia_limite=getattr(args, 'lluvia_de_ideas', None),
                                   lluvia_participantes=getattr(args, 'lluvia_participantes', None),
-                                  prototipo=getattr(args, 'prototipo', False))
+                                  prototipo=getattr(args, 'prototipo', False),
+                                  aprobar_mcp=getattr(args, 'aprobar', None),
+                                  seleccionar_mcp=getattr(args, 'servidores_mcp', None),
+                                  contexto_ligero=getattr(args, 'contexto_ligero', False))
         transport.conectar(manager)
         if getattr(args, 'titulo', None) and not args.reanudar:
             manager.save()

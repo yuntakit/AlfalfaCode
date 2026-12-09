@@ -519,6 +519,19 @@ class Presupuesto:
                   ' No hay tope de tokens: se pone con ' + COMO_SUBIR['tokens'] + '.')
         self._decir(texto, dict(self.estado(), aviso='tokens'))
 
+    def nota_de_cierre(self):
+        """Aviso para el modelo, independiente de si el usuario ya vio el aviso del mes."""
+        saldos = [tope - gastado() for tope, gastado in (
+            (self.sesion, self.gastado_sesion), (self.mes, self.gastado_mes)) if tope]
+        saldo = min(saldos, default=None)
+        if saldo is None or saldo <= 0:
+            return None
+        if not any(tope and gastado() >= tope * AVISO_AL for tope, gastado in (
+                (self.sesion, self.gastado_sesion), (self.mes, self.gastado_mes))):
+            return None
+        return ('Aviso del motor: quedan ' + dolares(saldo) + ' del presupuesto. '
+                'Cierra lo que tengas abierto, no empieces trabajo nuevo y resume el resultado.')
+
     def _avisar_si_toca(self):
         avisados = self.task.get('presupuesto_avisos')
         avisados = avisados if isinstance(avisados, list) else []

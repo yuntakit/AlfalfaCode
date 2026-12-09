@@ -571,3 +571,14 @@ def test_el_aviso_del_mes_sale_una_vez_en_todo_el_mac(tmp_path):
     una.sumar(una.task, 0.01)
     otra.sumar(otra.task, 0.01)
     assert [d.get('aviso') for d in dichos] == ['mes']
+
+
+def test_nota_de_cierre_al_modelo_no_relaja_el_tope(tmp_path):
+    cuenta = Presupuesto(tmp_path, {'id': 'a'}, sesion=1)
+    cuenta.task['coste_usd'] = 0.79
+    assert cuenta.nota_de_cierre() is None
+    cuenta.task['coste_usd'] = 0.81
+    nota = cuenta.nota_de_cierre()
+    assert 'Cierra lo que tengas abierto' in nota and '0,19 $' in nota
+    cuenta.task['coste_usd'] = 1.02
+    assert cuenta.nota_de_cierre() is None

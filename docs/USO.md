@@ -59,6 +59,10 @@ de las opciones siguen siendo los de siempre (`--permission-mode ediciones`, `--
 | `--browser-sites` | `--navegador-sitios` |
 | `--sessions` | `--sesiones` |
 | `--mcp-delegation` | `--delegacion-mcp` |
+| `--mcp` | `--servidores-mcp` |
+| `--approve` | `--aprobar` |
+| `--light-context` | `--contexto-ligero` |
+| `--max-steps` | `--max-pasos` |
 | `--models` | `--modelos` |
 | `--permission-modes` | `--modos` |
 | `--plugins` | `--complementos` |
@@ -321,6 +325,13 @@ Permisos del encargo: con `prefijo`, `"en_encargo":true` (en PACAI, `alfalfa.sco
 deja de preguntar por ese prefijo sólo en esta sesión, sin escribir en reglas.toml. El evento `permisos_encargo`
 lista lo concedido (`id`, `tipo`, `texto`, `desde`) y `{"tipo":"permisos_encargo","quitar":"ID"}` lo quita
 (`alfalfa.job_permissions` con `remove`); sin `quitar`, sólo lo lista.
+Al lanzar `alfalfa --pacai`, `--aprobar mcp__emulador__orden,mcp__emulador__esperar` registra esas
+preaprobaciones en la misma lista tras comprobar el catálogo local. No concede permisos por contenido externo.
+Para mostrar «Prefijo para esta sesión», el cliente PACAI comprueba que la petición contenga
+`payload.alfalfa.prefix`. Si el usuario lo elige, responde con `scope: "once"` y
+`alfalfa: {"scope": "job"}` en el mismo `payload`. `prefix_scope` indica qué concede el prefijo,
+incluido `outside_sandbox` para las órdenes fuera del sandbox. `scope: "session"` sin esa extensión
+sigue aprobando sólo la orden exacta. No se ofrece un prefijo para un intérprete ni un guion modificable.
 
 Órdenes largas: `timeout_seconds` llega a 3600. Si pide mucho menos de lo que tardó la última vez, la orden vuelve
 al modelo con ese dato antes de pedir permiso. Cuando falla, el resultado empieza por `errores` (`linea`, `veces` y
@@ -346,6 +357,15 @@ tokens siguen en `entrada_nueva`. `subagentes` dice cuánto del total es suyo. `
 `equivalente_api` (`usd`, y `es_minimo` si falta algún dato) dice lo que habría costado por API: es orientativo y no
 cuenta como gasto ni para un tope en dólares. En PACAI van en `payload.alfalfa` de `usage`
 (`token_breakdown`, `request_tokens`, `api_equivalent`).
+
+**Tope de pasos por turno.** Por defecto el motor usa 80 (`low`), 150 (`medium`), 250 (`high`),
+350 (`xhigh`) o 500 (`max`). Alrededor del 80 %, avisa al modelo de cuántos pasos le quedan para que
+deje el trabajo en orden. Usa `--max-pasos N` (entero entre 1 y 1000) al abrir o reanudar la sesión,
+también con `--stdio` o `--pacai`. El valor se guarda en la sesión; en stdio, `{"tipo":"ajustes","max_pasos":300}`
+lo cambia a partir del siguiente turno. Las revisiones automáticas y las lluvias de ideas mantienen sus límites propios.
+Si se agota, se conservan el plan, los archivos y el historial. La terminal termina con código `4` y stdio
+emite `turno_terminado` con `estado: "pasos_agotados"` y `codigo_salida: 4`. Continúa con
+`alfalfa --reanudar ID --max-pasos 300` desde la carpeta original, o envía otra entrada si el transporte sigue abierto.
 
 Presupuesto: `--budget USD` y `--monthly-budget USD` (o `ALFALFA_PRESUPUESTO` y
 `ALFALFA_PRESUPUESTO_MES`) ponen los topes de la sesión y del mes en este Mac.
@@ -644,7 +664,7 @@ Lo que llega **antes** del `hello` es `invalid_message`.
 | entrada `cancelar` / EOF | `close` del cliente / EOF (niegan lo pendiente) |
 | entrada `interrumpir` | `interrupt` con `run_id` (la raíz o una subejecución) |
 | primer evento de un turno | `run_started` (`payload.input_id`); su `id` es el `run_id` |
-| `turno_terminado` | `run_finished` (`completed`→`success`, `blocked`, `failed`, `cortado`/`interrupted`→`interrupted`); antes, `alfalfa.closing` con el `turno_terminado` entero (`status` exacto, `cut` para `cortado`) |
+| `turno_terminado` | `run_finished` (`completed`→`success`, `blocked`, `failed`, `cortado`/`interrupted`/`pasos_agotados`→`interrupted`); antes, `alfalfa.closing` con el `turno_terminado` entero (`cut` para `cortado`; `step_limit_reached` y `exit_code: 4` al agotar pasos). El proceso PACAI sigue abierto. |
 | `evento` `agent` | `message_start` / `message_delta` / `message_end` (`role` `assistant`; el `turno`, en `payload.alfalfa.turn`) |
 | `evento` `system` | `message_*` con `role` `system` en una ejecución; fuera de ella (o en cierre), `alfalfa.notice` con el evento entero. El aviso de lo importado sin autorizar lleva sus datos (`importadas`: clave, huella, tipo, nombre, herramienta y estado de cada pendiente) en `payload.alfalfa.imported` del `message_start` |
 | `evento` `user` | el núcleo no lo devuelve; `alfalfa.user_message` (`text`, `input_id`, `turn`) dice cuándo entró en la conversación |
@@ -693,7 +713,7 @@ v2, como `ediciones`) recibe `error` `invalid_message` con los valores que valen
 
 | Mensaje (campos) | Hace lo de v2 |
 |---|---|
-| `alfalfa.set_settings` (`model`, `effort`, `mode`: `auto`, `manual`, `accept_edits`, `plan`, `turbo` o `bypass_permissions`) | `ajustes` (`modelo`, `esfuerzo`, `modo`) |
+| `alfalfa.set_settings` (`model`, `effort`, `max_steps`: entero de 1 a 1000, `mode`: `auto`, `manual`, `accept_edits`, `plan`, `turbo` o `bypass_permissions`) | `ajustes` (`modelo`, `esfuerzo`, `max_pasos`, `modo`): se aplica al iniciar el próximo turno |
 | `alfalfa.compact` (`instructions`), `alfalfa.continue_in_new_session` | `compactar`, `continuar_en_nueva` |
 | `alfalfa.set_context_mode` (`mode`: `saving` o `full`) | `contexto` (`ahorro`, `completo`) |
 | `alfalfa.set_budget` (`session`, `month`, en dólares; `tokens`) | `presupuesto` (`sesion`, `mes`, `tokens`) |

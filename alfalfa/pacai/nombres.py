@@ -90,7 +90,7 @@ CAMPOS = {
     'instalada': 'installed', 'instrucciones': 'instructions', 'instrucciones_mcp': 'mcp_instructions',
     'intento': 'attempt', 'irreversibles': 'irreversible', 'justificacion': 'justification', 'limite': 'limit',
     'limpieza': 'cleanup', 'linea': 'line', 'llamada': 'call', 'lugar': 'location', 'manifiesto': 'manifest',
-    'marcas': 'marks',
+    'marcas': 'marks', 'max_pasos': 'max_steps',
     'memoria': 'memory', 'mensaje': 'message', 'mensajes': 'messages', 'mensajes_antes': 'messages_before',
     'mes': 'month', 'modelo': 'model', 'modelo_revision': 'review_model', 'modelos': 'models', 'modo': 'mode',
     'motivo': 'reason', 'motivos': 'reasons', 'no_cubiertos': 'not_covered', 'nombre': 'name',
@@ -133,7 +133,7 @@ CAMPOS = {
 # para los campos de esas órdenes (`set_settings`, `set_budget`, `jobs_command`…), sin ambigüedad.
 ORDEN = {ingles: castellano for castellano, ingles in CAMPOS.items()
          if castellano in ('modelo', 'esfuerzo', 'modo', 'instrucciones', 'activo', 'sesion', 'mes', 'aplicar',
-                           'turno', 'ruta', 'accion', 'encargos', 'paralelos', 'quitar')}
+                           'turno', 'ruta', 'accion', 'encargos', 'paralelos', 'quitar', 'max_pasos')}
 
 
 # Valores enumerados de AlfalfaCode → inglés, por la clave (ya inglesa) que los lleva. Se aplica a un texto o a
@@ -158,7 +158,7 @@ _ALCANCES = {'usuario': 'user', 'proyecto': 'project', 'carpeta': 'folder', 'tod
 VALORES: dict[str, dict[str, str]] = {
     'status': {
         # el turno que cortó «Enviar ahora» (stdio.run): `run_finished` lo cuenta como `interrupted`
-        'cortado': 'cut',
+        'cortado': 'cut', 'pasos_agotados': 'step_limit_reached',
         # subagentes.py
         'trabajando': 'working', 'iniciando': 'starting', 'terminado': 'completed', 'fallido': 'failed',
         'cerrado': 'closed', 'interrumpido': 'interrupted', 'interrumpida': 'interrupted',

@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
+import tempfile
 from contextlib import AsyncExitStack
 from datetime import timedelta
 
@@ -81,7 +83,16 @@ class _LecturaVigilada:
 def entorno_stdio(servidor, ambiente=None):
     ambiente = os.environ if ambiente is None else ambiente
     base = {k: ambiente[k] for k in BASE_ENTORNO if k in ambiente and not ambiente[k].startswith('()')}
-    return {**base, **servidor.entorno}
+    if sys.platform == 'darwin':
+        ruta = base.get('PATH') or os.defpath
+        if '/opt/homebrew/bin' not in ruta.split(os.pathsep):
+            base['PATH'] = ruta + os.pathsep + '/opt/homebrew/bin'
+    entorno = {**base, **servidor.entorno}
+    if os.path.basename(servidor.orden or '') == 'npx' and 'npm_config_cache' not in entorno:
+        # Usar el temporal del arnés, no un TMPDIR que el servidor declare para sí.
+        temporal = ambiente.get('TMPDIR') or tempfile.gettempdir()
+        entorno['npm_config_cache'] = os.path.join(os.path.realpath(temporal), f'alfalfa-npm-cache-{os.getuid()}')
+    return entorno
 
 
 def cliente_http(servidor):
@@ -163,15 +174,20 @@ class Conexion:
         if self.servidor.transporte == 'stdio':
             from mcp.client.stdio import StdioServerParameters, stdio_client
             cwd = self.servidor.cwd or self.cwd
-            sandbox = sandbox_del_sistema(cwd, network=self.servidor.red, protegidas=self.protegidas)
+            entorno = entorno_stdio(self.servidor)
+            opciones = {}
+            if self.servidor.escritura:
+                if sys.platform != 'darwin':
+                    raise SandboxUnavailable('escritura adicional de MCP sólo está disponible en macOS.')
+                opciones['escritura_extra'] = self.servidor.escritura
+            sandbox = sandbox_del_sistema(cwd, network=self.servidor.red, protegidas=self.protegidas, **opciones)
             orden = await sandbox.prepare([self.servidor.orden, *self.servidor.argumentos])
             # stderr del servidor a un tubo propio: nunca se copia en bruto a
             # registros ni eventos; sólo su cola, ya limpia, en un diagnóstico.
             leer, escribir = os.pipe()
             self._lector = asyncio.create_task(self._leer_stderr(os.fdopen(leer, 'rb', buffering=0)))
             errlog = os.fdopen(escribir, 'wb', buffering=0)
-            parametros = StdioServerParameters(command=orden[0], args=orden[1:],
-                                               env=entorno_stdio(self.servidor), cwd=cwd)
+            parametros = StdioServerParameters(command=orden[0], args=orden[1:], env=entorno, cwd=cwd)
             try:
                 lectura, escritura = await pila.enter_async_context(stdio_client(parametros, errlog=errlog))
             finally:

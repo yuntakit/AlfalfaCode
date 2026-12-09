@@ -256,6 +256,7 @@ class BwrapSandbox:
 
     etiqueta = 'bwrap'
     temporal = TEMPORAL
+    escritura_extra = ()  # Linux no admite ampliar las raíces de escritura de servidores MCP.
     # Las mismas raíces escribibles que Seatbelt, con /tmp en lugar de /private/tmp.
     writable_roots = SeatbeltSandbox.writable_roots
 

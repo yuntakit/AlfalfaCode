@@ -304,6 +304,8 @@ class RunEvidence:
             'cause': result_cause or 'operation_failed',
             'classification': classification,
             'exit_code': record.get('exit_code'),
+            'tool': record.get('tool'),
+            'path': record.get('path'),
             'output': str(record.get('output') or ''),
             'error': str(record.get('error') or ''),
             'truncated': bool(record.get('truncated')),
@@ -728,6 +730,29 @@ class RunEvidence:
             finding['id']: str(finding.get('summary') or finding['original'].get('cause') or 'Pendiente')
             for finding in records.values() if self._blocks(finding) and not self._superada(finding)}
         return records
+
+    def detalles_bloqueantes(self, pendientes):
+        """Datos de diagnóstico para el modelo, sin cambiar el registro ni su resolución."""
+        state = self.runtime.state
+        registros = state.get('unresolved_records') or {}
+        operaciones = {o.get('id'): o for o in state.get('operations', []) if isinstance(o, dict) and o.get('id')}
+        filas = []
+        for ident, resumen in pendientes.items():
+            registro = registros.get(ident) or {}
+            original = registro.get('original') or {}
+            operacion = operaciones.get(original.get('operation_id')) or {}
+            argv = registro.get('argv') or operacion.get('argv')
+            salida = _sin_credenciales(original.get('output') or original.get('error') or resumen)
+            fila = {'id': ident, 'cwd': self._safe_text(registro.get('cwd'))[:300],
+                    'exit_code': original.get('exit_code'), 'output': str(salida or '')[-450:]}
+            if argv:
+                fila['orden'] = self._safe_text(shlex.join([str(a) for a in argv]))[:800]
+            else:
+                fila['tool'] = self._safe_text(original.get('tool') or operacion.get('tool') or registro.get('source'))
+                if ruta := original.get('path') or operacion.get('path'):
+                    fila['path'] = self._safe_text(ruta)[:300]
+            filas.append(fila)
+        return filas
 
     def _superada(self, finding):
         """¿El agente ya verificó de otra forma el estado actual tras un fallo sin repetir?

@@ -76,6 +76,43 @@ blocked. Manual mode asks before file edits and commands that change state. The
 - Run parallel subagents and queue messages while the agent is working. See [subagents](docs/guia/subagentes.md) and [message queues](docs/guia/ocupado.md).
 - Resume or fork a session, search local session history, and restore earlier project states. See [sessions](docs/guia/sesiones.md) and [undo](docs/guia/deshacer.md).
 - Bring project instructions, skills, hooks, and MCP servers into the workflow. See [migration](docs/guia/migrar.md) and [skills and memory](docs/guia/habilidades.md).
+- MCP calls combine pending approval reasons in one prompt. For local `stdio`
+  servers, session approval can cover both reasons. Set `"salida_confiable": true`
+  in `mcp.json` only for a `stdio` server without network access whose output you
+  fully trust. External content from other sources remains protected.
+  `--approve mcp__emulador__orden,mcp__emulador__esperar` (`--aprobar`) preapproves only those
+  exact local tool names for the session, without granting external-content approval.
+  `--mcp emulador --light-context` limits the servers and skips project instructions
+  while preserving user instructions. The initial system, instruction and tool-schema
+  token estimates are shown before the first request.
+  At 80% of the dollar budget, the model is told to wrap up and shown the remaining
+  balance. This does not raise the cap.
+  Servers without direct tools start on discovery or schema loading. Use
+  `servidor:emulador` to search only that server. `npx` reuses a per-user cache under
+  `$TMPDIR` unless `entorno.npm_config_cache` overrides it. Trust and reuse notices are
+  logged once per tool and long outputs are truncated. On macOS, `"escritura":
+  ["/path/to/data"]` grants a `stdio` server extra writable directories, excluding
+  the home directory, its ancestors, `.git` and sensitive home directories such as
+  `~/.alfalfa`, `~/.ssh`, `~/.gnupg`, `~/Library/Keychains` and `~/Library/LaunchAgents`.
+  Parents and children of those sensitive directories are also excluded.
+- `--max-steps N` (`--max-pasos`, 1–1000) sets the per-turn step limit, including when launching
+  with `--pacai`. Medium effort defaults to 150. The model gets a warning near
+  80%, updated on each request except in reviews and brainstorming. Reaching the limit exits the CLI with code `4`; `alfalfa.closing` reports
+  `step_limit_reached` over PACAI. Use `--reanudar ID` to continue.
+- Undo starts a background snapshot unless the turn is in Plan or read-only mode.
+  Tools that may write, including MCP tools, wait for it. Outside Git, size estimates remain bounded.
+- Empty searches and failures with no external content do not trigger extra approval.
+  Open findings include the command or tool, working directory and redacted output tail.
+- `python -m alfalfa --help` shows the same help as `alfalfa --help`.
+- When a command prompt offers a safe prefix, answer `e` to approve the prefix
+  only for the current session. Ordinary session approval still matches the
+  exact command. Interpreter prefixes such as `python -m pytest` are not offered
+  because they can execute project code. If a command hits a sandbox denial
+  and you approve a retry outside it, AlfalfaCode remembers where to ask in
+  the same session and directory, even after a one-time approval. The same
+  command or a remembered safe prefix gets one prompt to run outside the
+  sandbox, with no separate network prompt. This grants no permission and
+  does not apply to dangerous commands or recognized scripts.
 - Use the Mac app's browser and app testing tools. See the [browser guide](docs/guia/navegador.md) and [Mac app testing](docs/guia/apps-mac.md).
 
 The macOS app can open Antigravity CLI as an external agent over ACP. You can

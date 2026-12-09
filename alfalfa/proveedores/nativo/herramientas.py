@@ -1233,13 +1233,16 @@ class WorkspaceTools:
             raise ValueError('Herramienta no configurada o deshabilitada: ' + name)
         mcp = getattr(self.runtime, 'mcp', None)
         if mcp is not None and mcp.es_propia(name) and not self.runtime.task.get('review'):
-            from ...contenido_externo import autorizar
-            await autorizar(self.runtime, name, args if isinstance(args, dict) else {})
-            # El gestor valida contra el esquema cargado y pide el permiso.
+            # El gestor valida contra el esquema cargado y pide el permiso: una sola tarjeta con la
+            # capa MCP y, si se leyó contenido externo, también esa (antes eran dos seguidas).
             return await mcp.llamar(name, args)
         # Se trabaja con la versión normalizada; lo que envió el modelo queda intacto.
         catalogo = list(self.runtime.tool_specs) + list(getattr(self.runtime, 'complementos_tools', ()))
-        args = self.validate(name, args, catalogo)
+        try:
+            args = self.validate(name, args, catalogo)
+        except ValueError as exc:
+            from ...contenido_externo import ErrorLocal
+            raise ErrorLocal(str(exc)) from exc
         if name == 'delegate_antigravity':
             if not self.runtime.delegate_antigravity or self.runtime.task.get('review'):
                 raise ValueError('La delegación a Antigravity no está disponible en esta sesión.')

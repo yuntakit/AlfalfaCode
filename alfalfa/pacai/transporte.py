@@ -974,6 +974,9 @@ class TransportePacai(Transport):
             return self._error('invalid_message', 'Orden desconocida: ' + m['type'], m['id'])
         try:
             orden = de_la_orden(p, nombre)
+            if nombre == 'set_settings' and 'max_pasos' in orden:
+                from ..proveedores.nativo.runtime import validar_max_pasos
+                validar_max_pasos(orden['max_pasos'])
         except ValueError as exc:
             return self._error('invalid_message', str(exc), m['id'])
         super().receive(json.dumps(dict(orden, tipo=v2)))

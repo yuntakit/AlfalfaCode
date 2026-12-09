@@ -66,6 +66,8 @@ CARPETA = 'instantaneas'
 TOPE_ARCHIVO = 5 * 1024 * 1024
 # Archivos nuevos o cambiados de una vez: más que esto no es un proyecto, es la casa entera.
 TOPE_ARCHIVOS = 60_000
+TOPE_SIN_GIT = 256 * 1024 ** 2
+TIEMPO_ESTIMACION = 2
 TOPE_EXCLUIDOS = 20_000
 DIAS = 30
 PROTEGIDAS_DIAS = 2
@@ -422,7 +424,18 @@ class Almacen:
                 shutil.copy2(max(previos, key=lambda p: p.stat().st_mtime), indice)
             elif self.proyecto and self.proyecto.get('arbol'):
                 self._sembrar(sesion, self.proyecto['arbol'])
-        lista, avisos = self.git('ls-files', '-z', '-o', '-m', '--exclude-standard', sesion=sesion, tolerar=(0,))
+        # Sin HEAD prestado, no dejes que git recorra o copie una carpeta enorme durante 90 segundos.
+        limite = self._limite
+        if not self.proyecto and limite is not None:
+            self._limite = min(limite, time.monotonic() + TIEMPO_ESTIMACION)
+        try:
+            lista, avisos = self.git('ls-files', '-z', '-o', '-m', '--exclude-standard', sesion=sesion, tolerar=(0,))
+        except TiempoAgotado:
+            if not self.proyecto:
+                mensaje = 'La carpeta tardó demasiado en recorrerse; añade lo pesado a .gitignore.'
+                raise SinInstantanea(mensaje) from None
+            raise
+        limite_estimacion, self._limite = self._limite, limite
         nuevos = [n for n in lista.decode(errors='surrogateescape').split('\0') if n]
         if len(nuevos) > TOPE_ARCHIVOS:
             raise SinInstantanea(f'La carpeta tiene demasiados archivos nuevos ({len(nuevos)}) para una instantánea.')
@@ -444,7 +457,11 @@ class Almacen:
         incompleta = any(_ilegible(linea.strip()) is None for linea in avisos.splitlines() if linea.strip())
         if avisos.strip():
             ilegibles += self._carpetas_ilegibles()
+        total = 0
         for nombre_archivo in dict.fromkeys(n for n in nuevos if not n.endswith('/')):
+            if not self.proyecto and (total > TOPE_SIN_GIT or (limite_estimacion is not None
+                                                              and time.monotonic() >= limite_estimacion)):
+                raise SinInstantanea('La carpeta es demasiado grande para deshacer; añade lo pesado a .gitignore.')
             path = self.cwd / nombre_archivo
             try:
                 estado = os.lstat(path)
@@ -456,6 +473,10 @@ class Almacen:
                 grandes.append(nombre_archivo)
             elif not os.access(path, os.R_OK):
                 ilegibles.append(nombre_archivo)
+            elif stat.S_ISREG(estado.st_mode):
+                total += estado.st_size
+        if not self.proyecto and total > TOPE_SIN_GIT:
+            raise SinInstantanea('La carpeta es demasiado grande para deshacer; añade lo pesado a .gitignore.')
         fuera = grandes + ilegibles + anidados
         if grandes:
             # Si ya estaba en el índice (un archivo que creció), su versión anterior no puede pasar

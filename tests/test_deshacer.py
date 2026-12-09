@@ -402,11 +402,22 @@ def test_un_turno_de_verdad_guarda_sus_dos_instantaneas(tmp_path, monkeypatch):
     monkeypatch.chdir(proyecto)
     monkeypatch.setenv('ALFALFA_MANTENER_DESPIERTO', '0')
 
+    empezada = asyncio.Event()
+    instantanea = TerminalManager._instantanea
+
+    async def observar(self, turno, momento, cambios):
+        if momento == 'antes':
+            empezada.set()
+        return await instantanea(self, turno, momento, cambios)
+
+    monkeypatch.setattr(TerminalManager, '_instantanea', observar)
+
     async def request(rt, client, endpoint, payload, **kwargs):
         if endpoint == '/api/show':
             return {'capabilities': ['tools']}
         # La instantánea de antes corre mientras el modelo responde: lo que cambia archivos la espera,
         # como cualquier herramienta que no sólo lee.
+        await asyncio.wait_for(empezada.wait(), 3)
         await rt.antes_de_cambiar()
         (proyecto / 'a.txt').write_text('cambiado por una orden')
         return dict(message={'role': 'assistant', 'content': 'Hecho.'}, done=True, done_reason='stop',
@@ -430,6 +441,26 @@ def test_un_turno_de_verdad_guarda_sus_dos_instantaneas(tmp_path, monkeypatch):
 
 
 # MARK: - Lo que deshacer nunca debe estropear (revisión del PR 22)
+
+def test_estimacion_sin_git_respeta_gitignore(entorno, monkeypatch):
+    from alfalfa.deshacer import instantaneas
+
+    hogar, cwd = entorno
+    almacen = Almacen(hogar, cwd)
+    monkeypatch.setattr(instantaneas, 'TOPE_SIN_GIT', 1024)
+    archivo = almacen.cwd / 'video.bin'
+    archivo.write_bytes(b'x' * 2048)
+    with pytest.raises(instantaneas.SinInstantanea, match='demasiado grande'):
+        almacen.guardar('sesion', 'grande')
+    (almacen.cwd / '.gitignore').write_text('video.bin\n')
+    assert almacen.guardar('sesion', 'ligera')['commit']
+
+
+def test_mcp_espera_instantanea():
+    from alfalfa.deshacer import espera
+
+    assert espera('mcp__emulador__orden')
+    assert espera('write_file')
 
 def escribir_bytes(estado, cwd, ruta, datos):
     """write_file con bytes: el archivo y su fila en `changes`."""

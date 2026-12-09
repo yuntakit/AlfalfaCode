@@ -26,7 +26,14 @@ from .permisos.bajo_demanda import OnRequestPolicy
 from .permisos.terminal import TerminalApproval
 from .presupuesto import PresupuestoAgotado
 from .proveedores.nativo.herramientas import atomic_json
-from .proveedores.nativo.runtime import SIN_EFECTOS, NativeRuntime
+from .proveedores.nativo.runtime import (
+    MAX_PASOS,
+    PASOS_AGOTADOS,
+    SIN_EFECTOS,
+    NativeRuntime,
+    PasosAgotados,
+    validar_max_pasos,
+)
 from .seatbelt import sandbox_del_sistema
 
 # Estado de una orden «incierta» cuyo aviso ya tuvo su turno: deja de frenar su repetición.
@@ -313,15 +320,21 @@ def siguiente_del_plan(pasos):
     return None
 
 
+SALIDA_PASOS_AGOTADOS = 4
+
+
 class TerminalManager:
-    TERMINADAS = {'completed', 'failed', 'interrupted', 'blocked'}
+    TERMINADAS = {'completed', 'failed', 'interrupted', 'blocked', PASOS_AGOTADOS}
 
     def __init__(self, objective=None, *, resume=None, model=None, effort=None, auto=False, home=None, transport=None,
                  read_only=False, compact_limit=None, mode=None, wait=False, parent=None, keep_awake=None,
                  navegador=False, budget=None, monthly_budget=None, token_budget=None, diagnosticos=None, firma=None,
                  diagnosticos_swift=None, cwd=None, motor_navegador=None, perfil_cuybrowser='alfalfa',
                  origen_cuybrowser=None, lluvia_limite=None, lluvia_participantes=None,
-                 reglas_equipo=_CARGAR_EQUIPO, prototipo=False, sin_plan=False):
+                 reglas_equipo=_CARGAR_EQUIPO, prototipo=False, sin_plan=False, aprobar_mcp=None,
+                 seleccionar_mcp=None, contexto_ligero=False, max_pasos=None):
+        if max_pasos is not None:
+            validar_max_pasos(max_pasos)
         if lluvia_limite is not None:
             from .lluvia import validar
             validar(lluvia_limite, lluvia_participantes)
@@ -330,6 +343,7 @@ class TerminalManager:
         self.rutas_equipo = (self.equipo.ruta, equipo.raiz_proyecto(cwd) / equipo.ORIGEN) if self.equipo else ()
         self.auditoria_equipo = None
         self.transport = transport
+        self.contexto_ligero = contexto_ligero
         self.auto = auto
         # La firma de AlfalfaCode en los `git commit` del agente (alfalfa/firma.py). None lee ALFALFA_FIRMA.
         from .firma import Firma
@@ -428,6 +442,8 @@ class TerminalManager:
             validar_modelo(self.task['model'])
             if effort:
                 self.task['effort'] = effort
+            if max_pasos is not None:
+                self.task['max_steps'] = max_pasos
             if mode is not None:
                 if mode not in modos.MODOS:
                     raise ValueError('Modo desconocido: ' + str(mode))
@@ -502,11 +518,23 @@ class TerminalManager:
             if not read_only:
                 servidores_plugin += self.importadas.servidores_mcp(anteriores + servidores_plugin)
                 diagnosticos_plugin += [d for d in self.importadas.diagnosticos_mcp()
-                                        if d.codigo != 'IMPORTADA-PENDIENTE']
+                                        if d.codigo not in ('IMPORTADA-PENDIENTE', 'IMPORTADA-INVALIDA')]
             if servidores_plugin or (diagnosticos_plugin and self.mcp is not None):
                 diagnosticos = [] if self.mcp is None else list(self.mcp.diagnosticos)
                 self.mcp = McpManager(self, anteriores + servidores_plugin,
                                       diagnosticos + diagnosticos_plugin, self.task['cwd'])
+            if seleccionar_mcp is not None:
+                elegidos = {ident.strip() for ident in seleccionar_mcp.split(',')}
+                disponibles = self.mcp.servidores if self.mcp is not None else {}
+                faltan = sorted(elegidos.difference(disponibles))
+                if faltan:
+                    raise ValueError('--mcp: servidores no disponibles: ' + ', '.join(i or '(vacío)' for i in faltan))
+                self.mcp = McpManager(self, [s for i, s in disponibles.items() if i in elegidos],
+                                      [d for d in self.mcp.diagnosticos if d.servidor in elegidos], self.task['cwd'])
+            if aprobar_mcp is not None:
+                if self.mcp is None:
+                    raise ValueError('--aprobar requiere servidores MCP locales configurados y habilitados.')
+                self.mcp.preparar_preaprobaciones(aprobar_mcp)
             if self.mcp is not None and transport is not None:
                 transport.secretos |= self.mcp.secretos
             # Hooks del usuario y de sus complementos; en solo lectura no hay
@@ -1008,14 +1036,24 @@ class TerminalManager:
 
     def project_docs(self):
         """AGENTS.md del usuario y del proyecto, releídos en cada turno como Codex."""
-        docs = agents_md.cargar(self.task['cwd'], self.home)
+        docs = agents_md.cargar(self.task['cwd'], self.home, incluir_proyecto=not self.contexto_ligero)
         if docs.avisos and docs.avisos != self._agents_avisos:
             for aviso in docs.avisos:
                 self.event(self.task, 'system', 'AGENTS.md · ' + aviso)
         self._agents_avisos = docs.avisos
         return docs
 
-    def runtime(self):
+    def anunciar_contexto_inicial(self, partes):
+        instrucciones = sum(partes.get(k, 0) for k in ('memoria', 'instrucciones_mcp', 'complementos'))
+        esquemas = partes.get('herramientas', 0) + partes.get('mcp', 0)
+        texto = (f'Contexto inicial estimado: sistema {partes["sistema"]}, '
+                 f'instrucciones adicionales {instrucciones}, esquemas {esquemas} tokens.')
+        if self.transport is not None:
+            self.transport.emit('evento', rol='system', hora=time.time(), texto=texto)
+        else:
+            print('AlfalfaCode · ' + texto, flush=True)
+
+    def runtime(self, *, vincular_mcp=True):
         from .delegacion import ejecutable, ejecutable_copilot
 
         rt = NativeRuntime(self, self.task, instructions=INSTRUCTIONS, agent_tone=AGENT_TONE,
@@ -1064,7 +1102,7 @@ class TerminalManager:
             from .pacai.ui import UI_MANUAL_TOOL
             rt.tool_specs = list(rt.tool_specs) + [UI_MANUAL_TOOL]
         self.aprendizaje.vincular(rt)
-        if self.mcp is not None:
+        if self.mcp is not None and vincular_mcp:
             self.mcp.vincular(rt)
         if self.transport:
             original_save = rt.save
@@ -1307,15 +1345,19 @@ class TerminalManager:
         if self.transport is None and not getattr(self, '_equipo_anunciado', False):
             self.anunciar_equipo()
             self._equipo_anunciado = True
+        rt = self.runtime(vincular_mcp=False) if self.mcp is not None else self.runtime()
         if self.mcp is not None:
-            # Una vez por sesión: los servidores siguen conectados entre turnos.
             try:
-                await self.mcp.iniciar()
+                await self.mcp.preparar_turno(rt.state.get('mcp_cargadas') or [])
+                self.mcp.vincular(rt)
             except asyncio.CancelledError:
                 self.task.update(status='interrupted', summary='Sesión interrumpida; puedes reanudarla.')
                 self.save()
                 return 130
-        rt = self.runtime()
+            except ValueError as exc:
+                self.task.update(status='failed', summary=str(exc))
+                self.save()
+                return 1
         # Una recuperación por límite de salida gastada o cortada a medias era de la respuesta
         # anterior. La marca frena a quien reanuda solo (un integrador no la repite por su cuenta);
         # con un mensaje nuevo de la persona, la sesión sigue.
@@ -1347,10 +1389,15 @@ class TerminalManager:
             self._hooks_avisados = True
             for diagnostico in self.hooks.motor.diagnosticos:
                 self.event(self.task, 'system', 'Hooks · ' + diagnostico.texto)
-        # El código de la carpeta antes del turno, para poder volver a este mensaje con él. Se toma
-        # mientras el modelo ya responde; sólo lo esperan las herramientas que pueden cambiar archivos.
-        previa = asyncio.create_task(self._instantanea(turno['id'], 'antes', deshacer.contar_cambios(rt.state)))
-        rt.antes_de_cambiar = lambda: self._esperar_instantanea(previa)
+        # La instantánea empieza mientras el modelo piensa; sólo esperan las herramientas con efectos.
+        previa = None
+        if not self.read_only and not modos.solo_lee(modos.modo_de(self.task)):
+            previa = asyncio.create_task(self._instantanea(turno['id'], 'antes', deshacer.contar_cambios(rt.state)))
+
+            async def antes_de_cambiar():
+                await self._esperar_instantanea(previa)
+
+            rt.antes_de_cambiar = antes_de_cambiar
         try:
             self.pruebas_interfaz.empezar(rt, turno['id'])
             # «/comando» autorizado de OpenCode o Claude Code: el modelo recibe su plantilla, marcada.
@@ -1387,6 +1434,9 @@ class TerminalManager:
         except asyncio.CancelledError:
             self.task.update(status='interrupted', summary='Sesión interrumpida; puedes reanudarla.')
             return 130
+        except PasosAgotados as exc:
+            self.task.update(status=PASOS_AGOTADOS, summary=str(exc))
+            return SALIDA_PASOS_AGOTADOS
         except PresupuestoAgotado as exc:
             # Un corte limpio, no un fallo: la sesión sigue lista para cuando suba el tope.
             self.task.update(status='blocked', summary=str(exc))
@@ -1402,7 +1452,8 @@ class TerminalManager:
             async def cerrar():
                 rt.antes_de_cambiar = None
                 # La de antes tiene que quedar apuntada antes que la de después (y no chocar con ella).
-                await self._esperar_instantanea(previa, mostrar=False)
+                if previa is not None:
+                    await self._esperar_instantanea(previa, mostrar=False)
                 # Un subagente no sigue solo cuando el turno acaba o se interrumpe.
                 await self.subagentes.detener_todos()
                 for proc in list(self.processes.values()):
@@ -1422,7 +1473,8 @@ class TerminalManager:
                                       gasto=registro.gasto_del_turno(self.task, *antes))
                 # Y al terminar: lo que deja el agente, para no pisar al deshacer lo que cambies después.
                 # En otro hilo: no para el bucle de --stdio (puede tocar limpiar el almacén).
-                await self._instantanea(turno['id'], 'despues', deshacer.contar_cambios(rt.state))
+                if turno.get('instantanea', {}).get('antes'):
+                    await self._instantanea(turno['id'], 'despues', deshacer.contar_cambios(rt.state))
                 await self.pruebas_interfaz.terminar()
                 self.revision_codigo.ofrecer(turno)
                 rt._record_context_details()
@@ -1596,6 +1648,7 @@ async def execute(args):
     manager = TerminalManager(args.encargo or ('Cola de encargos' if cola is not None else None),
                               resume=args.reanudar, model=args.modelo,
                               effort=args.esfuerzo, auto=args.auto, read_only=getattr(args, 'solo_lectura', False),
+                              max_pasos=getattr(args, 'max_pasos', None),
                               sin_plan=getattr(args, 'sin_plan', False),
                               compact_limit=getattr(args, 'compactar_en', None), mode=getattr(args, 'modo', None),
                               parent=getattr(args, 'padre', None), keep_awake=keep_awake(args),
@@ -1611,7 +1664,9 @@ async def execute(args):
                               origen_cuybrowser=getattr(args, 'origen_cuybrowser', None),
                               lluvia_limite=getattr(args, 'lluvia_de_ideas', None),
                               lluvia_participantes=getattr(args, 'lluvia_participantes', None),
-                              prototipo=getattr(args, 'prototipo', False))
+                              prototipo=getattr(args, 'prototipo', False), aprobar_mcp=getattr(args, 'aprobar', None),
+                              seleccionar_mcp=getattr(args, 'servidores_mcp', None),
+                              contexto_ligero=getattr(args, 'contexto_ligero', False))
     loop = asyncio.get_running_loop()
     if getattr(args, 'sin_notas', False):
         manager.task['sin_notas'] = True
@@ -1673,6 +1728,13 @@ class _AyudaEnIngles(argparse.HelpFormatter):
         return super()._format_action_invocation(sola)
 
 
+def _max_pasos_cli(texto):
+    try:
+        return validar_max_pasos(int(texto))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f'debe ser un entero entre 1 y {MAX_PASOS}') from None
+
+
 def parser_de_la_orden():
     """Las opciones de `alfalfa`: el nombre en inglés manda y el de español queda como alias (mismo `dest`)."""
     parser = argparse.ArgumentParser(
@@ -1683,6 +1745,9 @@ def parser_de_la_orden():
     parser.add_argument('encargo', nargs='?', metavar='PROMPT')
     parser.add_argument('--model', '--modelo', dest='modelo', metavar='MODEL')
     parser.add_argument('--effort', '--esfuerzo', dest='esfuerzo', choices=EFFORTS)
+    parser.add_argument('--max-steps', '--max-pasos', dest='max_pasos', type=_max_pasos_cli, metavar='N',
+                        help=f'Tope de pasos por turno (1–{MAX_PASOS}; por defecto, según esfuerzo). '
+                             'También con --stdio, --pacai y --resume. Al agotarlo, el turno sale con código 4.')
     parser.add_argument('--permission-mode', '--modo', dest='modo',
                         choices=modos.MODOS, help='Permisos: auto, manual, ediciones, plan, turbo u omitir')
     parser.add_argument('--auto', action='store_true', help='Aprobar automáticamente sólo lecturas permitidas')
@@ -1729,6 +1794,13 @@ def parser_de_la_orden():
                         action='store_true',
                         help='Dejar que el Mac se duerma por inactividad mientras trabaja un turno '
                              '(también ALFALFA_MANTENER_DESPIERTO=0)')
+    parser.add_argument('--mcp', '--servidores-mcp', dest='servidores_mcp', metavar='SERVERS',
+                        help='Conectar sólo esos servidores MCP, separados por comas.')
+    parser.add_argument('--light-context', '--contexto-ligero', dest='contexto_ligero', action='store_true',
+                        help='Omitir las instrucciones del proyecto; mantiene las del usuario.')
+    parser.add_argument('--approve', '--aprobar', dest='aprobar', metavar='MCP',
+                        help='Preaprobar para esta sesión nombres MCP locales exactos separados por comas, '
+                             'sin comodines. No concede permisos sobre contenido externo.')
     parser.add_argument('--budget', '--presupuesto', dest='presupuesto', metavar='USD',
                         help='Tope de gasto de la sesión en dólares, con sus subagentes; al llegar, el turno se '
                              'detiene (también ALFALFA_PRESUPUESTO; 0 lo quita)')

@@ -49,7 +49,7 @@ enum PacaiNames {
         "justificacion": "justification", "liberado": "freed", "limite": "limit", "limpieza": "cleanup",
         "linea": "line", "llamada": "call", "lluvia_limite": "brainstorm_limit",
         "lluvia_participantes": "brainstorm_participants", "lugar": "location", "manifiesto": "manifest",
-        "marcas": "marks", "memoria": "memory", "mensaje": "message", "mensajes": "messages",
+        "marcas": "marks", "max_pasos": "max_steps", "memoria": "memory", "mensaje": "message", "mensajes": "messages",
         "mensajes_antes": "messages_before", "mes": "month", "modelo": "model",
         "modelo_codex_imagen": "image_codex_model", "modelo_revision": "review_model", "modelos": "models",
         "modo": "mode", "modos": "modes", "motivo": "reason", "motivos": "reasons", "movidas": "moved",
@@ -181,11 +181,12 @@ enum PacaiNames {
             "fallido": "failed", "falta": "missing", "hecha": "done", "ilegible": "unreadable", "inactiva": "inactive",
             "incompleta": "incomplete", "iniciando": "starting", "interrumpida": "interrupted",
             "interrumpido": "interrupted", "invalido": "invalid", "lista": "ready", "no_disponible": "unavailable",
-            "no_escribe": "no_writes", "pausada": "paused", "pausando": "pausing", "pendiente": "pending",
-            "quitado": "removed", "rama_conservada": "branch_kept", "revisando": "reviewing", "sin_alcance": "no_scope",
-            "sin_cierre": "no_closing", "sin_modelo_barato": "no_cheap_model", "sin_presupuesto": "no_budget",
-            "sin_senales": "no_signals", "terminada": "completed", "terminado": "completed",
-            "tope_de_sesion": "session_limit", "trabajando": "working"
+            "no_escribe": "no_writes", "pasos_agotados": "step_limit_reached", "pausada": "paused",
+            "pausando": "pausing", "pendiente": "pending", "quitado": "removed", "rama_conservada": "branch_kept",
+            "revisando": "reviewing", "sin_alcance": "no_scope", "sin_cierre": "no_closing",
+            "sin_modelo_barato": "no_cheap_model", "sin_presupuesto": "no_budget", "sin_senales": "no_signals",
+            "terminada": "completed", "terminado": "completed", "tope_de_sesion": "session_limit",
+            "trabajando": "working"
         ],
         "step": [
             "deshacer": "undo", "rehacer": "redo"

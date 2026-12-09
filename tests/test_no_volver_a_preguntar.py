@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -234,3 +235,78 @@ def test_permitir_en_esta_sesion_no_guarda_regla(motor):
     rt, llamar, lanzadas, eventos, raiz, hogar = motor
     llamar(Respuesta(sesion.SESION), argv=['git', 'config', 'alfalfa.cuatro', 'w'])
     assert not (hogar / reglas.ARCHIVO).exists()
+
+
+def test_prefijo_del_encargo_cubre_otros_argumentos_incluso_si_piden_salir(motor):
+    from alfalfa.permisos.bajo_demanda import ENCARGO
+
+    rt, llamar, _, _, raiz, hogar = motor
+    opciones = dict(sandbox_permissions='require_escalated', justification='Cambiar un ajuste del repositorio.')
+    primera = Respuesta(ENCARGO)
+    assert llamar(primera, argv=['git', 'config', 'alfalfa.uno', 'x'], **opciones)['exit_code'] == 0
+    assert primera.peticiones[0]['prefijo'] == ['git', 'config']
+    assert not (hogar / reglas.ARCHIVO).exists()
+    segunda = Respuesta(None)
+    assert llamar(segunda, argv=['git', 'config', 'alfalfa.dos', 'y'], **opciones)['sandbox'] == 'none'
+    assert not segunda.peticiones and config(raiz, 'alfalfa.dos') == 'y'
+    fila, = sesion.visibles(rt.task)
+    rt.manager.permisos_del_encargo(quitar=fila['id'])
+    llamar(segunda, argv=['git', 'config', 'alfalfa.tres', 'z'], **opciones)
+    assert len(segunda.peticiones) == 1
+    assert reglas.prefijo_para_siempre(['python', '-m', 'pytest'], ['python', '-m', 'pytest', 'tests']) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('argv, siguiente, se_recuerda, prefijo', [
+    (['git', 'config', 'uno'], ['git', 'config', 'dos'], True, ['git', 'config']),
+    (['python', '-m', 'pytest', 'uno'], ['python', '-m', 'pytest', 'uno'], True, None),
+    (['python', '-m', 'pytest', 'uno'], ['python', '-m', 'pytest', 'dos'], False, None),
+    (['rm', '-rf', 'uno'], ['rm', '-rf', 'uno'], False, None),
+    (['sh', 'prueba.sh'], ['sh', 'prueba.sh'], False, None),
+])
+async def test_recuerda_donde_preguntar_sin_conceder_permiso(tmp_path, monkeypatch, argv, siguiente,
+                                                             se_recuerda, prefijo):
+    from alfalfa.permisos import bajo_demanda as politica
+
+    (tmp_path / 'prueba.sh').write_text('#!/bin/sh\nexit 0\n')
+    aprobacion = Respuesta(None)
+    sandbox = SimpleNamespace(etiqueta='seatbelt')
+
+    async def preparar(orden):
+        return orden
+
+    sandbox.prepare = preparar
+    monkeypatch.setattr(politica, 'with_network', lambda _: sandbox)
+    runtime = SimpleNamespace(task={}, state={}, process_sandbox=sandbox, approve=aprobacion, save=lambda: None)
+    tools = SimpleNamespace(runtime=runtime, root=tmp_path, command_cwd=lambda _: tmp_path)
+    lanzadas = []
+
+    async def lanzar(orden, aislamiento, extra):
+        lanzadas.append((aislamiento, extra['red']))
+        if aislamiento == 'none':
+            return {'exit_code': 0}
+        salida = 'Sandbox: prueba deny(1) file-write-create /x' if extra['red'] else 'Could not resolve host'
+        return {'exit_code': 1, 'output': salida}
+
+    args = {'purpose': 'Comprobar el resultado', 'needs_network': True}
+    primeras = dict(args, needs_network=False) if prefijo else args
+    await politica.OnRequestPolicy(reglas.Reglas()).execute(tools, primeras, argv, lanzar, unsandboxed_timeout=None)
+    assert lanzadas == ([('seatbelt', False)] if prefijo else []) + [('seatbelt', True), ('none', True)]
+    assert [p['motivo'] for p in aprobacion.peticiones] == [politica.RED, politica.REINTENTO]
+    assert not sesion.visibles(runtime.task) and sesion.CAMPO not in runtime.task
+    aprobacion.peticiones.clear()
+    lanzadas.clear()
+
+    # Una política nueva (como al abrir otro turno) conserva la ruta, no la aprobación de una vez.
+    await politica.OnRequestPolicy(reglas.Reglas()).execute(tools, args, siguiente, lanzar, unsandboxed_timeout=None)
+    if se_recuerda:
+        assert lanzadas == [('none', True)]
+        tarjeta, = aprobacion.peticiones
+        assert tarjeta['motivos'] == [politica.SALIR]
+        assert 'red' not in tarjeta and 'fallo_sandbox' in tarjeta
+        assert tarjeta.get('prefijo') == prefijo
+        if prefijo:
+            assert tarjeta['prefijo_alcance'] == politica.ALCANCE_SIN_SANDBOX
+    else:
+        assert lanzadas[0] == ('seatbelt', True)
+        assert aprobacion.peticiones[0]['motivo'] in (politica.RED, politica.PELIGROSO)

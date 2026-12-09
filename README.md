@@ -175,6 +175,50 @@ Cada función, con la guía que la detalla:
 - **Venir de otra herramienta**: lee `AGENTS.md`, `CLAUDE.md`, la configuración de
   OpenCode y de Codex, servidores MCP, agentes y órdenes «/»
   ([Venir de OpenCode, Codex o Claude Code](docs/guia/migrar.md)).
+- **Permisos MCP**: cada llamada reúne en una tarjeta los motivos pendientes. Una
+  aprobación para la sesión puede cubrir ambos motivos en servidores locales
+  (`stdio`). En `mcp.json`, `"salida_confiable": true` sólo se admite en `stdio`
+  sin red: úsalo únicamente si confías en todos los datos que devuelve ese
+  servidor. No desactiva la protección de contenido externo de otros orígenes.
+  `--approve mcp__emulador__orden,mcp__emulador__esperar` (`--aprobar`) preaprueba sólo esos
+  nombres locales para la sesión, sin comodines ni permisos sobre contenido externo.
+  `--mcp emulador --light-context` (`--servidores-mcp` y `--contexto-ligero`) limita los servidores y omite las instrucciones
+  del proyecto, no las del usuario. Antes de la primera petición se estima el
+  coste en tokens del sistema, las instrucciones adicionales y los esquemas.
+  A partir del 80 % del presupuesto en dólares, el modelo recibe el saldo y
+  una indicación de cerrar el trabajo en curso. El tope no se amplía.
+  Los servidores sin herramientas directas se conectan al descubrir o cargar sus
+  herramientas. Busca `servidor:emulador` para no conectar los demás; una búsqueda
+  sin servidor consulta todos. Los `npx` reutilizan una caché por usuario en `$TMPDIR`
+  salvo que `entorno.npm_config_cache` indique otra; los
+  errores de importación se consultan en `--importar`. Los avisos de confianza y
+  reutilización se apuntan una vez por herramienta y los resultados largos se recortan.
+  En macOS, `"escritura": ["/ruta/de/datos"]` añade carpetas existentes al sandbox
+  de un servidor `stdio`. No admite el hogar, sus antecesores, `.git`, `~/.alfalfa`,
+  `~/.ssh`, `~/.gnupg`, `~/Library/Keychains`, `~/Library/LaunchAgents` ni carpetas que
+  contengan o estén dentro de esas carpetas protegidas. El PATH base añade
+  `/opt/homebrew/bin`; `entorno.PATH` lo puede sustituir.
+- **Pasos por turno**: `--max-steps N` (`--max-pasos`, 1–1000) cambia el tope desde el primer
+  turno, también con `--pacai`. En esfuerzo medio son 150 por defecto. Cerca del
+  80 % el modelo recibe un aviso actualizado en cada petición, salvo en revisiones y lluvias de ideas. Si alcanza el
+  tope, la CLI sale con código `4` y PACAI notifica `step_limit_reached` en
+  `alfalfa.closing`. Usa `--reanudar ID` para continuar con el historial guardado.
+- **Deshacer**: empieza la instantánea en segundo plano al abrir el turno, salvo en Plan y solo lectura.
+  Las herramientas que pueden cambiar archivos, incluidas las MCP, esperan a que esté lista.
+  En carpetas sin Git, la estimación sigue acotada y respeta `.gitignore`.
+- Las búsquedas sin resultados y los errores que genera el motor sin datos externos no activan permisos adicionales.
+  Un error que reproduce texto externo o de origen incierto sí cuenta como contenido externo.
+  Los avisos de hallazgos abiertos incluyen la operación, la carpeta y la salida final recortada y redactada.
+- `python -m alfalfa --help` muestra la misma ayuda que `alfalfa --help`.
+- **Prefijo de órdenes para la sesión**: si la tarjeta ofrece un prefijo seguro,
+  responde `e` para concederlo sólo en ese encargo (por ejemplo, `git status`).
+  La opción de sesión normal sigue ligada a la orden exacta. No se ofrecen
+  prefijos de intérpretes como `python -m pytest`, que pueden ejecutar código del proyecto.
+  Si una orden falla por el sandbox y autorizas reintentar fuera, AlfalfaCode
+  recuerda la ruta de reintento en esa sesión y carpeta, aunque sólo la apruebes
+  una vez. Ante la misma orden o un prefijo seguro recordado, pregunta directamente
+  si puede salir del sandbox; no vuelve a pedir red por separado. El recuerdo no
+  concede permisos ni se aplica a órdenes peligrosas o a guiones reconocidos.
 - **Pruebas**: pytest del motor y `swift test` de la app ([Pruebas](docs/guia/pruebas.md)).
 - **Actualizar**: buscar y aplicar la versión nueva ([Actualizar](docs/guia/actualizar.md)).
 - **Integrarlo en otra aplicación**: cómo cambia el arnés al integrarse

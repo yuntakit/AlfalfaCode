@@ -188,6 +188,25 @@ def ruta_comparable(ruta):
     return unicodedata.normalize('NFD', str(ruta)).casefold()
 
 
+def validar_escritura_adicional(ruta, hogar=None):
+    """Comprueba tanto la ruta solicitada como su destino antes de abrirla para escritura."""
+    real = _checked(ruta, 'La carpeta de escritura adicional')
+    hogar = Path(hogar or Path.home()).resolve()
+    delicadas = [hogar / p for p in ('.alfalfa', '.ssh', '.gnupg', 'Library/Keychains', 'Library/LaunchAgents')]
+    delicadas.append(Path(hogar_por_defecto()))
+    for candidata in (os.path.abspath(ruta), real):
+        comparable = ruta_comparable(candidata)
+        if _contains(comparable, ruta_comparable(hogar)) or '.git' in ruta_comparable(candidata).split('/'):
+            raise SandboxUnavailable('escritura no admite el hogar, sus antecesores ni rutas .git.')
+        for protegida in delicadas:
+            for destino in (protegida, Path(os.path.realpath(protegida))):
+                otra = ruta_comparable(destino)
+                if _contains(comparable, otra) or _contains(otra, comparable):
+                    raise SandboxUnavailable(f'escritura no admite la carpeta protegida {protegida}, '
+                                             'sus antecesores ni su contenido.')
+    return real
+
+
 def regex_hogar(ruta, *, nested=True):
     variantes = dict.fromkeys(unicodedata.normalize(forma, str(ruta)) for forma in ('NFC', 'NFD'))
     final = '(/.*)?$' if nested else '$'
@@ -366,7 +385,8 @@ class SeatbeltSandbox:
     # El temporal común que se abre además de $TMPDIR: /private/tmp en macOS y /tmp en Linux.
     temporal = PRIVATE_TMP
 
-    def __init__(self, root, *, network=False, tmpdir=None, home=None, executable=SANDBOX_EXEC, protegidas=()):
+    def __init__(self, root, *, network=False, tmpdir=None, home=None, executable=SANDBOX_EXEC, protegidas=(),
+                 escritura_extra=()):
         from ..complementos.rutas_habilidades import carpetas_protegidas
         self.root = root
         self.protegidas = hogares_protegidos((*protegidas, *(p for p in carpetas_protegidas(root) if p.exists())))
@@ -376,6 +396,7 @@ class SeatbeltSandbox:
         self.tmpdir = tmpdir
         self.home = home
         self.executable = executable
+        self.escritura_extra = tuple(escritura_extra)
 
     def writable_roots(self):
         root = _checked(self.root, 'La carpeta de trabajo')
@@ -408,6 +429,12 @@ class SeatbeltSandbox:
         private_tmp = os.path.realpath(self.temporal)
         if private_tmp not in roots:
             roots.append(private_tmp)
+        for candidata in self.escritura_extra:
+            extra = validar_escritura_adicional(candidata, home)
+            if extra != candidata:
+                raise SandboxUnavailable('La carpeta de escritura adicional ya no apunta a la ruta aprobada.')
+            if extra not in roots:
+                roots.append(extra)
         return roots
 
     def policy(self):
@@ -425,6 +452,8 @@ class SeatbeltSandbox:
                                 else [protected_metadata_name_regex(workspace, name)])]
         protected.extend(_policy_regex(protected_metadata_name_regex(root, name))
                          for root in roots[1:] for name in PROTECTED_METADATA if name != '.git')
+        protected.extend(_policy_regex(protected_metadata_name_regex(root, '.git'))
+                         for root in self.escritura_extra)
         params, components, anchors = [], [], []
         for index, root in enumerate(roots):
             key = 'WRITABLE_ROOT_' + str(index)
@@ -432,6 +461,8 @@ class SeatbeltSandbox:
             anchors.append('(deny file-write-unlink (require-all (literal (param "' + key
                            + '")) (vnode-type DIRECTORY)))')
             subpath = '(subpath (param "' + key + '"))'
+            if root in self.escritura_extra:
+                anchors.append('(deny file-write-unlink (require-all ' + subpath + ' (vnode-type DIRECTORY)))')
             if index == 0:
                 parts = [subpath] + ['(require-not (regex ' + rx + '))' for rx in protected]
                 components.append('(require-all ' + ' '.join(parts) + ' )')

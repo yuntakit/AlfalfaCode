@@ -219,7 +219,8 @@ def bifurcar(sesiones, ident, turno=None):
             _escribir(destino / (nuevo + '.jsonl'), ''.join(fila + '\n' for fila in filas))
             # Las aprobaciones «en esta sesión» no pasan a la bifurcada: es otra sesión.
             for clave in ('turno_actual', 'approval', 'approval_token', 'summary', 'process_group',
-                          'aprobadas_en_sesion', 'permisos_encargo', 'guiones_aprobados', 'espera'):
+                          'aprobadas_en_sesion', 'permisos_encargo', 'guiones_aprobados',
+                          'fallos_del_sandbox', 'espera'):
                 task.pop(clave, None)
             if task.get('modo') == TURBO:
                 task['modo'] = AUTO

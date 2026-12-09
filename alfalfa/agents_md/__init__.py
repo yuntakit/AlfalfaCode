@@ -107,7 +107,7 @@ def _leer(ruta, maximo):
     return datos[:maximo], len(datos) > maximo
 
 
-def cargar(carpeta, hogar=None, max_bytes=MAX_BYTES):
+def cargar(carpeta, hogar=None, max_bytes=MAX_BYTES, *, incluir_proyecto=True):
     """Las instrucciones para una sesión que trabaja en `carpeta`."""
     resultado = Instrucciones()
     if hogar is not None:
@@ -124,7 +124,7 @@ def cargar(carpeta, hogar=None, max_bytes=MAX_BYTES):
                     resultado.usuario_ruta = ruta
             except OSError as exc:
                 resultado.avisos.append('No se pudo leer ' + str(ruta) + ': ' + (exc.strerror or type(exc).__name__))
-    if max_bytes <= 0:
+    if max_bytes <= 0 or not incluir_proyecto:
         return resultado
     directorios, resultado.raiz = carpetas(carpeta)
     from .. import importadas

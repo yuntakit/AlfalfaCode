@@ -106,8 +106,27 @@ JUSTIFICATION_MIN = 10
 JUSTIFICATION_MAX = 500
 PREVIOUS_OUTPUT = 2000
 DENIAL_LINE = 300
+FALLOS_DEL_SANDBOX = 'fallos_del_sandbox'
 
 REGLA = {FORCED_RM: 'rm con opción de fuerza', SUDO: 'sudo'}
+
+
+def _huellas_de_fallo(argv, carpeta, prefijo=None, *, buscar=False):
+    """Rutas de reintento, no permisos. Se limitan a la carpeta y no guardan argumentos en claro."""
+    from ..reglas import MAX_PREFIJO, prefijo_para_siempre
+    from .sesion import clave_de_orden, huella
+
+    def clave(tipo, palabras):
+        return huella(tipo + clave_de_orden(palabras, str(carpeta)))
+
+    yield clave('orden', argv), None
+    # Para el recuerdo por prefijo usamos argv literal, sin inferir equivalencias entre shells,
+    # ejecutables de rutas distintas ni órdenes que cambian de carpeta a mitad de la línea.
+    candidatos = ([list(argv[:i]) for i in range(1, min(MAX_PREFIJO, len(argv)) + 1)] if buscar
+                  else [prefijo_para_siempre(prefijo, argv)])
+    for p in candidatos:
+        if p and list(argv[:len(p)]) == p and prefijo_para_siempre(p, argv):
+            yield clave('prefijo', p), p
 
 
 def _valid_justification(text):
@@ -228,8 +247,8 @@ class OnRequestPolicy:
         from . import sesion
         # Lo peligroso no sale del sandbox sin preguntar aunque lo permita una regla: el patrón es un
         # prefijo, y `rm -rf build` también casa `rm -rf build /`.
-        bypass = (bool(self.reglas) and not escalated and not peligrosa and ruled == 'permitida'
-                  and self.reglas.fuera_del_sandbox(argv))
+        bypass = (bool(self.reglas) and not peligrosa and ruled == 'permitida'
+                  and self.reglas.fuera_del_sandbox(argv) and guiones.leer(argv, carpeta_orden) is None)
         if bypass:
             from ..contenido_externo import contaminada
             if contaminada(runtime):
@@ -249,6 +268,17 @@ class OnRequestPolicy:
             # El usuario ya dejó correr esta misma orden sin sandbox en esta sesión: el
             # intento en el sandbox iba a fallar igual (como el reintento cacheado de Codex).
             escalated = True
+        fallos = runtime.task.get(FALLOS_DEL_SANDBOX, [])
+        puede_recordar = not peligrosa and ruled != 'preguntar'
+        if puede_recordar:
+            puede_recordar = guiones.leer(argv, carpeta_orden) is None
+        if not escalated and puede_recordar and isinstance(fallos, list) and fallos:
+            coincidencias = [p for k, p in _huellas_de_fallo(argv, carpeta_orden, buscar=True) if k in fallos]
+            if coincidencias:
+                escalated = True
+                failure = 'Esta orden o su prefijo ya se encontró con una denegación del sandbox en esta sesión.'
+                if coincidencias[-1] is not None:
+                    args = dict(args, prefix_rule=coincidencias[-1])
         # `red_abierta`: la orden corre con toda la red (`needs_network`, que pregunta por orden). Sin
         # ella sale sólo por el proxy de dominios, que pregunta una vez por dominio (proxy_red.py).
         proxy, red_abierta = None, network
@@ -356,6 +386,13 @@ class OnRequestPolicy:
             result['reintento'] = 'rechazado: ' + str(exc)
             self._annotate(runtime, result, reintento='rechazado')
             return result
+        if puede_recordar:
+            # La aprobación de este reintento no se reutiliza: sólo se recuerda por dónde preguntar.
+            huellas = [k for k, _ in _huellas_de_fallo(argv, carpeta_orden, args.get('prefix_rule'))]
+            anteriores = runtime.task.get(FALLOS_DEL_SANDBOX, [])
+            anteriores = anteriores if isinstance(anteriores, list) else []
+            runtime.task[FALLOS_DEL_SANDBOX] = ([k for k in anteriores if k not in huellas] + huellas)[-sesion.MAXIMO:]
+            runtime.save()
         again = await launch(list(argv), 'none', {'intento': retry, 'reintento_de': attempt,
                                                    'permisos': retry_reasons, 'red': True})
         self._enlazar(runtime, attempt, label, result, again)

@@ -343,6 +343,24 @@ def responder(c, peticion, decision='approved', scope='once', **cambios):
     return c.enviar('approval_result', payload, reply_to=peticion['id'], **cambios)
 
 
+async def test_pacai_ofrece_prefijo_de_encargo_solo_si_hay_prefijo():
+    c = Cliente()
+    await abrir(c)
+    tarea, peticion = await pedir(c, para_sesion=True)
+    respuesta = {'decision': 'approved', 'scope': 'once', 'alfalfa': {'scope': 'job'}}
+    assert codigo(c.enviar('approval_result', respuesta, reply_to=peticion['id'])) == 'invalid_message'
+    responder(c, peticion, scope='session')
+    assert await tarea == 'sesion'
+    tarea, peticion = await pedir(c, ('git', 'config'), motivo='salir_sandbox', para_sesion=True,
+                                  prefijo=['git', 'config'], prefijo_alcance='sin_sandbox')
+    payload = peticion['payload']
+    assert payload['scopes'] == ['once', 'session']
+    assert payload['alfalfa']['prefix'] == ['git', 'config']
+    assert payload['alfalfa']['prefix_scope'] == 'outside_sandbox'
+    c.enviar('approval_result', respuesta, reply_to=peticion['id'])
+    assert await tarea == 'encargo'
+
+
 @pytest.mark.parametrize('decision, alcance, resultado', [
     ('approved', 'session', 'Aprobación concedida'),
     ('denied', 'once', 'Aprobación denegada'),

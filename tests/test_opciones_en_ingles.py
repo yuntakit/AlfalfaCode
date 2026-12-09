@@ -3,6 +3,8 @@ import argparse
 import json
 import pathlib
 import re
+import subprocess
+import sys
 
 import pytest
 
@@ -41,7 +43,7 @@ def _valor(accion):
 
 def test_cada_opcion_tiene_nombre_en_ingles_y_su_alias_en_espanol():
     pares = _pares()
-    assert len(pares) == 103
+    assert len(pares) == 107
     todas = {o for a in parser_de_la_orden()._actions for o in a.option_strings if o.startswith('--')}
     sueltas = {o for a in parser_de_la_orden()._actions
                if len([x for x in a.option_strings if x.startswith('--')]) == 1
@@ -91,3 +93,9 @@ def test_uso_md_trae_la_tabla_entera():
     uso = (RAIZ / 'docs' / 'USO.md').read_text()
     for ingles, espanol, _ in _pares():
         assert f'| `{ingles}` | `{espanol}` |' in uso
+
+
+def test_entrada_modular_muestra_la_misma_ayuda():
+    salida = subprocess.run([sys.executable, '-m', 'alfalfa', '--help'], cwd=RAIZ, capture_output=True, text=True)
+    assert salida.returncode == 0, salida.stderr
+    assert salida.stdout == parser_de_la_orden().format_help()

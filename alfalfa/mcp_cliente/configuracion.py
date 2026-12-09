@@ -17,6 +17,15 @@ sobre habilitadas), directas (se exponen con esquema sin buscar), confianza
 (nombres originales exactos que se llaman sin preguntar), tiempo_inicio,
 tiempo_herramienta, tiempo_permiso (segundos), max_bytes_esquema y activo.
 
+salida_confiable (true/false): lo que devuelve el servidor es dato de confianza
+y leerlo no activa la protección de contenido externo. Sólo vale para un
+servidor stdio con red: false (un proceso local, en el sandbox y sin red, que no
+puede traer texto de fuera); en cualquier otro se avisa y se ignora.
+
+escritura (sólo stdio): carpetas absolutas en las que el sandbox del servidor
+deja escribir, además de la carpeta de trabajo y los temporales. Nunca la raíz,
+el hogar entero, una carpeta que contenga el hogar ni nada dentro de un .git.
+
 max_bytes_esquema mide como tool_input_schema_max_bytes de Codex (bytes UTF-8
 del JSON compacto; cabe si es <= tope), pero al superarlo rechaza la
 herramienta en vez de compactarla con pérdida: Codex quita descripciones y
@@ -55,8 +64,9 @@ LIMITES_BYTES_ESQUEMA = (256, 1024 * 1024)
 TIEMPOS = {'tiempo_inicio': (30.0, 1, 300), 'tiempo_herramienta': (120.0, 1, 3600),
            'tiempo_permiso': (600.0, 1, 3600)}
 COMUNES = {'habilitadas', 'deshabilitadas', 'directas', 'confianza', 'max_bytes_esquema', 'activo',
-           *TIEMPOS}
-STDIO = {'orden', 'argumentos', 'entorno', 'entorno_heredado', 'red'}
+           'salida_confiable', *TIEMPOS}
+STDIO = {'orden', 'argumentos', 'entorno', 'entorno_heredado', 'red', 'escritura'}
+MAX_ESCRITURA = 16
 HTTP = {'url', 'cabeceras', 'cabeceras_entorno', 'token_entorno'}
 # Los valores declarados de menos longitud («1», «info») no se redactan: no
 # son credenciales y redactarlos dañaría cualquier texto.
@@ -92,6 +102,12 @@ class Servidor:
     tiempo_herramienta: float = 120.0
     tiempo_permiso: float = 600.0
     max_bytes_esquema: int = MAX_BYTES_ESQUEMA
+    # Su salida no cuenta como contenido externo (sólo stdio con red: false).
+    salida_confiable: bool = False
+    # Por qué se ignoró un salida_confiable: true (otro transporte o con red); None si no.
+    salida_confiable_ignorada: str | None = None
+    # Carpetas de escritura extra para su sandbox, ya validadas y resueltas.
+    escritura: tuple = ()
     # Metadatos de procedencia; sólo los rellena el cargador de complementos.
     cwd: str | None = None
     procedencia: str | None = None
@@ -376,6 +392,10 @@ def _servidor(ident, datos, ambiente):
         if not isinstance(red, bool):
             raise _Invalido('MCP-CONFIG-TIPO', 'red debe ser true o false.')
         servidor.red = red
+        rutas = datos.get('escritura', [])
+        if not isinstance(rutas, list) or len(rutas) > MAX_ESCRITURA:
+            raise _Invalido('MCP-CONFIG-TIPO', 'escritura debe ser una lista de hasta 16 carpetas absolutas.')
+        servidor.escritura = tuple(dict.fromkeys(ruta_de_escritura(ruta) for ruta in rutas))
     else:
         servidor.url = _url(datos['url'])
         literal = datos.get('cabeceras', {})
@@ -415,7 +435,25 @@ def _servidor(ident, datos, ambiente):
         raise _Invalido('MCP-CONFIG-TIPO', 'max_bytes_esquema debe ser un entero de '
                         + str(LIMITES_BYTES_ESQUEMA[0]) + ' a ' + str(LIMITES_BYTES_ESQUEMA[1]) + '.')
     servidor.max_bytes_esquema = tope
+    confiable = datos.get('salida_confiable', False)
+    if not isinstance(confiable, bool):
+        raise _Invalido('MCP-CONFIG-TIPO', 'salida_confiable debe ser true o false.')
+    if confiable and servidor.transporte != 'stdio':
+        servidor.salida_confiable_ignorada = 'es un servidor HTTP: lo que devuelve puede venir de fuera'
+    elif confiable and servidor.red:
+        servidor.salida_confiable_ignorada = 'tiene red: true y lo que devuelve puede venir de fuera'
+    else:
+        servidor.salida_confiable = confiable
     return servidor
+
+
+def ruta_de_escritura(valor):
+    from ..seatbelt import SandboxUnavailable, validar_escritura_adicional
+
+    try:
+        return validar_escritura_adicional(_texto(valor, 'escritura'))
+    except SandboxUnavailable as exc:
+        raise _Invalido('MCP-CONFIG-TIPO', str(exc)) from None
 
 
 def avisos(servidor):
@@ -427,6 +465,10 @@ def avisos(servidor):
         if conflicto:
             filas.append(Diagnostico('MCP-CONFLICTO', 'En ' + campo + ' y deshabilitadas a la vez (queda '
                                      'deshabilitada): ' + ', '.join(conflicto)[:500] + '.', servidor.id, False))
+    if servidor.salida_confiable_ignorada:
+        filas.append(Diagnostico('MCP-SALIDA-CONFIABLE', 'salida_confiable se ignora: sólo vale para servidores '
+                                 'stdio con red: false, y este ' + servidor.salida_confiable_ignorada
+                                 + '. Su salida sigue contando como contenido externo.', servidor.id, False))
     return filas
 
 

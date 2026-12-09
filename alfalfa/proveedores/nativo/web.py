@@ -25,6 +25,7 @@ import os
 import httpx
 
 from ... import ajustes
+from ...contenido_externo import ErrorLocal
 from .. import configuracion
 
 TIEMPO = 25.0
@@ -231,7 +232,9 @@ async def _leer_remoto(base, url):
     paginas = [p for p in (datos.get('results') or []) if isinstance(p, dict)]
     if not paginas:
         fallo = next(iter(datos.get('failed_results') or []), {})
-        raise ValueError('No se pudo leer ' + url + ': ' + str(fallo.get('error') or 'sin contenido')[:300])
+        if detalle := fallo.get('error'):
+            raise ValueError('No se pudo leer ' + url + ': ' + str(detalle)[:300])
+        raise ErrorLocal('No se pudo leer ' + url + ': sin contenido')
     pagina = paginas[0]
     texto = str(pagina.get('content') or '')
     return {'url': str(pagina.get('url') or url), 'title': pagina.get('title'),
@@ -243,14 +246,14 @@ async def _leer_remoto(base, url):
 
 def _comprobar_encendida():
     if modo() == 'apagado':
-        raise ValueError('La búsqueda web está apagada en Ajustes. ' + SIN_WEB)
+        raise ErrorLocal('La búsqueda web está apagada en Ajustes. ' + SIN_WEB)
 
 
 async def buscar(consulta, dominios=None):
     _comprobar_encendida()
     consulta = ' '.join(str(consulta or '').split())
     if not 2 <= len(consulta) <= 500:
-        raise ValueError('La consulta debe tener entre 2 y 500 caracteres.')
+        raise ErrorLocal('La consulta debe tener entre 2 y 500 caracteres.')
     dominios = [str(d) for d in (dominios or [])][:10]
     base = _remoto()
     if base:
@@ -262,7 +265,7 @@ async def leer(url):
     _comprobar_encendida()
     url = str(url or '').strip()
     if not url.startswith(('http://', 'https://')) or len(url) > 2000:
-        raise ValueError('read_web sólo acepta una URL http o https de hasta 2000 caracteres.')
+        raise ErrorLocal('read_web sólo acepta una URL http o https de hasta 2000 caracteres.')
     base = _remoto()
     if base:
         return await _leer_remoto(base, url)

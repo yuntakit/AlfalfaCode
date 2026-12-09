@@ -236,6 +236,35 @@ def contamina(nombre):
     return isinstance(nombre, str) and (nombre in CONTAMINAN or nombre.startswith(('browser_', 'mcp__')))
 
 
+def _salida_confiable(runtime, nombre):
+    """Una herramienta de un servidor MCP con salida_confiable (stdio sin red) no contamina."""
+    mcp = getattr(runtime, 'mcp', None)
+    if mcp is None or not isinstance(nombre, str) or not nombre.startswith('mcp__'):
+        return False
+    comprobar = getattr(mcp, 'salida_confiable', None)
+    return bool(callable(comprobar) and comprobar(nombre))
+
+
+def avisar_una_vez(runtime, clave, texto):
+    """Apunta `texto` en el registro sólo la primera vez por clave y sesión: aprobar una herramienta para
+    la sesión dejaba una línea en cada llamada."""
+    manager = getattr(runtime, 'manager', None)
+    if manager is None:
+        return
+    padre = getattr(manager, '_padre', None) or manager
+    vistos = getattr(padre, '_avisos_una_vez', None)
+    if vistos is None:
+        vistos = set()
+        try:
+            padre._avisos_una_vez = vistos
+        except AttributeError:
+            pass
+    if clave in vistos:
+        return
+    vistos.add(clave)
+    manager.event(runtime.task, 'system', texto)
+
+
 def _de_subagentes(runtime):
     gestor = getattr(getattr(runtime, 'manager', None), 'subagentes', None)
     origenes = []
@@ -245,9 +274,44 @@ def _de_subagentes(runtime):
     return origenes
 
 
-def registrar(runtime, nombre):
+class ErrorLocal(ValueError):
+    """Error cuyo mensaje produce el arnés sin incorporar texto de fuera."""
+
+
+class ResultadoLocal(dict):
+    """Resultado sin datos externos, identificado por el productor, no por una clave JSON."""
+
+
+def resultado_de_error(exc):
+    datos = {'error': str(exc) or 'La operación excedió su tiempo límite.'}
+    return ResultadoLocal(datos) if isinstance(exc, ErrorLocal) else datos
+
+
+def _trae_contenido(nombre, resultado):
+    if isinstance(resultado, ResultadoLocal) or not resultado:
+        return False
+    if not isinstance(resultado, dict):
+        return True
+    if 'error' in resultado or resultado.get('ok') is False:
+        # También hay errores con datos externos. No se deduce su origen por el texto.
+        return True
+    if nombre == 'buscar_sesiones':
+        return bool(resultado.get('resultados') or resultado.get('mensajes'))
+    if nombre == 'web_search':
+        return bool(resultado.get('results'))
+    if nombre == 'read_web':
+        return bool(str(resultado.get('text') or '').strip() or resultado.get('title'))
+    if isinstance(nombre, str) and nombre.startswith('mcp__'):
+        return bool(str(resultado.get('texto') or '').strip() or resultado.get('estructurado'))
+    return True
+
+
+def registrar(runtime, nombre, resultado=None):
     """Guarda sólo el origen, nunca el contenido leído ni sus secretos."""
-    nuevos = _de_subagentes(runtime) if nombre in SUBAGENTES else ([nombre] if contamina(nombre) else [])
+    if resultado is not None and not _trae_contenido(nombre, resultado):
+        return
+    nuevos = _de_subagentes(runtime) if nombre in SUBAGENTES else (
+        [nombre] if contamina(nombre) and not _salida_confiable(runtime, nombre) else [])
     if not nuevos:
         return
     origenes = runtime.state.setdefault(MOTIVO, [])
@@ -260,12 +324,19 @@ def restaurar(runtime):
     """Las sesiones previas a esta protección también conservan su contaminación; la que
     guardó la 0.99.4 por leer el propio proyecto se olvida."""
     if MOTIVO in runtime.state:
+        # La confianza actual no cambia el origen de una salida que ya se marcó como externa.
         runtime.state[MOTIVO] = [o for o in runtime.state[MOTIVO] if contamina(o)]
         if not runtime.state[MOTIVO]:
             del runtime.state[MOTIVO]
     for mensaje in runtime.state.get('messages', ()):
-        if mensaje.get('role') == 'tool' and mensaje.get('tool_name') not in SUBAGENTES:
-            registrar(runtime, mensaje.get('tool_name'))
+        if (mensaje.get('role') == 'tool' and mensaje.get('tool_name') not in SUBAGENTES
+                and mensaje.get('alfalfa_resultado_local') is not True):
+            try:
+                resultado = json.loads(mensaje.get('content', ''))
+            except (TypeError, ValueError):
+                # Los mensajes antiguos sin resultado JSON se conservan por precaución.
+                resultado = None
+            registrar(runtime, mensaje.get('tool_name'), resultado)
 
 
 # Siempre piden el sí extra: manejan otros agentes u otra app del Mac.
@@ -544,7 +615,8 @@ async def autorizar(runtime, nombre, args):
     clave = clave_de_sesion(nombre, args)
     task = getattr(runtime, 'task', None)
     if isinstance(task, dict) and sesion.aprobadas(task, [clave]):
-        runtime.manager.event(task, 'system', 'Aprobado en esta sesión tras leer contenido externo: ' + nombre)
+        avisar_una_vez(runtime, ('externo', nombre), 'Aprobado en esta sesión tras leer contenido externo: '
+                       + nombre + ' (no se vuelve a apuntar).')
         return
     origen = ', '.join(origenes[-6:])
     explicacion = ('El agente ha leído contenido externo (' + origen + ') y esta acción ' + motivo

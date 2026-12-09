@@ -28,7 +28,9 @@ EQUIVALENCIAS = {
     'write_file': 'Write',
 }
 
-# Inventario del resto: conservan su nombre nativo y su forma de entrada, porque
+# `max_pasos` y `pasos_agotados` son ajustes y estados de sesión, no herramientas:
+# no intervienen en la traducción de hooks. Sus equivalencias viven en pacai/nombres.py.
+# Inventario del resto de herramientas: conservan su nombre nativo y su forma de entrada, porque
 # la herramienta de Claude más parecida no significa lo mismo.
 SIN_EQUIVALENTE = {
     'app_list': 'Claude Code no maneja otras apps del Mac por sí mismo; Codex lo hace con Computer Use.',

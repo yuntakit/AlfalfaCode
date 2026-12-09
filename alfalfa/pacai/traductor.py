@@ -44,7 +44,7 @@ LANZADORES = frozenset({'spawn_agent', 'send_input'})
 # Estados de un subagente (subagentes.py) con los que ya no trabaja.
 TERMINADOS = frozenset({'terminado', 'fallido', 'cerrado', 'interrumpido'})
 RESULTADO_DE_TURNO = {'completed': 'success', 'blocked': 'blocked', 'failed': 'failed', 'cortado': 'interrupted',
-                      'interrupted': 'interrupted'}
+                      'interrupted': 'interrupted', 'pasos_agotados': 'interrupted'}
 # Eventos v2 de AlfalfaCode sin equivalente en el núcleo → tipo de la extensión: `nombres.TIPOS`.
 # `motivo` de un permiso v2 → `reason` de PACAI (§4.5). Los demás van como `alfalfa.<motivo>` si se negoció.
 RAZON_DE = {'peligroso': 'dangerous', 'red': 'network', 'salir_sandbox': 'outside_sandbox',
