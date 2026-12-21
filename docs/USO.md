@@ -39,6 +39,7 @@ de las opciones siguen siendo los de siempre (`--permission-mode ediciones`, `--
 | `--no-keep-awake` | `--sin-mantener-despierto` |
 | `--budget` | `--presupuesto` |
 | `--monthly-budget` | `--presupuesto-mes` |
+| `--chat` | `--charla` |
 | `--token-budget` | `--tope-tokens` |
 | `--no-learning` | `--sin-notas` |
 | `--with-lock` | `--con-candado` |
@@ -830,6 +831,47 @@ La suite de AlfalfaCode comprueba lo mismo con el esquema y las reglas de sesió
 El prefijo de modelo `chatgpt/` selecciona el proveedor Plan de ChatGPT.
 El cliente sigue usando los mismos mensajes de sesión, herramientas y permisos de PACAI.
 [Configurar el proveedor en macOS](guia/proveedores.md#plan-de-chatgpt-en-macos).
+
+## Respuestas sin agente: `alfalfa --chat`
+
+Para una app que sólo necesita texto de un modelo (una presentadora que contesta en un directo, un
+clasificador de comentarios…) con las claves, los proveedores y los topes de AlfalfaCode. No arranca
+un agente: el modelo recibe sólo el `system` y los mensajes de la petición, sin herramientas, sin el
+prompt de AlfalfaCode y sin guardar sesión.
+
+Lee JSONL de stdin y escribe una respuesta JSON por línea, en el mismo orden. Vale para una sola
+pregunta o para un proceso que la app deja abierto y al que manda muchas (así no paga el arranque).
+
+```bash
+echo '{"id":"c1","model":"anthropic/claude-haiku-5-5","system":"Eres Claudia, la mecánica del taller.","prompt":"¿Cómo pruebo un webhook?","max_tokens":200,"user":"a1b2c3"}' \
+  | alfalfa --chat --budget 0.05
+```
+
+```json
+{"id": "c1", "ok": true, "text": "…", "refusal": false, "refusal_category": null, "truncated": false,
+ "model": "anthropic/claude-haiku-5-5", "input_tokens": 812, "output_tokens": 64, "cost_usd": 0.0001132, "ms": 930}
+```
+
+| Campo de la petición | Qué es |
+| --- | --- |
+| `id` | Texto o número; vuelve igual en la respuesta. |
+| `model` | Cualquier modelo de AlfalfaCode con su prefijo (`anthropic/…`, `openai/…`; sin prefijo, Ollama: `gemma4:31b-cloud`). Sin él, el de `--model`. |
+| `system` | Las instrucciones del personaje o de la tarea. |
+| `messages` | Los turnos: `{"role": "user" \| "assistant", "content": "texto"}`; el último, del usuario. O `prompt`, un solo mensaje. |
+| `effort` | `low` (por defecto) a `max`. |
+| `max_tokens` | Por defecto 512. |
+| `think` | `false` pide no razonar si el modelo lo deja (Opus y Haiku 5.5 bajan a `low`). |
+| `user` | Identificador opaco de quien escribió (un hash, nunca su nombre). Sólo va a Anthropic, como `metadata.user_id`, para que distinga el abuso de una persona del de la cuenta. |
+
+Con `"ok": false` llegan `error` y `kind`: `request` (la petición está mal), `budget` (un tope lo
+impide), `provider` (falta configurar el proveedor) o `model` (el proveedor respondió con un error,
+con su `status`). Un rechazo de los filtros de seguridad no es un error: `refusal: true`, la
+categoría en `refusal_category` y `text` vacío, para que la app decida qué hacer (callar o pasar
+la pregunta a otro modelo).
+
+`--budget` limita lo que gasta el proceso entero y `--monthly-budget` (o sus variables de entorno)
+el mes de este Mac; lo gastado cuenta en el mismo registro que las sesiones. Al 80 % de un tope la
+respuesta trae `warning`. Un modelo sin precio por token (local, Ollama Cloud, plan) no gasta.
 
 ## Permisos on-request
 

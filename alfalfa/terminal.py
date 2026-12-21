@@ -1807,6 +1807,9 @@ def parser_de_la_orden():
     parser.add_argument('--monthly-budget', '--presupuesto-mes', dest='presupuesto_mes', metavar='USD',
                         help='Tope de gasto del mes en este Mac, todas las sesiones (también '
                              'ALFALFA_PRESUPUESTO_MES; 0 lo quita)')
+    parser.add_argument('--chat', '--charla', dest='charla', action='store_true',
+                        help='Responder peticiones JSONL de stdin con un modelo, sin agente, herramientas ni '
+                             'sesión: una respuesta JSON por línea (ver docs/USO.md)')
     parser.add_argument('--token-budget', '--tope-tokens', dest='tope_tokens', metavar='TOKENS',
                         help='Tope de tokens de la sesión (caché incluida), con sus subagentes; vale también para '
                              'los modelos de un plan. Avisa a la mitad y, al llegar, la sesión queda en pausa '
@@ -2038,6 +2041,13 @@ def main(argv=None):
             importe(getattr(args, opcion))
         except ValueError as exc:
             parser.error(nombre + ': ' + str(exc))
+    if args.charla:
+        if (args.encargo or args.stdio or args.pacai or args.reanudar or args.bifurcar or args.imagen
+                or args.archivo or args.cola_encargos is not None):
+            parser.error('--chat lee sus peticiones de stdin y no se combina con un encargo, --stdio, --pacai, '
+                         '--resume, --fork, adjuntos ni --task-queue')
+        from .chat import orden as orden_de_charla
+        return orden_de_charla(args, home_dir())
     if args.imagen:
         if not args.encargo:
             parser.error('--image necesita un encargo')

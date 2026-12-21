@@ -356,6 +356,11 @@ def traducir_peticion(payload, esfuerzo=None, salida_max=None):
             betas.append(BETA_BLOQUES)
     if esquema is not None:
         cuerpo.setdefault('output_config', {})['format'] = {'type': 'json_schema', 'schema': esquema}
+    usuario = payload.get('alfalfa_usuario')
+    if isinstance(usuario, str) and usuario:
+        # Un identificador opaco de la persona detrás de la petición (`alfalfa --chat`): así
+        # Anthropic distingue el abuso de un usuario final del de la cuenta.
+        cuerpo['metadata'] = {'user_id': usuario}
     return cuerpo, betas
 
 
@@ -417,10 +422,12 @@ def traducir_respuesta(datos, modelo, con_formato=False):
             originales.append({'type': 'tool_use', 'id': bloque.get('id')})
     motivo = datos.get('stop_reason')
     contenido = ''.join(textos)
+    rechazo = None
     if motivo == 'refusal':
         # Un rechazo de los filtros de seguridad: nada que ejecutar, y se dice por qué.
         llamadas = []
         categoria = (datos.get('stop_details') or {}).get('category')
+        rechazo = {'categoria': categoria}
         contenido = (contenido + '\n\n' if contenido else '') + (
             'Claude no ha seguido con esta petición: sus filtros de seguridad la rechazaron'
             + (' (' + str(categoria) + ')' if categoria else '') + '.')
@@ -436,6 +443,9 @@ def traducir_respuesta(datos, modelo, con_formato=False):
         mensaje['alfalfa_bloques'] = originales
     respuesta = {'model': modelo, 'message': mensaje, 'done': True,
                  'done_reason': 'length' if motivo in ('max_tokens', 'model_context_window_exceeded') else 'stop'}
+    if rechazo is not None:
+        # Para quien necesita saberlo sin leer el texto (`alfalfa --chat`).
+        respuesta['alfalfa_rechazo'] = rechazo
     uso = datos.get('usage') if isinstance(datos.get('usage'), dict) else {}
     partes = [uso.get(k) for k in ('input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens')]
     if isinstance(partes[0], int):
