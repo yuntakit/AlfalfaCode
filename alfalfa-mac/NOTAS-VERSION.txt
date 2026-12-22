@@ -1,5 +1,2 @@
-Cada llamada a un servidor MCP pide un solo permiso, y «para la sesión» ya no vuelve a preguntar en los servidores locales.
-Con "salida_confiable" en mcp.json y --approve al lanzar, un bucle con un servidor local puede trabajar sin que nadie mire.
---mcp y --light-context reducen el contexto inicial, y al empezar se ve cuántos tokens van en cada parte.
-El modelo recibe un aviso al acercarse al tope de gasto o de pasos; --max-steps cambia el tope de pasos y, al agotarlo, la sesión se reanuda sin perder nada.
-Deshacer ya no bloquea en carpetas grandes sin git, y los servidores MCP arrancan solo cuando hacen falta.
+alfalfa --chat responde con un modelo sin arrancar el agente: lee peticiones JSONL y devuelve una respuesta por línea, con tus claves y tus topes de gasto.
+Los rechazos de seguridad de Claude llegan marcados y sin texto, para que la app que lo usa decida si calla o pasa la pregunta a otro modelo.
