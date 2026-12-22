@@ -11,14 +11,18 @@ struct ClaudeCodeSheet: View {
     @State private var errorMessage: String?
     @State private var opening = false
 
-    init(folder: URL?) {
+    /// Abre «Nuevo encargo» con Claude Code elegido, en vez de la Terminal.
+    private let useInSession: (ClaudeCodeLaunch.Model?, ClaudeCodeLaunch.Effort?) -> Void
+
+    init(folder: URL?, useInSession: @escaping (ClaudeCodeLaunch.Model?, ClaudeCodeLaunch.Effort?) -> Void) {
+        self.useInSession = useInSession
         _folder = State(initialValue: folder)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Claude Code en Terminal").font(.headline)
-            Text("Elige la carpeta, el modelo y el esfuerzo. Escribe el encargo en la sesión interactiva de Claude Code.")
+            Text("Claude Code").font(.headline)
+            Text("Úsalo en un encargo de AlfalfaCode, con sus permisos y su historial, o ábrelo en Terminal.")
                 .foregroundStyle(Theme.secondary)
 
             HStack {
@@ -47,7 +51,7 @@ struct ClaudeCodeSheet: View {
                 Text("Muy alto").tag(Optional(ClaudeCodeLaunch.Effort.xhigh))
                 Text("Máximo").tag(Optional(ClaudeCodeLaunch.Effort.max))
             }
-            Text("Esta sesión omite los MCP personales y del proyecto y desactiva Chrome. " +
+            Text("La sesión de Terminal omite los MCP personales y del proyecto y desactiva Chrome. " +
                  "Claude Code gestiona la cuenta, el consumo y los permisos.")
                 .font(.callout).foregroundStyle(Theme.secondary)
             if let errorMessage {
@@ -65,6 +69,11 @@ struct ClaudeCodeSheet: View {
                 }
                 Spacer()
                 Button("Cerrar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Usar en un encargo") {
+                    useInSession(model, effort)
+                    dismiss()
+                }
+                .disabled(executable == nil)
                 Button("Abrir Terminal") {
                     guard let executable, let folder else { return }
                     openInTerminal(ClaudeCodeLaunch.session(

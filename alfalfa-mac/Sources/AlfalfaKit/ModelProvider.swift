@@ -5,8 +5,11 @@ public enum ModelProvider {
 
     // MARK: - Constantes
 
+    /// La CLI de Claude Code: lleva sesiones enteras, no contesta consultas sueltas.
+    public static let claudeCode = "claude-code"
+
     public static let names = ["ollama": "Ollama", "openai": "OpenAI", "anthropic": "Anthropic", "alfalfa": "Alfalfa",
-                               "chatgpt": "Plan de ChatGPT"]
+                               "chatgpt": "Plan de ChatGPT", claudeCode: "Claude Code"]
 
     // MARK: - Métodos públicos
 
@@ -29,6 +32,9 @@ public enum ModelProvider {
         let explicit = "ollama/" + model
         return models.contains { $0.name == explicit } ? explicit : model
     }
+
+    /// ¿Lo lleva la CLI de Claude Code? No vale para la lluvia de ideas ni para revisar cambios.
+    public static func isClaudeCode(_ model: String) -> Bool { model.hasPrefix(claudeCode + "/") }
 
     /// El nombre corto que se enseña: sin el `ollama/` explícito ni el sufijo `:cloud`.
     public static func shortName(_ model: String) -> String {

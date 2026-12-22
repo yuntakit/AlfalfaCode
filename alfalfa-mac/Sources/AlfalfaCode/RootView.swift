@@ -172,7 +172,11 @@ struct SidebarView: View {
         .task(id: model.search) { await model.searchContent(searching ? model.search : "") }
         .task(id: model.importFolder?.path) { await model.refreshPendingImports() }
         .sheet(isPresented: $showingClaudeCode) {
-            ClaudeCodeSheet(folder: model.importFolder ?? model.folder.map { URL(fileURLWithPath: $0) })
+            ClaudeCodeSheet(folder: model.importFolder ?? model.folder.map { URL(fileURLWithPath: $0) }) { family, effort in
+                model.model = ModelProvider.claudeCode + "/" + (family?.rawValue ?? "default")
+                if let effort { model.effort = effort.rawValue }
+                model.route = .new
+            }
         }
         .sheet(item: $model.importReview) { request in
             ImportReviewSheet(folder: request.folder).environmentObject(model)

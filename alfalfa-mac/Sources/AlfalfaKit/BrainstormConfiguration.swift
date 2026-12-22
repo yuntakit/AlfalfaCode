@@ -4,7 +4,7 @@ public struct BrainstormParticipant: Codable, Equatable, Sendable {
     public var model: String
     public var effort: String
 
-    public var isClaudeCode: Bool { model.hasPrefix("claude-code/") }
+    public var isClaudeCode: Bool { ModelProvider.isClaudeCode(model) }
     public var replacingClaudeCode: Self {
         let replacement = switch model {
         case "claude-code/haiku": "anthropic/claude-haiku-5-5"

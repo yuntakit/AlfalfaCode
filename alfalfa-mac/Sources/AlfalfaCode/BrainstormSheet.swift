@@ -344,7 +344,8 @@ struct BrainstormSheet: View {
         GridRow {
             Text(name).frame(width: 124, alignment: .leading)
             Menu {
-                ModelMenuItems(app: app, groups: app.modelGroups, selected: selection.wrappedValue.model) { name in
+                ModelMenuItems(app: app, groups: app.modelGroups.filter { $0.provider != ModelProvider.claudeCode },
+                               selected: selection.wrappedValue.model) { name in
                     selection.wrappedValue.model = name
                 }
             } label: {

@@ -122,6 +122,7 @@ El modelo dice con quién se habla:
 | `chatgpt/<modelo>` | Plan de ChatGPT en macOS, con tu cuenta y la cuota disponible |
 | `openai/gpt-6-luna`, `openai/<modelo>` | OpenAI, con tu clave de la API (Responses API) |
 | `anthropic/claude-sonnet-5-5`, `anthropic/<modelo>` | Anthropic (Claude), con tu clave de la API (Messages API) |
+| `claude-code/opus`, `claude-code/<familia>` | Claude Code: su CLI instalada lleva la sesión, con tu cuenta ([guía](docs/guia/claude-code.md)) |
 | `openrouter/…`, `opencode/…`, `<proveedor>/…` | un proveedor compatible con OpenAI del catálogo, con tu clave |
 | `alfalfa/…` | un servicio Alfalfa, con un código de cortesía |
 
@@ -160,6 +161,8 @@ Cada función, con la guía que la detalla:
   Word y Excel ([Imágenes](docs/guia/imagenes.md) y [Archivos](docs/guia/archivos.md)).
 - **Habilidades y memoria**: lee `SKILL.md` sueltas y aprende de cada sesión, siempre
   con tu aprobación ([Habilidades y memoria](docs/guia/habilidades.md)).
+- **Claude Code**: la CLI instalada en tu equipo lleva una sesión de AlfalfaCode, con
+  sus permisos, su historial y deshacer. [Usar Claude Code en una sesión](docs/guia/claude-code.md).
 - **Antigravity**: abre su CLI como agente externo por ACP en macOS. Desde un
   chat de AlfalfaCode puedes delegarle una consulta de texto con tu aprobación.
   Antigravity también puede consultar por MCP el modelo de AlfalfaCode que elijas

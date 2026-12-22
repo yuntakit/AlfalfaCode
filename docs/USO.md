@@ -504,6 +504,18 @@ Al reanudar se conservan modelo y esfuerzo salvo que se indiquen otros.
 El lanzador conserva la carpeta actual y utiliza el `.venv` del repositorio;
 en worktrees utiliza el del repositorio compartido.
 
+## Usar Claude Code en una sesión
+
+Con la CLI oficial de Claude Code instalada, elige un modelo «Claude Code» en el selector o en la terminal:
+
+```bash
+alfalfa --model claude-code/opus "arregla la prueba que falla"
+```
+
+Valen `default`, `fable`, `opus`, `sonnet` y `haiku`, o un id completo de modelo. La CLI usa su propio inicio de
+sesión y AlfalfaCode decide los permisos de órdenes y ediciones. Qué cambia respecto a una sesión nativa, en
+[Usar Claude Code en una sesión](guia/claude-code.md).
+
 ## Abrir Claude Code en Terminal
 
 En macOS, elige «Claude Code» en la barra lateral, selecciona una carpeta y,
@@ -571,7 +583,7 @@ de la CLI y de PACAI cuenta los turnos de participantes y la síntesis va aparte
 Para usar Haiku, Sonnet u Opus en la sala, elige un modelo del proveedor
 **Anthropic**. Los grupos guardados con participantes de Claude Code pasan
 al modelo de la misma familia en Anthropic y conservan su esfuerzo. Para
-trabajar con tu suscripción de Claude, abre Claude Code desde la barra lateral.
+trabajar con tu suscripción de Claude, abre una sesión con Claude Code.
 
 Al terminar la discusión, usa **Prototipar…** debajo de la síntesis. Elige uno de
 los participantes y, si su modelo admite visión, adjunta una imagen de referencia.

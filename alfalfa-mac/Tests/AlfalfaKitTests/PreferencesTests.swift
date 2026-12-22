@@ -81,6 +81,8 @@ final class PreferencesTests: XCTestCase {
         XCTAssertEqual(ModelProvider.id(of: "alfalfa/glm-5.3-flash", in: []), "alfalfa")
         XCTAssertEqual(ModelProvider.id(of: "deepseek-v4.1-flash:cloud", in: []), "ollama")
         XCTAssertEqual(ModelProvider.id(of: "hf.co/usuario/modelo", in: []), "ollama")
+        XCTAssertEqual(ModelProvider.id(of: "claude-code/opus", in: []), ModelProvider.claudeCode)
+        XCTAssertEqual(ModelProvider.name(of: ModelProvider.claudeCode), "Claude Code")
     }
 
     func testTheProviderNameUsesTheListedOneFirst() {

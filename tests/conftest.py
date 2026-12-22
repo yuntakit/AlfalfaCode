@@ -16,6 +16,8 @@ os.environ['ALFALFA_IMPORTAR_CASA'] = tempfile.mkdtemp(prefix='casa-ajena-')
 os.environ['ALFALFA_DIAGNOSTICOS'] = '0'
 # Ni la revisión de aprendizaje al cerrar el turno pide nada al modelo falso: test_aprendizaje la enciende.
 os.environ['ALFALFA_APRENDER_REVISION'] = '0'
+# Ni la CLI de Claude Code del que la corre: test_claude_code usa una simulada.
+os.environ['ALFALFA_CLAUDE_CODE'] = '0'
 # Ni su ~/.gitconfig: con `commit.gpgsign = true` (o un hook global) fallaba el primer `git commit` de
 # una docena de archivos. Git usa una configuración propia de la suite, con un nombre y un correo de
 # prueba, también en los procesos hijos; y nada de un GIT_DIR o un GIT_INDEX_FILE heredados.

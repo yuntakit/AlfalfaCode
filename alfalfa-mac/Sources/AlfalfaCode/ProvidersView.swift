@@ -162,6 +162,15 @@ struct ProvidersView: View {
                     }
                 }
             }
+            if let cli = status(ModelProvider.claudeCode) {
+                section("Claude Code", status: cli,
+                        detail: "La CLI oficial instalada en este Mac lleva la sesión con tu propia cuenta. AlfalfaCode "
+                            + "no ve ni guarda ese inicio de sesión. Elige «Claude Code» en el selector de modelo.") {
+                    if !cli.configured, let setup = URL(string: "https://code.claude.com/docs/en/setup") {
+                        Link("Instalar Claude Code", destination: setup).font(.system(size: 12))
+                    }
+                }
+            }
             ForEach(model.providers.filter(\.compatible)) { provider in
                 compatibleSection(provider)
             }

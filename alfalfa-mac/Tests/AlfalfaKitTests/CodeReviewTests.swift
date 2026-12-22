@@ -40,7 +40,7 @@ final class CodeReviewTests: XCTestCase {
         XCTAssertEqual(timeline.totalTokens, 120)
         XCTAssertEqual(timeline.totalCost, 0.02)
         XCTAssertEqual(review.candidates(in: [ModelInfo(name: "autor:cloud"), ModelInfo(name: "embed-prueba"),
-                                             ModelInfo(name: "revisor")]).map(\.name), ["revisor"])
+                                             ModelInfo(name: "claude-code/opus"), ModelInfo(name: "revisor")]).map(\.name), ["revisor"])
     }
 
     func testLateReviewCannotReplaceTheClosingCardOfAnotherTurn() throws {

@@ -7,6 +7,7 @@ El modelo dice con quién se habla:
 | `deepseek-v4.1-flash:cloud`, `ollama/…` | Ollama, local o Ollama Cloud |
 | `openai/gpt-6-luna`, `openai/<modelo>` | OpenAI, con tu clave de la API (Responses API) |
 | `anthropic/claude-sonnet-5-5`, `anthropic/<modelo>` | Anthropic (Claude), con tu clave de la API (Messages API) |
+| `claude-code/opus`, `claude-code/<familia>` | Claude Code: su CLI instalada lleva la sesión, con tu cuenta ([guía](claude-code.md)) |
 | `openrouter/…`, `opencode/…`, `<proveedor>/…` | un proveedor compatible con OpenAI del catálogo, con tu clave |
 | `alfalfa/…` | un servicio Alfalfa, con un código de cortesía |
 

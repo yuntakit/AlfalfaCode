@@ -19,7 +19,7 @@ import threading
 
 import httpx
 
-PREFIJOS = ('ollama', 'openai', 'anthropic', 'alfalfa', 'chatgpt')
+PREFIJOS = ('ollama', 'openai', 'anthropic', 'alfalfa', 'chatgpt', 'claude-code')
 TIEMPO_DE_LISTA = 10
 # Los esfuerzos de razonamiento de menos a más, con los nombres de OpenAI y Anthropic.
 ORDEN_ESFUERZOS = ('none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max')
@@ -168,6 +168,9 @@ class Proveedor:
 
 
 def obtener(ident):
+    if ident == 'claude-code':
+        from .claude_code import ClaudeCode
+        return ClaudeCode()
     if ident == 'chatgpt':
         from .chatgpt import ChatGPT
         return ChatGPT()

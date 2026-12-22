@@ -41,6 +41,7 @@ public struct CodeReview: Equatable, Sendable {
 
     public func candidates(in models: [ModelInfo]) -> [ModelInfo] {
         models.filter { $0.missingKey == nil && !$0.name.lowercased().contains("embed")
+            && !ModelProvider.isClaudeCode($0.name)
             && Self.identity(of: $0.name) != Self.identity(of: author) }
     }
 

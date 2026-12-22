@@ -25,6 +25,7 @@ from .permisos import modos
 from .permisos.bajo_demanda import OnRequestPolicy
 from .permisos.terminal import TerminalApproval
 from .presupuesto import PresupuestoAgotado
+from .proveedores.claude_code import es_de_claude_code
 from .proveedores.nativo.herramientas import atomic_json
 from .proveedores.nativo.runtime import (
     MAX_PASOS,
@@ -438,8 +439,9 @@ class TerminalManager:
                     self.task['padre'] = parent
             if model:
                 self.task['model'] = model
-            from .lluvia import validar_modelo
-            validar_modelo(self.task['model'])
+            if self.task.get('lluvia_limite') or self.task.get('prototipo') or prototipo:
+                from .lluvia import validar_modelo
+                validar_modelo(self.task['model'])
             if effort:
                 self.task['effort'] = effort
             if max_pasos is not None:
@@ -1056,7 +1058,10 @@ class TerminalManager:
     def runtime(self, *, vincular_mcp=True):
         from .delegacion import ejecutable, ejecutable_copilot
 
-        rt = NativeRuntime(self, self.task, instructions=INSTRUCTIONS, agent_tone=AGENT_TONE,
+        motor = NativeRuntime
+        if es_de_claude_code(self.task.get('model')):
+            from .claude_code import ClaudeCodeRuntime as motor
+        rt = motor(self, self.task, instructions=INSTRUCTIONS, agent_tone=AGENT_TONE,
                              engine_text=engine_text,
                              manual=lambda model: (MANUAL_BASE if self.sin_plan else MANUAL) + SUBAGENTES_MANUAL
                              + ('' if self.read_only else temporal_manual(self.temporal))
@@ -1165,8 +1170,8 @@ class TerminalManager:
         ¿algo que recordar o un procedimiento que guardar? (alfalfa/aprendizaje/revision.py). Va aparte
         del turno: Detener no lo toca, y si se cancela (se cierra la sesión) el turno sigue como estaba."""
         rt = getattr(self.aprendizaje, 'rt', None)
-        if rt is None or self.task.get('prototipo'):
-            return None
+        if rt is None or self.task.get('prototipo') or es_de_claude_code(self.task.get('model')):
+            return None  # el repaso pide una respuesta suelta al modelo, y Claude Code no las da
         try:
             return await self.aprendizaje.revisar(rt)
         except asyncio.CancelledError:
@@ -1345,8 +1350,10 @@ class TerminalManager:
         if self.transport is None and not getattr(self, '_equipo_anunciado', False):
             self.anunciar_equipo()
             self._equipo_anunciado = True
+        # Claude Code no usa los servidores MCP de AlfalfaCode: no se conectan.
+        con_mcp = self.mcp is not None and not es_de_claude_code(self.task.get('model'))
         rt = self.runtime(vincular_mcp=False) if self.mcp is not None else self.runtime()
-        if self.mcp is not None:
+        if con_mcp:
             try:
                 await self.mcp.preparar_turno(rt.state.get('mcp_cargadas') or [])
                 self.mcp.vincular(rt)
