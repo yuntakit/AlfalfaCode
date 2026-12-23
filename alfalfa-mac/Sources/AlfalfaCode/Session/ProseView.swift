@@ -18,7 +18,9 @@ struct ProseView: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> ProseTextView {
-        let view = ProseTextView(frame: .zero)
+        // TextKit 1 desde el principio: las citas y los enlaces usan `layoutManager`, y pedirlo cambiaba el texto
+        // de TextKit 2 a 1 en mitad de su primer dibujo, que salía en blanco hasta que algo lo repintaba.
+        let view = ProseTextView(usingTextLayoutManager: false)
         view.isEditable = false
         view.isSelectable = true
         view.isRichText = true
