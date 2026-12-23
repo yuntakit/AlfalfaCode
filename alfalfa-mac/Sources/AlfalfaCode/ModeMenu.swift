@@ -19,7 +19,7 @@ struct ModeMenu: View {
         Button { open.toggle() } label: {
             HStack(spacing: 4) {
                 Image(systemName: current.symbol).font(.system(size: 11))
-                Text(current == .turbo ? "Turbo activo" : current.title).font(.system(size: 12.5))
+                Text(current == .turbo ? "Turbo activo" : current.title).font(.system(size: 12.5)).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
             }
             .foregroundStyle(current == .omitir ? Theme.danger : Theme.secondary)

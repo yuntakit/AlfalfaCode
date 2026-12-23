@@ -55,7 +55,7 @@ struct PermissionCard: View {
                 if request.site != nil {
                     BrowserSitePermissionButtons(request: request, session: session)
                 } else {
-                    HStack(spacing: 10) {
+                    WrappingRow {
                         approve
                         if request.forSession { allowForSession }
                         deny

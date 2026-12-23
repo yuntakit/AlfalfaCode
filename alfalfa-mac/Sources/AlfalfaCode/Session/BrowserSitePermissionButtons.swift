@@ -15,7 +15,7 @@ struct BrowserSitePermissionButtons: View {
                  : "Este permiso sólo permite visitar ese origen (esquema, servidor y puerto). "
                    + "Formularios, contraseñas, descargas y red local conservan sus permisos.")
                 .font(.system(size: 12)).foregroundStyle(Theme.muted)
-            HStack(spacing: 10) {
+            WrappingRow {
                 choice(dominio ? "Sólo esta orden" : "Una vez", "una_vez")
                 choice(dominio ? "Este dominio · sesión" : "Este sitio · sesión", "sesion")
                 choice("Siempre · este proyecto", "proyecto")

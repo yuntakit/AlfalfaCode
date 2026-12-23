@@ -202,15 +202,19 @@ struct NewTaskView: View {
                 Chip {
                     Label(model.folder.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Sin carpeta", systemImage: "folder")
                 }
+                .lineLimit(1).truncationMode(.middle).layoutPriority(1)
                 modelMenu
                 effortMenu
                 ModeMenu(mode: model.mode, help: "Permisos o Lluvia de ideas",
                          brainstorm: { brainstorming = true },
                          canBrainstorm: model.folder != nil && model.launcher != nil
                             && !model.model.isEmpty && model.firstRun == nil) { model.mode = $0 }
-                Toggle(isOn: $model.readOnly) { Text("Solo lectura") }
-                    .toggleStyle(ReadOnlyToggleStyle())
-                Spacer()
+                    .fixedSize()
+                // Donde no cabe su texto, sólo el candado: sin esto SwiftUI lo partía en dos líneas.
+                FittingWidth(minWidth: 34) { width in
+                    Toggle(isOn: $model.readOnly) { Text("Solo lectura") }
+                        .toggleStyle(ReadOnlyToggleStyle(short: width < ReadOnlyToggleStyle.fullWidth))
+                }
             }
             .padding(.horizontal, 6)
         }
@@ -274,11 +278,17 @@ extension NewTaskView {
 }
 
 struct ReadOnlyToggleStyle: ToggleStyle {
+    /// Lo que ocupa con su texto.
+    static let fullWidth: CGFloat = 112
+
+    /// Sólo el candado; lo que hace sigue en la ayuda y para VoiceOver.
+    var short = false
+
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
             HStack(spacing: 5) {
                 Image(systemName: configuration.isOn ? "lock.fill" : "lock.open")
-                configuration.label
+                if !short { configuration.label.lineLimit(1) }
             }
             .font(.system(size: 12.5))
             .foregroundStyle(configuration.isOn ? Theme.alfalfaLight : Theme.secondary)
@@ -286,8 +296,9 @@ struct ReadOnlyToggleStyle: ToggleStyle {
             .background(configuration.isOn ? Theme.alfalfa.opacity(0.18) : .clear, in: Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("Solo lectura")
         .accessibilityValue(configuration.isOn ? "activado" : "desactivado")
-        .help("En solo lectura el agente no puede editar archivos ni ejecutar órdenes")
+        .help("Solo lectura: el agente no puede editar archivos ni ejecutar órdenes")
     }
 }
 
