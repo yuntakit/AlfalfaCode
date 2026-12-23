@@ -402,7 +402,8 @@ class ProveedorChat {
             return false;
         }
         const cliente = new ClientePacai({
-            ejecutable: ruta, cwd: carpeta.uri.fsPath, env: entorno(), reanudar,
+            // La lanza la persona, aunque el editor se abriera desde la terminal de un agente.
+            ejecutable: ruta, cwd: carpeta.uri.fsPath, env: { ...entorno(), ALFALFA_LANZADA_POR: 'persona' }, reanudar,
             modo: ajustes.get('modo') || undefined, modelo: ajustes.get('modelo') || undefined,
             esfuerzo: ajustes.get('esfuerzo') || undefined,
             version: this.contexto.extension.packageJSON.version,

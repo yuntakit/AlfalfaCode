@@ -43,6 +43,7 @@ TIPOS = {
 CAMPOS = {
     'preferencia': 'preference',
     'aprobacion_historial': 'approval_history', 'cliente': 'client', 'hito': 'milestone', 'pausa': 'pause',
+    'lanzada_por': 'launched_by',
     'vista_enriquecida': 'rich_view',
     'lluvia_limite': 'brainstorm_limit', 'lluvia_participantes': 'brainstorm_participants',
     'modelo_codex_imagen': 'image_codex_model', 'esfuerzo_codex_imagen': 'image_codex_effort',

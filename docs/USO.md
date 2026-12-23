@@ -350,6 +350,13 @@ Espera: `--sessions --json` añade `te_espera` (`desde`, `proposito`, `motivo` y
 espera una respuesta; su `estado` sigue siendo `running`. La app la enseña como «te espera», también si
 trabaja en otro proceso, y a los dos minutos manda una notificación de macOS con el título de la sesión.
 
+Quién la lanzó: `--sessions --json` añade `lanzada_por` (`launched_by` en PACAI) a una sesión que abrió otro agente,
+como `"Claude Code"` o `"Codex"`. Se reconoce por las variables que cada uno pone en sus órdenes, y lo que escribes en una
+terminal es siempre tuyo. Un guion puede decir su nombre con `ALFALFA_LANZADA_POR="Copia nocturna"`, y un cliente con una
+persona delante, `ALFALFA_LANZADA_POR=persona`. Si continúas la sesión, el dato desaparece. En la app salen juntas en
+**De otros agentes**, plegado, en vez de abrir una carpeta por encargo. Las sesiones de antes no guardaban este dato: las
+que están en una carpeta temporal salen como `otro programa`.
+
 Tokens: `uso_sesion`, `--sessions --json`, `turno_terminado` y cada subagente llevan `tokens_desglose` con
 `entrada_nueva`, `cache_leidos`, `cache_escritos` y `salida`, más `sin_desglose` (respuestas sin métricas); juntos
 suman el total. Un cubo que el proveedor no mide no aparece y va en `sin_medir`: no es un cero, y sus

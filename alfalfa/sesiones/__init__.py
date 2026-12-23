@@ -5,7 +5,8 @@ LICENSE y PROCEDENCIA.md de esta carpeta):
 
 - `SessionMeta` (protocol/src/protocol.rs): id, fecha, cwd, modelo, proveedor,
   originador y `GitInfo` (commit, rama y URL del remoto sin credenciales,
-  sanitized_git_url.rs). Aquí vive en `task.json`, campo `meta`.
+  sanitized_git_url.rs). Aquí vive en `task.json`, campo `meta`, con quién la
+  lanzó (`lanzador.py`).
 - Turnos (core/src/thread_rollout_truncation.rs): cada mensaje que abre un turno
   le da un id; el turno guarda dónde empieza y termina en el historial.
 - Bifurcar (`thread/fork`): copiar la sesión truncada al final de un turno, con
@@ -30,6 +31,7 @@ from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 from ..permisos.modos import AUTO, TURBO
+from . import lanzador
 
 ORIGINADOR = 'alfalfa'
 MAX_MENSAJE_TURNO = 200
@@ -82,7 +84,8 @@ def _proveedor(modelo):
 
 def metadatos(ident, cwd, modelo, esfuerzo):
     meta = dict(id=ident, fecha=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), cwd=cwd, modelo=modelo,
-                esfuerzo=esfuerzo, proveedor=_proveedor(modelo), originador=ORIGINADOR)
+                esfuerzo=esfuerzo, proveedor=_proveedor(modelo), originador=ORIGINADOR,
+                lanzador=lanzador.de_este_proceso() or lanzador.PERSONA)
     git = git_info(cwd)
     if git:
         meta['git'] = git
@@ -229,7 +232,8 @@ def bifurcar(sesiones, ident, turno=None):
             for clave in ('coste_usd', 'cache', 'presupuesto_avisos', 'presupuesto_sin_precio',
                           'equivalente_api_usd', 'equivalente_api_parcial'):
                 task.pop(clave, None)
-            meta = dict(task.get('meta') or {}, id=nuevo, fecha=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()))
+            meta = dict(task.get('meta') or {}, id=nuevo, fecha=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
+                        lanzador=lanzador.de_este_proceso() or lanzador.PERSONA)
             task.update(id=nuevo, status='created', turnos=conservados, meta=meta,
                         bifurcada_de=dict(sesion=ident, turno=elegido['id']), updated_at=time.time())
             _escribir(destino / 'task.json', json.dumps(task, ensure_ascii=False))

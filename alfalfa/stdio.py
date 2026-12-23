@@ -1265,6 +1265,7 @@ def _sin_nacer(directory):
 
 
 def sessions():
+    from .sesiones import lanzador
     base = Path(os.environ.get('ALFALFA_HOME') or Path.home() / '.alfalfa') / 'sesiones'
     rows = []
     if base.is_dir() and not base.is_symlink():
@@ -1287,6 +1288,8 @@ def sessions():
                     row['bifurcada_de'] = task['bifurcada_de']
                 if task.get('padre'):
                     row['padre'] = task['padre']
+                if quien := lanzador.de(task):
+                    row['lanzada_por'] = quien
                 if limit := task.get('lluvia_limite'):
                     participante = {'model': task['model'], 'effort': task['effort']}
                     row['lluvia_limite'] = limit

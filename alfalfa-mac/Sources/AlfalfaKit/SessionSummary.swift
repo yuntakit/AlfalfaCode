@@ -22,6 +22,8 @@ public struct SessionSummary: Equatable, Identifiable, Sendable {
     public var brainstorm: BrainstormConfiguration? = nil
     /// Lo que espera de ti ahora, si trabaja en otro proceso; nil si no espera nada.
     public var waiting: SessionWait? = nil
+    /// El agente o el programa que la lanzó («Claude Code»); nil si fue la persona.
+    public var launchedBy: String? = nil
 
     /// El título propio si lo hay; si no, el encargo.
     public var displayTitle: String? { title ?? task }

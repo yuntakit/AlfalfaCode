@@ -32,9 +32,13 @@ os.environ.update(GIT_CONFIG_GLOBAL=_GITCONFIG, GIT_CONFIG_NOSYSTEM='1')
 
 import pytest  # noqa: E402  (después de limpiar el entorno)
 
+from alfalfa.sesiones import lanzador  # noqa: E402
 from tests.aislamiento_python import preparar  # noqa: E402
 
 preparar()
+# Ni quién corre la suite: si es un agente, las sesiones de prueba saldrían como lanzadas por él.
+for _nombre in (lanzador.DECLARADO, *(variable for variable, _ in lanzador.VARIABLES)):
+    os.environ.pop(_nombre, None)
 
 
 @pytest.fixture(autouse=True)

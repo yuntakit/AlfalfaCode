@@ -25,6 +25,10 @@ struct SidebarRow: Identifiable {
     var running = false
     /// Lo crecida que está la alfalfa de una sesión abierta (contexto); nil en las guardadas.
     var growth: Double?
+    /// El agente que la lanzó, si la persona no la ha continuado.
+    var launchedBy: String?
+    /// Trabaja en otro proceso y espera una respuesta.
+    var waiting = false
 
     enum Tone { case working, attention, done, problem, idle }
 }
@@ -54,6 +58,8 @@ struct SidebarGroup: Identifiable {
     var title: String?
     var id: String { title ?? folder }
     var name: String { title ?? URL(fileURLWithPath: folder).lastPathComponent }
+    /// El apartado de las sesiones que lanzaron otros agentes, y no una carpeta.
+    var isAgents: Bool { title == AgentSessions.name }
 }
 
 /// El texto de Nuevo encargo; lo observa sólo el cuadro (ver `AppModel.newDraft`).
@@ -502,7 +508,8 @@ final class AppModel: ObservableObject {
     /// Recientes elegidas por el usuario y carpetas de sesiones anteriores.
     var folderChoices: [String] {
         var seen = Set<String>()
-        let fromSessions = summaries.sorted { $0.date > $1.date }.compactMap(\.cwd)
+        // Las carpetas en las que trabajó la persona, no las que abrió otro agente.
+        let fromSessions = summaries.filter { $0.launchedBy == nil }.sorted { $0.date > $1.date }.compactMap(\.cwd)
         // Sin repetir y hasta tener cinco: mirar en el disco la carpeta de cada sesión sobra.
         let all = (recents + fromSessions).filter { seen.insert($0).inserted }
         var result = Array(all.lazy.filter { FileManager.default.fileExists(atPath: $0) }.prefix(5))
@@ -957,7 +964,8 @@ final class AppModel: ObservableObject {
             rows[summary.cwd ?? "Sin carpeta", default: []].append(
                 SidebarRow(id: summary.id, title: summary.displayTitle ?? "Sesión \(summary.id)", status: label,
                            tone: tone, route: .past(summary.id), date: summary.date, sessionID: summary.id,
-                           folder: summary.cwd, pinned: summary.pinned, archived: summary.archived))
+                           folder: summary.cwd, pinned: summary.pinned, archived: summary.archived,
+                           launchedBy: summary.launchedBy, waiting: summary.waiting != nil))
         }
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         func keep(_ row: SidebarRow) -> Bool {
@@ -965,11 +973,15 @@ final class AppModel: ObservableObject {
         }
         let all = rows.values.flatMap { $0 }
         let pinned = all.filter { $0.pinned && keep($0) }.sorted { $0.date > $1.date }
-        let folders = rows.map { folder, items in
-            SidebarGroup(folder: folder, rows: items.filter { !$0.pinned && keep($0) }.sorted { $0.date > $1.date })
+        func group(_ folder: String, _ items: [SidebarRow], title: String? = nil) -> SidebarGroup {
+            SidebarGroup(folder: folder, rows: items.filter { !$0.pinned && keep($0) }.sorted { $0.date > $1.date },
+                         title: title)
         }
-        .filter { !$0.rows.isEmpty }
-        .sorted { ($0.rows.first?.date ?? 0) > ($1.rows.first?.date ?? 0) }
+        // Lo que lanzó otro agente no es un proyecto: va junto, en su apartado.
+        let agents = group(AgentSessions.name, all.filter { $0.launchedBy != nil }, title: AgentSessions.name)
+        let folders = (rows.map { folder, items in group(folder, items.filter { $0.launchedBy == nil }) } + [agents])
+            .filter { !$0.rows.isEmpty }
+            .sorted { ($0.rows.first?.date ?? 0) > ($1.rows.first?.date ?? 0) }
         return (pinned.isEmpty ? [] : [SidebarGroup(folder: "", rows: pinned, title: "Fijadas")]) + folders
     }
 

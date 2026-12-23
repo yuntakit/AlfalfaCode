@@ -36,6 +36,7 @@ from .proveedores.nativo.runtime import (
     validar_max_pasos,
 )
 from .seatbelt import sandbox_del_sistema
+from .sesiones import lanzador
 
 # Estado de una orden «incierta» cuyo aviso ya tuvo su turno: deja de frenar su repetición.
 CADUCADA = 'expired'
@@ -425,6 +426,9 @@ class TerminalManager:
                     raise ValueError('La sesión ya terminó correctamente; reanúdala con un mensaje nuevo.')
                 if Path(self.task['cwd']).resolve() != cwd:
                     raise ValueError('Reanuda desde la carpeta original: ' + self.task['cwd'])
+                if lanzador.de_este_proceso() is None:
+                    # La sigue la persona: ya no es un encargo del agente que la lanzó.
+                    self.task['meta'] = dict(self.task.get('meta') or {}, lanzador=lanzador.PERSONA)
             else:
                 model = model or modelo_por_defecto()
                 self.task = dict(id=ident, cwd=str(cwd), objective=objective,

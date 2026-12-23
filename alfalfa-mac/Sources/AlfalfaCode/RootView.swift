@@ -90,6 +90,8 @@ struct SidebarResizeHandle: View {
 struct SidebarView: View {
     @EnvironmentObject private var model: AppModel
     @State private var collapsed: Set<String> = []
+    /// Lo que lanzan otros agentes nace plegado: una línea, con cuántas hay.
+    @AppStorage("barra.agentes.abierto") private var agentsOpen = false
     @State private var searching = false
     @State private var showingClaudeCode = false
     @State private var renaming: SidebarRow?
@@ -137,17 +139,16 @@ struct SidebarView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     if searching { ContentSearchResults() }
                     ForEach(model.groups) { group in
-                        Button {
-                            if collapsed.contains(group.folder) { collapsed.remove(group.folder) } else { collapsed.insert(group.folder) }
-                        } label: {
-                            Text("\(group.name) \(collapsed.contains(group.folder) ? "▸" : "▾")")
+                        Button { toggle(group) } label: {
+                            Text("\(title(of: group)) \(isCollapsed(group) ? "▸" : "▾")")
                                 .font(.system(size: 12)).foregroundStyle(Theme.muted)
                                 .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
                         }
                         .buttonStyle(.plain)
-                        .help(group.folder)
+                        .help(group.isAgents ? "Encargos que lanzaron otros agentes o programas. Al continuar uno, pasa a su carpeta."
+                              : group.folder)
                         .contextMenu { DeferredMenu { folderMenu(for: group) } }
-                        if !collapsed.contains(group.folder) {
+                        if !isCollapsed(group) {
                             // Las sesiones hijas (propose_session) van debajo de su padre, con sangría.
                             ForEach(nested(group.rows), id: \.row.id) { item in
                                 sessionRow(item.row).contextMenu { DeferredMenu { menu(for: item.row) } }
@@ -191,14 +192,16 @@ struct SidebarView: View {
             let preview = title.count > 120 ? String(title.prefix(120)) + "…" : title
             Text("«\(preview)» desaparece de AlfalfaCode. Puedes recuperarla desde la Papelera mientras no la vacíes.")
         }
-        .alert("¿Quitar la carpeta de la lista?", isPresented: Binding(get: { removing != nil },
-                                                                       set: { if !$0 { removing = nil } }),
+        .alert(removing?.isAgents == true ? "¿Archivar los encargos de otros agentes?" : "¿Quitar la carpeta de la lista?",
+               isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                presenting: removing) { group in
-            Button("Quitar de la lista") { model.removeFromList(group); removing = nil }
+            Button(group.isAgents ? "Archivar" : "Quitar de la lista") { model.removeFromList(group); removing = nil }
             Button("Cancelar", role: .cancel) { removing = nil }
         } message: { group in
-            Text(FolderMenu.removalMessage(name: group.name, sessions: group.rows.filter { !$0.running && !$0.archived }.count,
-                                           running: group.rows.filter(\.running).count))
+            let sessions = group.rows.filter { !$0.running && !$0.archived }.count
+            let running = group.rows.filter(\.running).count
+            Text(group.isAgents ? AgentSessions.archiveMessage(sessions: sessions, running: running)
+                 : FolderMenu.removalMessage(name: group.name, sessions: sessions, running: running))
         }
         .alert("¿Eliminar todas las sesiones?", isPresented: Binding(get: { emptying != nil },
                                                                      set: { if !$0 { emptying = nil } }),
@@ -274,13 +277,41 @@ struct SidebarView: View {
             .disabled(!exists)
             Divider()
             Button { removing = group } label: { Label("Quitar de la lista…", systemImage: "archivebox") }
-            let count = trashable(group)
-            // En los menús de macOS el rol destructivo no pinta el texto: el rojo va en el propio texto.
-            Button(role: .destructive) { emptying = group } label: {
-                Label { Text("Eliminar todas las sesiones (\(count))…").foregroundStyle(Theme.danger) }
-                    icon: { Image(systemName: "trash") }
-            }
-            .disabled(count == 0)
+            trashAllButton(group)
+        } else if group.isAgents {
+            Button { removing = group } label: { Label("Archivar todas…", systemImage: "archivebox") }
+            trashAllButton(group)
+        }
+    }
+
+    private func trashAllButton(_ group: SidebarGroup) -> some View {
+        let count = trashable(group)
+        // En los menús de macOS el rol destructivo no pinta el texto: el rojo va en el propio texto.
+        return Button(role: .destructive) { emptying = group } label: {
+            Label { Text("Eliminar todas las sesiones (\(count))…").foregroundStyle(Theme.danger) }
+                icon: { Image(systemName: "trash") }
+        }
+        .disabled(count == 0)
+    }
+
+    private func title(of group: SidebarGroup) -> String {
+        guard group.isAgents else { return group.name }
+        return AgentSessions.title(count: group.rows.count, working: group.rows.filter { $0.tone == .working }.count,
+                                   waiting: group.rows.filter(\.waiting).count)
+    }
+
+    /// Al buscar, el apartado de los agentes se abre: si no, lo encontrado no se vería.
+    private func isCollapsed(_ group: SidebarGroup) -> Bool {
+        group.isAgents ? !agentsOpen && model.search.isEmpty : collapsed.contains(group.folder)
+    }
+
+    private func toggle(_ group: SidebarGroup) {
+        if group.isAgents {
+            agentsOpen.toggle()
+        } else if collapsed.contains(group.folder) {
+            collapsed.remove(group.folder)
+        } else {
+            collapsed.insert(group.folder)
         }
     }
 
@@ -319,12 +350,18 @@ struct SidebarView: View {
                     }
                 }
                 .frame(width: 16, height: 16)
-                Text(row.title).lineLimit(1).truncationMode(.tail)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.title).lineLimit(1).truncationMode(.tail)
+                    if let agent = row.launchedBy {
+                        Text(AgentSessions.caption(folder: row.folder, launchedBy: agent))
+                            .font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
+                    }
+                }
                 Spacer(minLength: 4)
                 Text(row.status == "Interrumpida · se puede reanudar" ? "interrumpida" : row.status)
                     .font(.system(size: 11)).foregroundStyle(color(row.tone)).lineLimit(1)
             }
-            .padding(.horizontal, 10).frame(minHeight: 36)
+            .padding(.horizontal, 10).frame(minHeight: row.launchedBy == nil ? 36 : 44)
             .background(model.route == row.route ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
             .contentShape(Rectangle())
         }
