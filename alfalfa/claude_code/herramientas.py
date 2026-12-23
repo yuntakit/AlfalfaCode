@@ -10,6 +10,7 @@ import shlex
 from pathlib import Path
 
 from ..hooks.nombres import NoRepresentable, argv_literal
+from .puente import nombre_propio
 
 ORDEN = 'Bash'
 EDITORAS = ('Edit', 'MultiEdit', 'Write', 'NotebookEdit')
@@ -72,6 +73,8 @@ def ruta_de(raiz, ruta):
 def traducir(nombre, entrada, raiz):
     """(nombre, argumentos) de AlfalfaCode para una llamada de Claude Code."""
     e = entrada if isinstance(entrada, dict) else {}
+    if nombre_propio(nombre):
+        return nombre_propio(nombre), e
     if nombre == ORDEN:
         proposito = str(e.get('description') or '').strip() or 'Ejecutar una orden'
         return 'run_command', {'argv': argv_de(e.get('command')), 'purpose': proposito}

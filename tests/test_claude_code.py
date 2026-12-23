@@ -11,6 +11,7 @@ import pytest
 
 from alfalfa import proveedores
 from alfalfa import sesiones as registro
+from alfalfa.claude_code import puente
 from alfalfa.claude_code.herramientas import argv_de, traducir
 from alfalfa.proveedores import claude_code
 from alfalfa.proveedores.nativo.runtime import NativeRuntime
@@ -434,3 +435,135 @@ def test_sin_la_cli_no_se_lanza_ni_se_ofrece(escena, monkeypatch):
     assert 'claude-code/default' not in m.runtime().manual('glm')
     _, (fallo,) = con_principal(m, monkeypatch, lanza(), FIN)
     assert 'No se encontró Claude Code' in fallo['error'] and not m.subagentes.agentes
+
+
+# MARK: - Claude Code encarga a otros modelos
+
+def encarga(mensaje='Busca los usos', modelo='glm:cloud', **extra):
+    return {'mcp': 'spawn_agent', 'entrada': dict(message=mensaje, description='Buscar', model=modelo, **extra)}
+
+
+def con_otros(m, monkeypatch, **por_agente):
+    guion = Guion([], por_agente)
+    monkeypatch.setattr(NativeRuntime, 'request', guion.request())
+    return asyncio.run(asyncio.wait_for(m.run('Repártelo'), 40)), guion
+
+
+def informes(escena):
+    """Lo que devolvió cada herramienta de AlfalfaCode."""
+    return [json.loads(r['mcp_response']['result']['content'][0]['text']) for r in escena.respuestas()
+            if 'mcp_response' in r]
+
+
+def dice(texto):
+    return {'role': 'assistant', 'content': texto}
+
+
+def test_encarga_a_otro_modelo_y_recibe_su_informe(escena, monkeypatch):
+    m = escena.sesion([encarga(), {'texto': 'Hecho con su ayuda.'}])
+    codigo, guion = con_otros(m, monkeypatch, a1=[dice('Hay 3 usos.')])
+    assert codigo == 0
+    assert [(i['status'], i['result']) for i in informes(escena)] == [('terminado', 'Hay 3 usos.')]
+    assert guion.payloads['a1'][0]['model'] == 'glm:cloud' and not escena.cliente.de('permiso')
+    # La app lo ve como un spawn_agent cualquiera y suma su gasto.
+    nombres = [c['herramienta']['nombre'] for c in escena.cliente.de('evento') if 'herramienta' in c]
+    assert nombres == ['spawn_agent', 'spawn_agent'] and m.subagentes.lista()[0]['modelo'] == 'glm:cloud'
+    assert m.task['tokens_subagentes'] == 910 and m.task['total_tokens'] == 910 + 115
+    argv = escena.recibido('argv')[0]
+    assert json.loads(argv[argv.index('--mcp-config') + 1]) == {
+        'mcpServers': {'alfalfa': {'type': 'sdk', 'name': 'alfalfa'}}}
+
+
+def test_el_otro_modelo_pide_sus_propios_permisos(escena, monkeypatch):
+    m = escena.sesion([encarga(), {'texto': 'Vale.'}], mode='manual', respuesta=False)
+    con_otros(m, monkeypatch, a1=[llamada('write_file', {'path': 'x.txt', 'content': 'x', 'expected_sha256': 'NEW'}),
+                                  dice('No me dejaron.')])
+    permiso, = escena.cliente.de('permiso')
+    assert permiso['proposito'].startswith('Subagente a1') and not (escena.raiz / 'x.txt').exists()
+
+
+def test_el_turno_espera_los_informes_que_faltan(escena, monkeypatch):
+    async def lento(_):
+        await asyncio.sleep(0.3)
+        return dice('Informe tardío.')
+    m = escena.sesion([encarga(background=True), {'texto': 'Lancé a otro.'}], [{'texto': 'Ya con su informe.'}])
+    codigo, _ = con_otros(m, monkeypatch, a1=[lento])
+    assert codigo == 0 and escena.cliente.textos('agent') == ['Lancé a otro.', 'Ya con su informe.']
+    assert 'Informe tardío.' in escena.mensajes()[1] and len(escena.recibido('argv')) == 1
+    assert m.task['summary'] == 'Ya con su informe.' and not m.subagentes.pendientes()
+
+
+def test_redirigir_mientras_espera_a_los_otros(escena, monkeypatch):
+    async def eterno(_):
+        await asyncio.sleep(30)
+    m = escena.sesion([encarga(background=True), {'texto': 'Espero.'}],
+                      [{'mcp': 'close_agent', 'entrada': {'agent': 'a1'}}, {'texto': 'Lo dejé.'}])
+    guion = Guion([], {'a1': [eterno]})
+    monkeypatch.setattr(NativeRuntime, 'request', guion.request())
+
+    async def correr_y_escribir():
+        tarea = asyncio.ensure_future(m.run('Repártelo'))
+        while not any('Esperando a que terminen' in t for t in escena.cliente.textos('system')):
+            await asyncio.sleep(0.02)
+        m.transport.message('déjalo ya')
+        m.transport.redireccion.set()
+        return await asyncio.wait_for(tarea, 20)
+    assert asyncio.run(correr_y_escribir()) == 0
+    assert 'déjalo ya' in escena.mensajes()[1] and escena.cliente.textos('agent') == ['Espero.', 'Lo dejé.']
+
+
+def test_detener_para_tambien_al_otro_modelo(escena, monkeypatch):
+    async def eterno(_):
+        await asyncio.sleep(30)
+    m = escena.sesion([encarga(), {'texto': 'no llega'}])
+    guion = Guion([], {'a1': [eterno]})
+    monkeypatch.setattr(NativeRuntime, 'request', guion.request())
+
+    async def cortar():
+        tarea = asyncio.ensure_future(m.run('Repártelo'))
+        while 'a1' not in guion.payloads:
+            await asyncio.sleep(0.02)
+        tarea.cancel()
+        return await asyncio.wait_for(tarea, 20)
+    assert asyncio.run(cortar()) == 130 and not m.subagentes.vivos()
+
+
+def test_necesita_un_modelo_que_se_pueda_usar(escena, monkeypatch):
+    sin_modelo = {'mcp': 'spawn_agent', 'entrada': {'message': 'x'}}
+    m = escena.sesion([sin_modelo, encarga(modelo='openai/gpt-6-luna'), {'texto': 'No se pudo.'}])
+    con_otros(m, monkeypatch)
+    sin, falta = informes(escena)
+    assert 'list_agents' in sin['error'] and 'OpenAI' in falta['error'] and not m.subagentes.agentes
+
+
+def test_list_agents_da_los_modelos_y_aparta_los_gratis(escena, monkeypatch):
+    monkeypatch.setattr(proveedores, 'listar_modelos', lambda: ([
+        {'name': 'openai/otro', 'recomendado': False}, {'name': 'openai/bueno'}, {'name': 'x/gratis', 'gratis': True},
+        {'name': 'y/sin', 'falta_clave': 'Y'}, {'name': 'claude-code/opus'}, {'name': 'nomic-embed'}], {}))
+    m = escena.sesion([{'mcp': 'list_agents', 'entrada': {}}, {'texto': 'Ya.'}])
+    con_otros(m, monkeypatch)
+    datos, = informes(escena)
+    assert datos['models'] == ['openai/bueno', 'openai/otro']
+    assert datos['free_models_that_may_train_on_your_data'] == ['x/gratis']
+
+
+def test_como_subagente_no_encarga_a_otros(escena, monkeypatch):
+    m = escena.sesion([encarga(), {'texto': 'Solo.'}], model='deepseek:cloud')
+    con_principal(m, monkeypatch, lanza(), FIN)
+    argv = escena.recibido('argv')[0]
+    assert json.loads(argv[argv.index('--mcp-config') + 1]) == {'mcpServers': {}}
+    assert escena.respuestas()[0]['behavior'] == 'deny' and list(m.subagentes.agentes) == ['a1']
+
+
+def test_el_puente_habla_mcp(escena):
+    rt = escena.sesion([]).runtime()
+
+    def pide(metodo, **datos):
+        return asyncio.run(puente.responder(rt, {'jsonrpc': '2.0', 'id': 7, 'method': metodo, 'params': datos}))
+    assert pide('initialize', protocolVersion='2025-11-25')['result']['protocolVersion'] == '2025-11-25'
+    lista = {h['name']: h for h in pide('tools/list')['result']['tools']}
+    assert set(lista) == {'spawn_agent', 'wait_agent', 'send_input', 'close_agent', 'list_agents'}
+    assert lista['spawn_agent']['inputSchema']['required'] == ['message', 'model']
+    assert pide('resources/list')['error']['code'] == -32601
+    # Sólo las de agentes: lo demás de AlfalfaCode no entra por aquí sin sus permisos.
+    assert pide('tools/call', name='run_command', arguments={'argv': ['ls']})['result']['isError'] is True

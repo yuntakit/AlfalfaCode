@@ -50,6 +50,19 @@ conversación con `send_input`. Se ve en el panel «Subagentes» y sus tarjetas 
   en la sesión. Con clave de API y varios a la vez, cada uno recibe como tope lo que quedaba al empezar.
 - En `~/.alfalfa/agents/*.md` puedes fijarlo con `model: claude-code/opus`. Un agente que llega con el proyecto no.
 
+## Encargar trabajo a otros modelos
+
+En una sesión de Claude Code puedes pedir «encárgale a DeepSeek que busque todos los usos de esta función y haz tú el
+cambio». Claude Code lanza a ese modelo como subagente de AlfalfaCode, recoge su informe y puede seguir hablando con él.
+Varios trabajan a la vez, y el turno no acaba hasta tener sus informes.
+
+- Sirve cualquier modelo de los proveedores que tengas configurados. Claude Code recibe la lista con sus ids exactos;
+  los gratis van aparte, porque pueden usar tus datos para entrenar.
+- Lo que haga el otro modelo pide permiso como en cualquier subagente. Encargarle la tarea no abre una tarjeta: el texto
+  y lo que lea del proyecto van a su proveedor, así que Claude Code tiene instrucciones de hacerlo sólo si lo pides.
+- Lo que gasta cuenta en la sesión y en sus topes.
+- Los agentes propios de Claude Code siguen funcionando aparte, con modelos de Claude.
+
 ## Coste
 
 Con una suscripción se enseña el equivalente en precio de API, que no es gasto y no cuenta para los topes en dólares.
@@ -57,11 +70,11 @@ Con una clave de API sí cuenta, y la CLI recibe como tope lo que queda del pres
 
 ## Qué no incluye
 
-- Los servidores MCP, la memoria, las pantallas (`ui`) y el navegador de AlfalfaCode, y los MCP y conectores de
+- Tus servidores MCP, la memoria, las pantallas (`ui`) y el navegador de AlfalfaCode, y los MCP y conectores de
   Claude Code.
 - Los ajustes del proyecto (`.claude/settings.json`), porque la CLI no pregunta en este modo si confías en la carpeta.
   Los de tu usuario sí se usan. `AGENTS.md` y `CLAUDE.md` se le pasan como instrucciones.
-- Lanzar subagentes de otros modelos desde Claude Code, lluvia de ideas, revisión con otros ojos y proyectos con reglas de equipo.
+- La lluvia de ideas, revisión con otros ojos y proyectos con reglas de equipo.
 - Un mensaje escrito durante el turno espera al siguiente; «Redirigir» lo manda ya.
 
 La CLI pide los permisos por el mismo canal que usa el SDK oficial, que Anthropic no documenta para otros programas.

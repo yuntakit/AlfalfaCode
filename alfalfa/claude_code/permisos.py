@@ -16,6 +16,7 @@ from ..permisos import modos
 from ..permisos.bajo_demanda import FORCED_RM, PELIGROSO, RED, REGLA_USUARIO, SALIR, _borrado_local
 from ..permisos.peligrosos import dangerous_command_match
 from .herramientas import CONTROLADAS, ORDEN, RETIRADAS, ordenes_escondidas, traducir
+from .puente import activo, nombre_propio
 
 RED_DEL_SANDBOX = 'SandboxNetworkAccess'
 
@@ -59,6 +60,11 @@ class Permisos:
                 permitido = await self._red(entrada)
                 return ({'behavior': 'allow', 'updatedInput': entrada} if permitido else
                         {'behavior': 'deny', 'message': 'El proyecto bloquea ese dominio.'})
+            if nombre_propio(nombre):
+                if not activo(self.rt):
+                    raise ValueError('Un subagente no puede lanzar ni manejar otros agentes.')
+                # Encargar no pide permiso, como en un modelo nativo: lo pide lo que haga el otro agente.
+                return {'behavior': 'allow', 'updatedInput': entrada}
             async with self.turno:
                 entrada = await self._decidir(nombre, entrada, peticion)
             return {'behavior': 'allow', 'updatedInput': entrada}

@@ -2,7 +2,8 @@
 """Una CLI `claude` simulada: sigue el guion de CLAUDE_GUION y apunta lo que recibe en CLAUDE_REGISTRO.
 
 El guion es una lista de turnos; cada turno, una lista de pasos: {texto}, {llama, entrada, resultado, fallo?},
-{pregunta, entrada} (un can_use_tool suelto), {evento}, {muere} o {espera}. Sin pasos `fin`, acaba en éxito.
+{pregunta, entrada} (un can_use_tool suelto), {mcp, entrada}
+(una herramienta de AlfalfaCode), {evento}, {muere} o {espera}. Sin pasos `fin`, acaba en éxito.
 """
 import json
 import os
@@ -39,6 +40,18 @@ def permiso(nombre, entrada, ident='t'):
         dato = lee()
         if dato['type'] == 'control_response':
             return dato['response']['response']
+        if dato['type'] == 'control_request':
+            return None
+
+
+def mcp(metodo, ident, **params):
+    di(type='control_request', request_id='m-' + ident, request={
+        'subtype': 'mcp_message', 'server_name': 'alfalfa',
+        'message': {'jsonrpc': '2.0', 'id': 1, 'method': metodo, 'params': params}})
+    while True:
+        dato = lee()
+        if dato['type'] == 'control_response':
+            return dato['response']['response']['mcp_response']['result']
         if dato['type'] == 'control_request':
             return None
 
@@ -89,6 +102,18 @@ while True:
             di(type='user', message={'content': [{
                 'type': 'tool_result', 'tool_use_id': ident, 'is_error': negado,
                 'content': respuesta['message'] if negado else paso.get('resultado', 'ok')}]})
+        elif 'mcp' in paso:
+            nombre = 'mcp__alfalfa__' + paso['mcp']
+            di(type='assistant', message={'content': [{'type': 'tool_use', 'id': ident, 'name': nombre,
+                                                       'input': paso['entrada']}]})
+            permiso(nombre, paso['entrada'], ident)
+            hecho = mcp('tools/call', ident, name=paso['mcp'], arguments=paso['entrada'])
+            if hecho is None:
+                resultado(n, subtype='error_during_execution', is_error=True)
+                final = None
+                break
+            di(type='user', message={'content': [{'type': 'tool_result', 'tool_use_id': ident,
+                                                  'is_error': hecho['isError'], 'content': hecho['content']}]})
         elif 'pregunta' in paso:
             permiso(paso['pregunta'], paso['entrada'], ident)
         elif 'evento' in paso:

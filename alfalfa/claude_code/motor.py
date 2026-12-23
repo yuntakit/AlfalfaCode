@@ -20,6 +20,7 @@ from ..permisos import modos
 from ..proveedores.claude_code import MODELOS, PREFIJO, SIN_SESION, ClaudeCode, ejecutable
 from ..proveedores.nativo.descripciones import datos_de_fin, datos_de_inicio
 from ..proveedores.nativo.runtime import NativeRuntime, PasosAgotados
+from . import puente
 from .herramientas import CONTROLADAS, EDITORAS, ORDEN, texto_del_resultado, traducir
 from .permisos import Permisos, ajustes_de, retiradas
 from .proceso import GRACIA_CIERRE, GRACIA_CORTADO, GRACIA_INTERRUMPIR, Proceso, entorno
@@ -66,6 +67,8 @@ class ClaudeCodeRuntime(NativeRuntime):
     def _argumentos(self, reanudar):
         modelo = self._modelo()
         instrucciones = [INSTRUCCIONES]
+        if puente.activo(self):
+            instrucciones.append(puente.INSTRUCCIONES)
         if self.instrucciones_extra:
             instrucciones.append(self.instrucciones_extra.strip())
         if modos.solo_lee(modos.modo_de(self.task)):
@@ -78,7 +81,7 @@ class ClaudeCodeRuntime(NativeRuntime):
                 '--include-partial-messages', '--permission-prompt-tool', 'stdio', '--permission-mode', 'default',
                 # Los ajustes del usuario, no los del proyecto: `claude -p` no pregunta si se confía en la
                 # carpeta, y los de un repositorio ajeno traen hooks y permisos.
-                '--setting-sources', 'user', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
+                '--setting-sources', 'user', '--strict-mcp-config', '--mcp-config', puente.configuracion(self),
                 '--no-chrome', '--settings', json.dumps(ajustes_de(modos.modo_de(self.task))),
                 '--disallowedTools', ','.join(retiradas(self)),
                 '--append-system-prompt', '\n\n'.join(instrucciones)]
@@ -297,6 +300,7 @@ class _Turno:
         self.compactado, self.resumen = None, ''
         self.respuestas = {}        # request_id → tarea que contesta el permiso
         self.siguientes = []
+        self.esperando = False      # a los subagentes, con la CLI ya parada
         self.gracia = GRACIA_CIERRE
 
     async def correr(self, sesion, contenido):
@@ -356,7 +360,8 @@ class _Turno:
             mensajes = self.manager.transport.take_messages()
             if mensajes:
                 self.siguientes += mensajes
-                await self.proceso.interrumpir()
+                if not self.esperando:
+                    await self.proceso.interrumpir()
 
     async def _leer(self):
         async for evento in self.proceso.eventos():
@@ -537,6 +542,9 @@ class _Turno:
             if peticion.get('subtype') == 'can_use_tool':
                 cuerpo = {'subtype': 'success', 'request_id': ident,
                           'response': await self.permisos.responder(peticion)}
+            elif peticion.get('subtype') == 'mcp_message' and peticion.get('server_name') == puente.SERVIDOR:
+                cuerpo = {'subtype': 'success', 'request_id': ident,
+                          'response': {'mcp_response': await puente.responder(self.rt, peticion.get('message'))}}
             else:
                 cuerpo = {'subtype': 'error', 'request_id': ident, 'error': 'AlfalfaCode no admite esta petición.'}
             await self.proceso.enviar({'type': 'control_response', 'response': cuerpo})
@@ -556,6 +564,39 @@ class _Turno:
         if self.pinta:
             self.manager.cerrar_parcial(self.task)
 
+    async def _mandar(self, mensajes, aviso=''):
+        """Otra vuelta en el mismo proceso, con mensajes de la persona (o del agente principal)."""
+        bloques = [{'type': 'text', 'text': aviso}] if aviso else []
+        for texto in mensajes:
+            self.manager.event(self.task, 'user', texto)
+            self.rt.user_message(texto)
+            bloques += self.rt._contenido('')
+        self.rt.save()
+        await self.proceso.usuario(bloques)
+
+    async def _recoger_encargos(self):
+        """Como el motor nativo: el turno no acaba con agentes trabajando ni informes sin leer. True si sigue."""
+        subagentes = self.manager.subagentes if puente.activo(self.rt) and not self.compactando else None
+        if subagentes is None or not subagentes.pendientes():
+            return False
+        self._guardar_texto()
+        self.task['activity'] = 'Esperando a los subagentes'
+        self.rt.save()
+        self.esperando = True
+        try:
+            aviso = await subagentes.esperar_al_terminar(self.rt)
+        finally:
+            self.esperando = False
+        mensajes, self.siguientes = self.siguientes, []
+        if not aviso and not mensajes:
+            return False
+        if aviso:
+            from ..contenido_externo import registrar
+            registrar(self.rt, 'wait_agent')
+            self.rt.state['messages'].append({'role': 'user', 'content': aviso})
+        await self._mandar(mensajes, aviso or '')
+        return True
+
     async def _resultado(self, evento):
         """True si el turno terminó; False si sigue con los mensajes de «Redirigir»."""
         self._gasto(evento)
@@ -569,14 +610,7 @@ class _Turno:
             if redirigido:
                 self._cerrar_parcial()
                 self.manager.event(self.task, 'system', 'Redirigido: el modelo vuelve a empezar con tu mensaje.')
-            for texto in mensajes:
-                self.manager.event(self.task, 'user', texto)
-            bloques = []
-            for texto in mensajes:
-                self.rt.user_message(texto)
-                bloques += self.rt._contenido('')
-            self.rt.save()
-            await self.proceso.usuario(bloques)
+            await self._mandar(mensajes)
             return False
         subtipo, errores = evento.get('subtype'), evento.get('errors') or []
         detalle = ' '.join(str(e) for e in errores) or str(evento.get('result') or '')
@@ -594,6 +628,8 @@ class _Turno:
             if self.fallo_de_acceso:
                 raise ValueError(SIN_SESION)
             raise ValueError('Claude Code no pudo terminar: ' + (detalle or str(subtipo))[:1000])
+        if await self._recoger_encargos():
+            return False
         if not self.compactando and not self.final:
             self.final = str(evento.get('result') or '').strip() or 'Turno terminado sin texto.'
             self.texto.append(self.final)

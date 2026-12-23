@@ -24,7 +24,8 @@ tarjeta, que dice qué subagente pide.
   que acaben y le pasa sus informes, como las notificaciones de Claude Code. Al
   detener el turno se detienen con él.
 
-Con la CLI instalada, también puede ser [Claude Code](claude-code.md#como-subagente-de-otro-modelo).
+Con la CLI instalada, también puede ser [Claude Code](claude-code.md#como-subagente-de-otro-modelo), y una sesión de Claude Code
+puede [encargar trabajo a otros modelos](claude-code.md#encargar-trabajo-a-otros-modelos).
 
 La app los enseña en el panel «Subagentes» (tipo, modelo, estado, lo que hacen y
 sus pasos) y en el pie («2 subagentes trabajando»); sus pasos no se mezclan con la
