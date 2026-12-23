@@ -105,7 +105,10 @@ struct Composer: View {
             .focused($focused)
             // Con el foco aquí, un texto largo pegado se adjunta (PasteGuard) en vez de entrar en el cuadro.
             .onChange(of: focused) { _, now in app.composer(focusID, focused: now) }
-            .onDisappear { app.composer(focusID, focused: false) }
+            .onDisappear {
+                app.composer(focusID, focused: false)
+                session.unsentText = text
+            }
             // Última red (PasteGuard ya lo para antes): un texto largo que aun así entró sale del cuadro.
             .onChange(of: text) { old, new in
                 guard let long = PastedText.extract(old: old, new: new), app.attachPasted(text: long.pasted)
@@ -127,6 +130,7 @@ struct Composer: View {
             .onChange(of: text) { selection = 0 }
             // Para revisar la interfaz sin teclear: ALFALFA_BORRADOR rellena el cuadro al abrir.
             .onAppear {
+                if text.isEmpty { text = session.unsentText }
                 if let draft = session.pendingDraft {
                     text = ImageSupport.restoredDraft(current: text, returned: draft)
                     session.pendingDraft = nil

@@ -18,9 +18,11 @@ struct MarkdownView: View {
             // Párrafos, títulos, listas y citas seguidos van en un solo texto: se seleccionan de una vez.
             ForEach(Array(MarkdownProse.segments(MarkdownText.blocks(text, folder: folder)).enumerated()),
                     id: \.offset) { _, segment in
-                switch segment {
-                case let .prose(blocks): ProseView(blocks: blocks)
-                case let .block(block): view(for: block)
+                MeasuredRow {
+                    switch segment {
+                    case let .prose(blocks): ProseView(blocks: blocks)
+                    case let .block(block): view(for: block)
+                    }
                 }
             }
         }

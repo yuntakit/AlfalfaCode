@@ -54,7 +54,7 @@ struct NewTaskView: View {
             .frame(maxWidth: .infinity)
             Divider().overlay(Theme.border)
             SidePanel(folder: model.folder, snapshot: model.newSnapshot, ollama: model.newOllama, timeline: nil,
-                      providerID: ModelProvider.id(of: model.model, in: model.models),
+                      providerID: model.modelIndex.provider(of: model.model),
                       providerName: model.currentProviderName)
                 .frame(width: 300)
         }

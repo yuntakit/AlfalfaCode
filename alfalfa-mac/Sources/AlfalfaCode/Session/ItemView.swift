@@ -1,17 +1,45 @@
 import AlfalfaKit
 import SwiftUI
 
+/// Lo que una fila de la conversación enseña de la sesión, además de su propio elemento.
+struct ItemFacts: Equatable {
+    /// Es el permiso que responde a ⌘↩.
+    var isFirstPending = false
+    /// Una respuesta a la que no le sigue más trabajo.
+    var closesRun = false
+    /// La respuesta que el agente está escribiendo.
+    var writing = false
+    /// Cuándo se envió o llegó el mensaje.
+    var time: Double?
+    /// Se puede volver a este mensaje o bifurcar desde él.
+    var canBranch = false
+    /// El grupo de llamadas en marcha; nil en los terminados.
+    var work: Work?
+
+    struct Work: Equatable {
+        var waiting = false
+        var preparing: String?
+        var waitingFor: String?
+    }
+}
+
 /// Un elemento de la conversación: mensaje, respuesta, registro de trabajo, permiso, aviso,
 /// resumen de fin de turno, ficha de información o marca de compactación o de deshacer.
-struct ItemView: View {
+///
+/// No observa la sesión: con cientos de mensajes, cada paso del agente los repintaba todos. Se repinta si
+/// cambia su elemento o lo que enseña de la sesión (`facts`); las tarjetas con botones la observan ellas.
+struct ItemView: View, Equatable {
+
+    nonisolated static func == (lhs: ItemView, rhs: ItemView) -> Bool {
+        lhs.item == rhs.item && lhs.facts == rhs.facts && lhs.session === rhs.session
+    }
 
     // MARK: - Propiedades
 
     let item: TimelineItem
-    @ObservedObject var session: LiveSession
-    let isFirstPending: Bool
-    var closesRun = false
-    var liveWork = false
+    let session: LiveSession
+    let app: AppModel
+    let facts: ItemFacts
 
     var body: some View {
         switch item {
@@ -19,23 +47,18 @@ struct ItemView: View {
             userMessage(itemID: itemID, text: text, queued: queued)
         case let .agent(id, text):
             VStack(alignment: .leading, spacing: 14) {
-                MarkdownView(text: text, folder: session.cwd)
-                if closesRun { AgentActions(text: text, time: session.timeline.agentTimes[id]) }
+                AgentMessage(id: id, text: text, folder: session.cwd, writing: facts.writing ? session.writing : .none)
+                if facts.closesRun { AgentActions(text: text, time: facts.time) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case let .events(_, events):
-            WorkLog(events: events, running: liveWork,
-                    waiting: liveWork && session.timeline.status == .waitingPermission,
-                    preparing: session.timeline.preparingUndo,
-                    // La edición ya está hecha: lo que espera es el permiso de los diagnósticos, no el del agente.
-                    waitingFor: session.timeline.pendingPermissions.first?.reasons.contains(.swiftDiagnostics) == true
-                        ? "los diagnósticos de Swift" : nil,
-                    expanded: $expanded)
-                // Sólo se vuelve a pintar si cambia su grupo: un evento de otro sitio o el contador de
-                // «Pensando» no vuelven a medir las llamadas desplegadas (colgaba la app con salidas largas).
+            WorkLog(events: events, running: facts.work != nil, waiting: facts.work?.waiting ?? false,
+                    preparing: facts.work?.preparing, waitingFor: facts.work?.waitingFor, expanded: $expanded)
+                // Sólo se vuelve a pintar si cambia su grupo: abrirlo o cerrarlo no vuelve a medir las
+                // llamadas desplegadas (colgaba la app con salidas largas).
                 .equatable()
         case let .permission(_, request, state):
-            PermissionCard(request: request, state: state, session: session, isFirstPending: isFirstPending)
+            PermissionCard(request: request, state: state, session: session, isFirstPending: facts.isFirstPending)
         case let .notice(_, text):
             Text(text).font(.system(size: 13)).foregroundStyle(Theme.warning)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -90,7 +113,8 @@ struct ItemView: View {
                 if queued {
                     QueuedActions(text: text, itemID: itemID, session: session)
                 } else {
-                    UserActions(text: ImageTags.split(text).text, itemID: itemID, session: session)
+                    UserActions(text: parts.text, itemID: itemID, session: session, app: app, time: facts.time,
+                                canBranch: facts.canBranch)
                 }
             }
             .opacity(queued ? 0.7 : 1)
@@ -112,5 +136,17 @@ struct ItemView: View {
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
+    }
+}
+
+/// Una respuesta del agente. Mientras la escribe, el texto llega por `writing` y sólo se repinta ella.
+private struct AgentMessage: View {
+    let id: Int
+    let text: String
+    let folder: URL
+    @ObservedObject var writing: WritingText
+
+    var body: some View {
+        MarkdownView(text: writing.current.flatMap { $0.item == id ? $0.text : nil } ?? text, folder: folder)
     }
 }

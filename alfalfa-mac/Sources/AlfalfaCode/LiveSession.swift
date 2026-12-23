@@ -1,5 +1,20 @@
 import AlfalfaKit
-import Foundation
+import AppKit
+import SwiftUI
+
+/// La respuesta que el agente está escribiendo, aparte del resto de la sesión: cada trozo repinta sólo su
+/// mensaje, no la conversación, el cuadro y el panel.
+@MainActor
+final class WritingText: ObservableObject {
+    /// La de los mensajes ya terminados, que no cambia nunca.
+    static let none = WritingText()
+
+    @Published private(set) var current: (item: Int, text: String)?
+
+    func show(_ text: String, in item: Int) { current = (item, text) }
+
+    func clear() { if current != nil { current = nil } }
+}
 
 /// Una sesión con proceso hijo `alfalfa --pacai` propio (o `--stdio` v2, con `ProtocoloMotor = stdio`).
 @MainActor
@@ -19,7 +34,16 @@ final class LiveSession: ObservableObject, Identifiable {
     let brainstorm: BrainstormConfiguration?
     private let prototype: Bool
 
-    @Published private(set) var timeline = Timeline()
+    /// Siempre al día. Avisa de cada cambio, salvo los trozos que sólo alargan la respuesta: ésos, por `writing`.
+    private(set) var timeline = Timeline() {
+        willSet { if !lengthening { objectWillChange.send() } }
+    }
+    private var lengthening = false
+    let writing = WritingText()
+    /// Desde dónde se pinta la conversación.
+    @Published private(set) var window = ConversationWindow()
+    /// Lo que se estaba escribiendo en el cuadro al cambiar de sesión: sigue ahí al volver.
+    var unsentText = ""
     @Published private(set) var snapshot: GitSnapshot?
     @Published private(set) var ollama: Bool?
     @Published private(set) var answered: Set<String> = []
@@ -64,7 +88,13 @@ final class LiveSession: ObservableObject, Identifiable {
         ImageTags.split(text).text.replacingOccurrences(of: "<", with: "‹")
     }
 
+    /// Segundos entre un repintado y el siguiente mientras llegan mensajes seguidos del motor.
+    private static let batchInterval = 0.08
+
     var onChange: (() -> Void)?
+    /// Lo que hace un clic en un enlace del agente. Uno por sesión y no uno por repintado: con uno nuevo cada
+    /// vez, SwiftUI daba por cambiados todos los mensajes.
+    private(set) lazy var openLink = OpenURLAction { [weak self] url in self?.openAgentLink(url) ?? .discarded }
     /// El navegador propio de la sesión (herramientas browser_* del agente), con su almacén de datos aislado.
     /// Se crea con la primera petición del agente o al pulsar el globo (`openBrowser`).
     @Published private(set) var browser: BrowserEngine?
@@ -113,10 +143,15 @@ final class LiveSession: ObservableObject, Identifiable {
     /// Pinta la conversación guardada y espera el mensaje que la continúe.
     func restore(_ history: Timeline, launcher: URL, resumable: Bool) {
         timeline = history
+        window.open(history.visibleConversation)
         dormantLauncher = launcher
         resumableWithoutMessage = resumable
         Task { await refreshPanel() }
     }
+
+    func showEarlier() { window.showEarlier(in: timeline.visibleConversation) }
+
+    func reveal(_ id: Int) { window.reveal(id, in: timeline.visibleConversation) }
 
     /// Reanuda sin mensaje (sólo sesiones que no terminaron bien: el arnés lo exige).
     func wake(with task: String?, images: [URL] = []) {
@@ -163,11 +198,15 @@ final class LiveSession: ObservableObject, Identifiable {
         environment["ALFALFA_VISTA_APPS_SOLICITUD"] = AppControlScreenPermission.launchID
         let child = AlfalfaProcess(launcher: launcher, arguments: arguments, directory: cwd,
                                    environment: environment, pacai: pacai)
-        child.onMessage = { [weak self] message in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.handle(message) } }
-        }
+        let batches = MessageBatches<AlfalfaMessage>(every: Self.batchInterval) { [weak self] in self?.receive($0) }
+        child.onMessage = { batches.add($0) }
         child.onExit = { [weak self] code, tail in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.exited(code: code, stderr: tail) } }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    batches.flush()
+                    self?.exited(code: code, stderr: tail)
+                }
+            }
         }
         if let task { timeline.addUser(ImageTags.join(task, images: images.map(\.path)), queued: false) }
         do {
@@ -182,7 +221,20 @@ final class LiveSession: ObservableObject, Identifiable {
         Task { await refreshPanel() }
     }
 
+    private func receive(_ messages: [AlfalfaMessage]) {
+        for message in AlfalfaMessage.joiningPartials(messages) { handle(message) }
+        onChange?()
+    }
+
     private func handle(_ message: AlfalfaMessage) {
+        if case let .partialMessage(partial) = message, let item = timeline.lengthened(by: partial) {
+            lengthening = true
+            timeline.apply(message)
+            lengthening = false
+            writing.show(partial.text, in: item)
+            return
+        }
+        writing.clear()
         timeline.apply(message)
         // Una sesión nueva fija su «Vista enriquecida» con la de Ajustes en cuanto tiene id (las de antes siguen como
         // estaban). Luego, si el motor anuncia otra, se le manda la de esta sesión.
@@ -201,7 +253,6 @@ final class LiveSession: ObservableObject, Identifiable {
             reviewingCode = false
             workingQueue = timeline.taskQueue?.running == true
         }
-        onChange?()
         // El motor no abrió turno con ese mensaje: vuelve al cuadro, con sus imágenes.
         if case let .messageRejected(rejection) = message {
             // El cuadro añade el texto a lo que ya se haya escrito (Composer); las imágenes se suman.
@@ -249,6 +300,7 @@ final class LiveSession: ObservableObject, Identifiable {
         pendingQueueAction = nil
         reviewingCode = false
         liveBrowserExport = nil
+        writing.clear()
         timeline.processExited(code: code)
         let detail = stderr.split(separator: "\n").suffix(3).joined(separator: "\n")
         if !detail.isEmpty && !timeline.finished { timeline.addNotice(detail) }
@@ -608,12 +660,38 @@ final class LiveSession: ObservableObject, Identifiable {
         }
     }
 
-    /// El usuario volvió a la sesión antes de que terminara el turno.
-    func returned() { releaseWhenParked = false }
+    /// El usuario volvió a la sesión: si trabaja, ya no se cierra al terminar el turno.
+    func returned() {
+        releaseWhenParked = false
+        window.open(timeline.visibleConversation)
+    }
 
     /// Hay un proceso vivo esperando órdenes, sin turno ni permiso en curso.
     var isParked: Bool {
         process != nil && !reviewingCode && !workingQueue && ReleasePolicy.isParked(timeline.status)
+    }
+}
+
+// MARK: - Enlaces de la conversación
+
+extension LiveSession {
+    var agentFiles: AgentFileActions {
+        AgentFileActions(owner: id, folder: cwd) { [weak self] in self?.addNotice($0) }
+    }
+
+    /// Un enlace del texto del agente: las páginas web se abren; los documentos, con su app; lo que podría
+    /// ejecutar algo (una app, un instalador) sólo se enseña en el Finder; lo demás no se abre.
+    fileprivate func openAgentLink(_ url: URL) -> OpenURLAction.Result {
+        switch AgentLinks.action(for: url, folder: cwd) {
+        case let .open(page):
+            NSWorkspace.shared.open(page)
+        case let .file(file):
+            agentFiles.open(file)
+        case .refuse:
+            addNotice("No se abrió el enlace «\(String(url.absoluteString.prefix(200)))»: desde la "
+                      + "conversación sólo se abren archivos y direcciones http y https.")
+        }
+        return .handled
     }
 }
 

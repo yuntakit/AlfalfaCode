@@ -133,6 +133,16 @@ public enum ToolKind: Equatable, Sendable {
     }
 }
 
+extension ToolKind {
+    /// El resumen cuenta archivos distintos («leyó 2 archivos») y no llamadas.
+    var countsTargets: Bool {
+        switch self {
+        case .read, .list, .edit, .image: return true
+        default: return false
+        }
+    }
+}
+
 /// Una llamada a herramienta: su inicio y, cuando llega, su resultado.
 public struct ToolCall: Equatable, Identifiable, Sendable {
     public var id: Int
@@ -176,6 +186,24 @@ public enum WorkEntry: Equatable, Identifiable, Sendable {
     }
 }
 
+/// Las filas de un grupo que crece mientras el agente trabaja: cada paso nuevo se añade a lo ya leído,
+/// en vez de volver a interpretar todas las salidas anteriores.
+public struct WorkEntries: Sendable {
+    public private(set) var entries: [WorkEntry] = []
+    private var read: [ToolEvent] = []
+
+    public init() {}
+
+    public mutating func update(with events: [ToolEvent]) {
+        if events.count < read.count || !events.starts(with: read) {
+            entries = []
+            read = []
+        }
+        for event in events.dropFirst(read.count) { ToolCalls.add(event, to: &entries) }
+        read = events
+    }
+}
+
 public enum ToolCalls {
     /// Hasta dónde se enseña la salida de una llamada; el resto queda en la sesión.
     public static let outputLimit = 20000
@@ -183,43 +211,55 @@ public enum ToolCalls {
     /// Junta cada inicio con su resultado. Las herramientas corren una tras otra, así que un
     /// resultado cierra la última llamada abierta con su nombre; uno sin inicio (sesiones
     /// antiguas, operaciones heredadas) es una llamada ya terminada.
+    ///
+    /// Lee el JSON de cada salida: para un grupo que sigue creciendo, `WorkEntries`; para saber
+    /// sólo qué está abierto o qué decir del grupo plegado, `running`, `open` y `outline`.
     public static func entries(from events: [ToolEvent]) -> [WorkEntry] {
         var entries: [WorkEntry] = []
-        for event in events where !event.text.isEmpty {
-            guard let info = event.toolInfo else {
-                entries.append(.note(event))
-                continue
+        for event in events { add(event, to: &entries) }
+        return entries
+    }
+
+    static func add(_ event: ToolEvent, to entries: inout [WorkEntry]) {
+        guard !event.text.isEmpty else { return }
+        guard let info = event.toolInfo else {
+            entries.append(.note(event))
+            return
+        }
+        switch info.phase {
+        case .start:
+            entries.append(.call(start(event, info)))
+        case .end where info.interrupted:
+            // Sólo cierra una llamada abierta; si ya tiene resultado, no hay nada que cerrar.
+            if let index = openIndex(info.name, in: entries), case var .call(call) = entries[index] {
+                call.finished = true
+                call.interrupted = true
+                call.output = interruptedText
+                entries[index] = .call(call)
             }
-            switch info.phase {
-            case .start:
-                entries.append(.call(start(event, info)))
-            case .end where info.interrupted:
-                // Sólo cierra una llamada abierta; si ya tiene resultado, no hay nada que cerrar.
-                if let index = entries.lastIndex(where: {
-                    if case let .call(call) = $0 { return !call.finished && call.name == info.name }
-                    return false
-                }), case var .call(call) = entries[index] {
-                    call.finished = true
-                    call.interrupted = true
-                    call.output = interruptedText
-                    entries[index] = .call(call)
-                }
-            case .end:
-                if let index = entries.lastIndex(where: {
-                    if case let .call(call) = $0 { return !call.finished && call.name == info.name }
-                    return false
-                }), case var .call(call) = entries[index] {
-                    finish(&call, event, info)
-                    entries[index] = .call(call)
-                } else {
-                    var call = ToolCall(id: event.id, name: info.name, kind: ToolKind(tool: info.name),
-                                        description: fallbackDescription(info.name, nil))
-                    finish(&call, event, info)
-                    entries.append(.call(call))
-                }
+        case .end:
+            if let index = openIndex(info.name, in: entries), case var .call(call) = entries[index] {
+                finish(&call, event, info)
+                entries[index] = .call(call)
+            } else {
+                var call = orphan(event, info)
+                finish(&call, event, info)
+                entries.append(.call(call))
             }
         }
-        return entries
+    }
+
+    private static func openIndex(_ name: String, in entries: [WorkEntry]) -> Int? {
+        entries.lastIndex {
+            if case let .call(call) = $0 { return !call.finished && call.name == name }
+            return false
+        }
+    }
+
+    /// Un resultado sin su inicio.
+    private static func orphan(_ event: ToolEvent, _ info: ToolInfo) -> ToolCall {
+        ToolCall(id: event.id, name: info.name, kind: ToolKind(tool: info.name),
+                 description: fallbackDescription(info.name, nil))
     }
 
     public static func calls(from events: [ToolEvent]) -> [ToolCall] {
@@ -227,13 +267,70 @@ public enum ToolCalls {
     }
 
     /// La llamada que todavía no tiene resultado (la que está corriendo), si la hay.
+    ///
+    /// Empareja por el nombre, de atrás adelante y sin leer las salidas: se pregunta con cada paso
+    /// nuevo, y un turno largo lleva megabytes de resultados.
     public static func running(in events: [ToolEvent]) -> ToolCall? {
-        calls(from: events).last { !$0.finished }
+        var ends: [String: Int] = [:]
+        for event in events.reversed() where !event.text.isEmpty {
+            guard let info = event.toolInfo else { continue }
+            if info.phase == .end {
+                ends[info.name, default: 0] += 1
+            } else if let count = ends[info.name], count > 0 {
+                ends[info.name] = count - 1
+            } else {
+                return start(event, info)
+            }
+        }
+        return nil
     }
 
     /// Las llamadas sin resultado, para cerrarlas como interrumpidas cuando acaba el turno.
     public static func open(in events: [ToolEvent]) -> [ToolCall] {
-        calls(from: events).filter { !$0.finished }
+        var open: [(event: ToolEvent, info: ToolInfo)] = []
+        for event in events where !event.text.isEmpty {
+            guard let info = event.toolInfo else { continue }
+            if info.phase == .start {
+                open.append((event, info))
+            } else if let index = open.lastIndex(where: { $0.info.name == info.name }) {
+                open.remove(at: index)
+            }
+        }
+        return open.map { start($0.event, $0.info) }
+    }
+
+    /// Si el grupo tiene alguna llamada, o sólo avisos del sistema.
+    public static func hasCalls(in events: [ToolEvent]) -> Bool {
+        events.contains { event in
+            guard !event.text.isEmpty, let info = event.toolInfo else { return false }
+            return info.phase == .start || !info.interrupted
+        }
+    }
+
+    /// Lo que hace falta para el grupo plegado: sus llamadas (nombre, clase y archivos) y sus
+    /// avisos, sin leer las salidas. Una salida sólo se lee si es lo único que dice qué archivo era.
+    public static func outline(of events: [ToolEvent]) -> (calls: [ToolCall], notes: [ToolEvent]) {
+        var calls: [ToolCall] = []
+        var notes: [ToolEvent] = []
+        for event in events where !event.text.isEmpty {
+            guard let info = event.toolInfo else {
+                notes.append(event)
+                continue
+            }
+            if info.phase == .start {
+                calls.append(start(event, info))
+                continue
+            }
+            let index = calls.lastIndex { !$0.finished && $0.name == info.name }
+            if index == nil, info.interrupted { continue }
+            var call = index.map { calls[$0] } ?? orphan(event, info)
+            if !info.interrupted, call.target == nil, call.targets.isEmpty, call.kind.countsTargets {
+                finish(&call, event, info)
+            }
+            call.finished = true
+            if let index { calls[index] = call } else { calls.append(call) }
+        }
+        return (calls, notes)
     }
 
     /// Lo que dice una llamada que se quedó sin resultado.

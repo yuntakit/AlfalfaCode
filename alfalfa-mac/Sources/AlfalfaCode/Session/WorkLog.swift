@@ -28,29 +28,21 @@ struct WorkLog: View, Equatable {
     @Binding var expanded: Bool
 
     var body: some View {
-        let entries = ToolCalls.entries(from: events)
-        let calls = entries.compactMap { if case let .call(call) = $0 { return call } else { return nil } }
+        // Plegado no se leen las salidas, que en un turno largo son megabytes: basta con qué se llamó.
+        let outline = running ? nil : ToolCalls.outline(of: events)
         VStack(alignment: .leading, spacing: 0) {
-            if running {
+            if let outline {
+                summaryRow(title: title(calls: outline.calls, notes: outline.notes), onlyNotes: outline.calls.isEmpty)
+            } else {
                 LiveActivityRow(activity: LiveActivity.of(group: events, waiting: waiting, preparing: preparing,
                                                                  waitingFor: waitingFor), expanded: $expanded)
-            } else {
-                summaryRow(title: title(calls: calls, entries: entries), onlyNotes: calls.isEmpty)
             }
-            if expanded, !running, calls.isEmpty, entries.count == 1, case let .note(event)? = entries.first {
+            if expanded, let outline, outline.calls.isEmpty, outline.notes.count == 1, let event = outline.notes.first {
                 // Un aviso solo: la fila del grupo ya es su título; al abrirla, su texto entero, no el mismo título
                 // otra vez debajo.
                 NoteText(event: event).padding(.leading, 24).padding(.top, 2)
             } else if expanded {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(entries) { entry in
-                        switch entry {
-                        case let .call(call): ToolCallRow(call: call, live: running && !call.finished).equatable()
-                        case let .note(event): NoteRow(event: event)
-                        }
-                    }
-                }
-                .padding(.leading, 24).padding(.top, 2)
+                WorkRows(events: events, running: running).padding(.leading, 24).padding(.top, 2)
             }
         }
     }
@@ -85,14 +77,70 @@ struct WorkLog: View, Equatable {
         .accessibilityHint(expanded ? "Plegar las llamadas" : "Ver cada llamada")
     }
 
-    private func title(calls: [ToolCall], entries: [WorkEntry]) -> String {
+    private func title(calls: [ToolCall], notes: [ToolEvent]) -> String {
         if !calls.isEmpty { return ToolCalls.summary(calls) }
         // Sólo avisos del sistema (un proceso en segundo plano terminó, un reintento).
-        if case let .note(event)? = entries.first {
+        if let event = notes.first {
             let title = TextPreview.line(event.title)
-            return entries.count == 1 ? title : title + " · y \(entries.count - 1) más"
+            return notes.count == 1 ? title : title + " · y \(notes.count - 1) más"
         }
         return "Sin acciones"
+    }
+}
+
+/// Las filas de un grupo abierto. De uno de cientos se enseñan las últimas, con las anteriores a un clic:
+/// pintarlas todas a la vez paraba la app.
+private struct WorkRows: View {
+
+    // MARK: - Propiedades
+
+    let events: [ToolEvent]
+    let running: Bool
+
+    var body: some View {
+        let entries = reader.entries(of: events)
+        let hidden = start ?? Self.tail(of: entries.count)
+        VStack(alignment: .leading, spacing: 2) {
+            if hidden > 0 { earlierButton(hidden) }
+            ForEach(entries.dropFirst(hidden)) { entry in
+                switch entry {
+                case let .call(call): ToolCallRow(call: call, live: running && !call.finished).equatable()
+                case let .note(event): NoteRow(event: event)
+                }
+            }
+        }
+        .onAppear { if start == nil { start = hidden } }
+    }
+
+    // MARK: - Propiedades privadas
+
+    /// Las filas ya leídas: con cada paso nuevo sólo se lee ése.
+    private final class Reader {
+        private var read = WorkEntries()
+
+        func entries(of events: [ToolEvent]) -> [WorkEntry] {
+            read.update(with: events)
+            return read.entries
+        }
+    }
+
+    private static let page = 60
+    @State private var reader = Reader()
+    /// La primera fila que se enseña. No cambia mientras está abierto: lo que llega se añade debajo.
+    @State private var start: Int?
+
+    // MARK: - Métodos privados
+
+    /// Por dónde empieza al abrirse; por menos de diez filas no merece la pena el botón.
+    private static func tail(of count: Int) -> Int { count - page < 10 ? 0 : count - page }
+
+    private func earlierButton(_ hidden: Int) -> some View {
+        Button { start = Self.tail(of: hidden) } label: {
+            Label("Ver las anteriores (\(hidden))", systemImage: "arrow.up").font(.system(size: 12.5))
+                .foregroundStyle(Theme.muted).padding(.vertical, 4).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Enseña \(hidden - Self.tail(of: hidden)) acciones más de este grupo.")
     }
 }
 

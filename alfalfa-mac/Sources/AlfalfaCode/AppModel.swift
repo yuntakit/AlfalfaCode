@@ -29,6 +29,25 @@ struct SidebarRow: Identifiable {
     enum Tone { case working, attention, done, problem, idle }
 }
 
+/// Lo que la app enseña de una sesión abierta fuera de su pantalla: la barra lateral y el gasto del mes en
+/// Ajustes. Una sesión avisa de todo lo que le pasa, decenas de veces por segundo mientras el agente trabaja;
+/// la app entera sólo se repinta si cambia esto.
+struct SidebarFace: Equatable {
+    var sessionID: String?
+    var status: SessionStatus
+    /// Por pasos: con menos, la planta de 16 pt no cambia a la vista.
+    var growth: Int
+    /// En centavos.
+    var monthSpent: Double?
+
+    @MainActor init(_ session: LiveSession) {
+        sessionID = session.sessionID
+        status = session.timeline.status
+        growth = Int((session.timeline.plantGrowth * 50).rounded())
+        monthSpent = session.timeline.budget.map { ($0.month.spent * 100).rounded() }
+    }
+}
+
 struct SidebarGroup: Identifiable {
     let folder: String
     let rows: [SidebarRow]
@@ -57,7 +76,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var historyError: [String: String] = [:]
     @Published private(set) var summaries: [SessionSummary] = []
     private(set) var loadedSessionList = false
-    @Published private(set) var models: [ModelInfo] = []
+    @Published private(set) var models: [ModelInfo] = [] { didSet { modelIndex = ModelIndex(models) } }
+    private(set) var modelIndex = ModelIndex()
     /// Un modelo elegido cuyo proveedor no tiene clave: la hoja explica cuál falta y la guarda.
     @Published var keyRequest: KeyRequest?
     /// Lo que trae sin autorizar la carpeta en la que se trabaja (`importFolder`): el atajo de la barra lateral.
@@ -84,6 +104,8 @@ final class AppModel: ObservableObject {
     /// Cuota del mes del servicio Alfalfa (GPT-6 Luna y los Flash), si hay código activado.
     @Published private(set) var alfalfaQuotas: [Quota] = []
     @Published private(set) var loadError: String?
+    private var sessionsError: String?
+    private var modelsError: String?
     @Published var model = Presentation.defaultModel
     @Published var effort = "medium"
     @Published var readOnly = false
@@ -188,40 +210,73 @@ final class AppModel: ObservableObject {
 
     // MARK: - Carga
 
+    /// Todo lo que la app pide al motor al abrirse. Cada consulta es un proceso aparte y la de los modelos
+    /// espera a la red: van a la vez, y la barra lateral y la carpeta no esperan a los modelos.
     func reload() async {
+        guard launcher != nil else { return }
+        async let sessions: Void = loadSessionsAndFolder()
+        async let models: Void = loadModels()
+        async let providers: Void = loadProvidersAndQuota()
+        async let firstRun: Void = loadFirstRun()
+        _ = await (sessions, models, providers, firstRun)
+        // Sin esperar: si falta la librería de búsqueda web, se instala mientras la app sigue.
+        Task { await ensureWebSearch() }
+    }
+
+    /// Sólo la lista de sesiones: lo único que cambia al abrir, renombrar, archivar o bifurcar una.
+    func reloadSessions() async {
         guard let launcher else { return }
         do {
             let messages = try await AlfalfaProcess.query(launcher: launcher, arguments: ["--sesiones", "--json"], directory: home)
-            for case let .sessions(rows) in messages {
-                summaries = rows
-                loadedSessionList = true
-            }
-            loadError = nil
-            // Para revisar la interfaz sin clics: ALFALFA_ABRIR_SESION=ID abre esa sesión al arrancar.
-            if let wanted = ProcessInfo.processInfo.environment["ALFALFA_ABRIR_SESION"], !openedAtLaunch,
-               summaries.contains(where: { $0.id == wanted }) {
-                openedAtLaunch = true
-                route = .past(wanted)
-            }
+            for case let .sessions(rows) in messages { show(rows) }
+            sessionsError = nil
         } catch {
-            loadError = "No se pudieron leer las sesiones: \(error.localizedDescription)"
+            sessionsError = "No se pudieron leer las sesiones: \(error.localizedDescription)"
         }
+        showLoadError()
+    }
+
+    private func showLoadError() {
+        let error = sessionsError ?? modelsError
+        if error != loadError { loadError = error }
+    }
+
+    /// Una lista igual a la que ya se ve no repinta la app.
+    private func show(_ rows: [SessionSummary]) {
+        if rows != summaries { summaries = rows }
+        loadedSessionList = true
+    }
+
+    private func loadSessionsAndFolder() async {
+        await reloadSessions()
+        // Para revisar la interfaz sin clics: ALFALFA_ABRIR_SESION=ID abre esa sesión al arrancar.
+        if let wanted = ProcessInfo.processInfo.environment["ALFALFA_ABRIR_SESION"], !openedAtLaunch,
+           summaries.contains(where: { $0.id == wanted }) {
+            openedAtLaunch = true
+            route = .past(wanted)
+        }
+        if folder == nil { folder = folderChoices.first }
+        watchSessions()
+        await refreshNewPanel()
+    }
+
+    private func loadModels() async {
+        guard let launcher else { return }
         do {
             let messages = try await AlfalfaProcess.query(launcher: launcher, arguments: ["--modelos", "--json"], directory: home)
-            for case let .models(rows) in messages { models = rows }
+            for case let .models(rows) in messages where rows != models { models = rows }
             adoptListedNames()
+            modelsError = nil
         } catch {
             models = []
-            if loadError == nil { loadError = "No se pudo consultar Ollama para listar modelos." }
+            modelsError = "No se pudo consultar Ollama para listar modelos."
         }
+        showLoadError()
+    }
+
+    private func loadProvidersAndQuota() async {
         await reloadProviders()
-        await loadFirstRun()
-        // Sin esperar: si falta la librería de búsqueda web, se instala mientras la app sigue.
-        Task { await ensureWebSearch() }
         await loadAlfalfaQuota()
-        if folder == nil { folder = folderChoices.first }
-        await refreshNewPanel()
-        watchSessions()
     }
 
     // MARK: - Cambios de fuera
@@ -287,7 +342,7 @@ final class AppModel: ObservableObject {
             touchedSessions = []
             guard let messages = try? await AlfalfaProcess.query(launcher: launcher, arguments: ["--sesiones", "--json"],
                                                                  directory: home) else { return }
-            for case let .sessions(rows) in messages { summaries = rows }
+            for case let .sessions(rows) in messages { show(rows) }
             for (id, session) in dormant where touched.contains(id) {
                 guard let summary = summaries.first(where: { $0.id == id }) else { continue }
                 let wasRunning = session.runningElsewhere
@@ -310,8 +365,7 @@ final class AppModel: ObservableObject {
 
     /// El nombre visible de un modelo («GPT-6 Luna - Alfalfa»), o el corto si no está en la lista.
     func label(for name: String) -> String {
-        let listed = ModelProvider.listed(name, in: models)
-        return models.first { $0.name == listed }?.label ?? Presentation.shortModel(name)
+        modelIndex.info(for: name)?.label ?? Presentation.shortModel(name)
     }
 
     /// Los modelos del selector agrupados por proveedor, en el orden de la lista. Los gratis
@@ -321,7 +375,7 @@ final class AppModel: ObservableObject {
         var order: [String] = []
         var groups: [String: [String]] = [:]
         for name in names {
-            let provider = ModelProvider.id(of: name, in: models)
+            let provider = modelIndex.provider(of: name)
             if groups[provider] == nil { order.append(provider) }
             groups[provider, default: []].append(name)
         }
@@ -398,12 +452,12 @@ final class AppModel: ObservableObject {
 
     func loadAlfalfaQuota() async {
         guard let launcher, providers.first(where: { $0.id == "alfalfa" })?.configured == true else {
-            alfalfaQuotas = []
+            if !alfalfaQuotas.isEmpty { alfalfaQuotas = [] }
             return
         }
         if let messages = try? await AlfalfaProcess.query(launcher: launcher, arguments: ["--cuota", "--json"],
                                                           directory: home) {
-            for case let .quota(rows) in messages { alfalfaQuotas = rows }
+            for case let .quota(rows) in messages where rows != alfalfaQuotas { alfalfaQuotas = rows }
         }
     }
 
@@ -420,9 +474,9 @@ final class AppModel: ObservableObject {
             for message in messages {
                 switch message {
                 case let .providers(defaultProvider, rows):
-                    self.defaultProvider = defaultProvider
-                    providers = rows
-                    providersError = nil
+                    if self.defaultProvider != defaultProvider { self.defaultProvider = defaultProvider }
+                    if providers != rows { providers = rows }
+                    if providersError != nil { providersError = nil }
                     return true
                 case let .error(text):
                     providersError = text
@@ -441,7 +495,7 @@ final class AppModel: ObservableObject {
         // Los modelos de embeddings no conversan: no se ofrecen para un chat.
         var names = models.map(\.name).filter { !$0.lowercased().contains("embed") }
         if !names.contains(Presentation.defaultModel) { names.insert(Presentation.defaultModel, at: 0) }
-        if !names.contains(ModelProvider.listed(model, in: models)) { names.insert(model, at: 0) }
+        if !names.contains(modelIndex.listed(model)) { names.insert(model, at: 0) }
         return names
     }
 
@@ -449,10 +503,9 @@ final class AppModel: ObservableObject {
     var folderChoices: [String] {
         var seen = Set<String>()
         let fromSessions = summaries.sorted { $0.date > $1.date }.compactMap(\.cwd)
-        let all = (recents + fromSessions).filter { path in
-            FileManager.default.fileExists(atPath: path) && seen.insert(path).inserted
-        }
-        var result = Array(all.prefix(5))
+        // Sin repetir y hasta tener cinco: mirar en el disco la carpeta de cada sesión sobra.
+        let all = (recents + fromSessions).filter { seen.insert($0).inserted }
+        var result = Array(all.lazy.filter { FileManager.default.fileExists(atPath: $0) }.prefix(5))
         if let folder, !result.contains(folder) { result.insert(folder, at: 0) }
         return result
     }
@@ -543,17 +596,18 @@ final class AppModel: ObservableObject {
         UserDefaults.standard.set(recents, forKey: Self.recentsKey)
         guard !ids.isEmpty else { return }
         if case let .past(id) = route, ids.contains(id) { route = .new }
-        Task {
-            for id in ids { await manage(["--marcar", id, "archivada", "true"]) }
-        }
+        Task { await manage(ids.map { ["--marcar", $0, "archivada", "true"] }) }
     }
 
     func refreshNewPanel() async {
         guard let folder else { newSnapshot = nil; return }
         async let git = Workspace.snapshot(of: URL(fileURLWithPath: folder))
         async let reachable = Workspace.ollamaReachable()
-        newSnapshot = await git
-        newOllama = await reachable
+        let snapshot = await git
+        // Mientras se leía, la persona pudo elegir otra carpeta.
+        if folder == self.folder, snapshot != newSnapshot { newSnapshot = snapshot }
+        let up = await reachable
+        if up != newOllama { newOllama = up }
     }
 
     // MARK: - Sesiones
@@ -635,15 +689,27 @@ final class AppModel: ObservableObject {
     }
 
     private func open(_ session: LiveSession, launcher: URL, task: String?, images: [URL] = [], queue: Bool = false) {
-        session.onChange = { [weak self] in self?.objectWillChange.send() }
-        watchFamily(session)
+        watch(session)
         live.insert(session, at: 0)
         route = .live(session.id)
         session.start(launcher: launcher, task: task, images: images, queue: queue)
         Task {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
-            await reload()
+            await reloadSessions()
         }
+    }
+
+    /// Sigue una sesión: la barra lateral, cuando cambia algo de lo que enseña, y las notas a su sesión padre.
+    private func watch(_ session: LiveSession) {
+        var shown = SidebarFace(session)
+        session.onChange = { [weak self, weak session] in
+            guard let self, let session else { return }
+            let face = SidebarFace(session)
+            guard face != shown else { return }
+            shown = face
+            self.objectWillChange.send()
+        }
+        watchFamily(session)
     }
 
     func session(_ id: UUID) -> LiveSession? { live.first { $0.id == id } }
@@ -660,18 +726,18 @@ final class AppModel: ObservableObject {
                                   resumeID: summary.id, model: summary.model ?? model,
                                   effort: summary.effort ?? effort, readOnly: readOnly,
                                   mode: summary.mode ?? PermissionMode.auto.rawValue, brainstorm: summary.brainstorm)
-        session.onChange = { [weak self] in self?.objectWillChange.send() }
-        watchFamily(session)
+        watch(session)
         session.onWake = { [weak self, weak session] in
             guard let self, let session else { return }
-            self.dormant[summary.id] = nil
             // Una sesión que ya despertó antes vuelve a despertar al cerrarse su proceso: no se duplica.
             if !self.live.contains(where: { $0 === session }) { self.live.insert(session, at: 0) }
             // Sólo si la estás mirando: la nota de una sesión hija la despierta sin moverte.
             if self.route == .past(summary.id) { self.route = .live(session.id) }
+            // Después de la ruta: así `releaseParked` ve que es la misma sesión.
+            self.dormant[summary.id] = nil
             Task {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
-                await self.reload()
+                await self.reloadSessions()
             }
         }
         dormant[summary.id] = session
@@ -722,8 +788,20 @@ final class AppModel: ObservableObject {
     /// Al salir de una sesión se cierra su stdin (de inmediato o al terminar el turno): no quedan procesos huérfanos.
     private func releaseParked(leaving old: Route) {
         guard old != route else { return }
-        if case let .live(id) = route { session(id)?.returned() }
+        let left = shownSession(at: old), entered = shownSession(at: route)
+        // Al reanudar una sesión guardada cambia la ruta, no la sesión: se queda como estaba.
+        if let left, left === entered { return }
+        entered?.returned()
         if case let .live(id) = old { session(id)?.leave() }
+    }
+
+    /// La sesión abierta de una ruta, con proceso o guardada.
+    func shownSession(at route: Route) -> LiveSession? {
+        switch route {
+        case let .live(id): return session(id)
+        case let .past(id): return dormant[id]
+        case .new, .antigravity: return nil
+        }
     }
 
     // MARK: - Acciones sobre una sesión (clic derecho)
@@ -743,19 +821,23 @@ final class AppModel: ObservableObject {
         mark(row, "titulo", clean == row.title ? "" : clean)
     }
 
-    func trash(_ row: SidebarRow) {
-        guard let id = row.sessionID, !row.running else { return }
-        if case let .live(uuid) = row.route, let session = session(uuid) {
-            session.shutdown(interrupt: false)
-            live.removeAll { $0.id == uuid }
-        }
-        if route == row.route { route = .new }
-        Task { await manage(["--eliminar-sesion", id]) }
-    }
+    func trash(_ row: SidebarRow) { trash([row]) }
 
     /// Manda a la Papelera todas las sesiones de una carpeta, menos las que están trabajando.
-    func trashAll(_ group: SidebarGroup) {
-        for row in group.rows where row.sessionID != nil && !row.running { trash(row) }
+    func trashAll(_ group: SidebarGroup) { trash(group.rows) }
+
+    private func trash(_ rows: [SidebarRow]) {
+        var ids: [String] = []
+        for row in rows where !row.running {
+            guard let id = row.sessionID else { continue }
+            ids.append(id)
+            if case let .live(uuid) = row.route, let session = session(uuid) {
+                session.shutdown(interrupt: false)
+                live.removeAll { $0.id == uuid }
+            }
+            if route == row.route { route = .new }
+        }
+        Task { await manage(ids.map { ["--eliminar-sesion", $0] }) }
     }
 
     /// Crea la sesión bifurcada desde el último turno terminado y la abre, lista para otra indicación.
@@ -821,7 +903,7 @@ final class AppModel: ObservableObject {
                 directory: URL(fileURLWithPath: folder))
             for case let .error(text) in messages { return text }
             for case let .sessionChanged(id, _) in messages {
-                await reload()
+                await reloadSessions()
                 route = .past(id)
                 return nil
             }
@@ -839,16 +921,26 @@ final class AppModel: ObservableObject {
 
     @discardableResult
     func manage(_ arguments: [String]) async -> [AlfalfaMessage]? {
-        guard let launcher else { return nil }
-        do {
-            let messages = try await AlfalfaProcess.query(launcher: launcher, arguments: arguments, directory: home)
-            for case let .error(text) in messages { sessionError = text }
-            await reload()
-            return messages
-        } catch {
-            sessionError = error.localizedDescription
-            return nil
+        await manage([arguments]).first ?? nil
+    }
+
+    /// Varias órdenes, una detrás de otra, y al final una sola lectura de la lista.
+    @discardableResult
+    func manage(_ batch: [[String]]) async -> [[AlfalfaMessage]?] {
+        guard let launcher, !batch.isEmpty else { return [] }
+        var results: [[AlfalfaMessage]?] = []
+        for arguments in batch {
+            do {
+                let messages = try await AlfalfaProcess.query(launcher: launcher, arguments: arguments, directory: home)
+                for case let .error(text) in messages { sessionError = text }
+                results.append(messages)
+            } catch {
+                sessionError = error.localizedDescription
+                results.append(nil)
+            }
         }
+        await reloadSessions()
+        return results
     }
 
     // MARK: - Barra lateral
@@ -919,13 +1011,12 @@ extension AppModel {
                                   effort: effort, readOnly: parent.readOnly,
                                   mode: parent.mode == PermissionMode.turbo.rawValue ? defaultMode.rawValue : parent.mode)
         session.parentSessionID = parent.sessionID
-        session.onChange = { [weak self] in self?.objectWillChange.send() }
-        watchFamily(session)
+        watch(session)
         live.insert(session, at: 0)
         session.start(launcher: launcher, task: proposal.task)
         Task {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
-            await reload()
+            await reloadSessions()
         }
         return true
     }

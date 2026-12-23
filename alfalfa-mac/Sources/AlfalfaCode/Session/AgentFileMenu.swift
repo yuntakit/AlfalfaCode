@@ -6,7 +6,12 @@ import UniformTypeIdentifiers
 /// Abre los archivos que enlaza el agente y monta su menú de clic derecho. Qué se puede hacer con cada uno
 /// lo decide `AgentFile`; aquí sólo se ponen las apps, los paneles y el portapapeles.
 @MainActor
-struct AgentFileActions {
+struct AgentFileActions: Equatable {
+
+    /// Los de la misma sesión son los mismos: uno nuevo en cada repintado no da por cambiados sus mensajes.
+    nonisolated static func == (lhs: AgentFileActions, rhs: AgentFileActions) -> Bool {
+        lhs.owner == rhs.owner && lhs.folder == rhs.folder
+    }
 
     // MARK: - Constantes
 
@@ -15,6 +20,8 @@ struct AgentFileActions {
 
     // MARK: - Propiedades
 
+    /// La sesión de la que son.
+    let owner: UUID
     /// Carpeta de la sesión: ahí se buscan las rutas relativas.
     let folder: URL
     /// Un aviso en la conversación, cuando algo no se pudo hacer.

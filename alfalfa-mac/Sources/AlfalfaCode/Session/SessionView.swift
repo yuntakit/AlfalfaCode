@@ -18,9 +18,10 @@ struct SessionView: View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 header(terminals)
-                conversation.environment(\.runInTerminal) { terminals.run($0) }
-                    .environment(\.openURL, OpenURLAction { url in openAgentLink(url) })
-                    .environment(\.agentFiles, agentFiles)
+                FillingSpace { conversation }
+                    .environment(\.runInTerminal, RunInTerminal(terminals: terminals))
+                    .environment(\.openURL, session.openLink)
+                    .environment(\.agentFiles, session.agentFiles)
                 if let queue = session.timeline.taskQueue { TaskQueueCard(queue: queue, session: session) }
                 Composer(session: session)
             }
@@ -30,7 +31,7 @@ struct SessionView: View {
             Divider().overlay(Theme.border)
             SessionBrowserSlot(browser: session.browser, terminals: terminals) {
                 SessionSidePane(terminals: terminals) {
-                    let provider = ModelProvider.id(of: session.model, in: app.models)
+                    let provider = app.modelIndex.provider(of: session.model)
                     SidePanel(folder: session.cwd.path, snapshot: session.snapshot, ollama: session.ollama,
                               timeline: session.timeline, providerID: provider, providerName: app.providerName(provider),
                               canCompact: session.canCompact,
@@ -129,30 +130,13 @@ struct SessionView: View {
         return false
     }
 
-    private var agentFiles: AgentFileActions {
-        AgentFileActions(folder: session.cwd) { [weak session] in session?.addNotice($0) }
-    }
-
-    /// Un enlace del texto del agente: las páginas web se abren; los documentos, con su app; lo que podría
-    /// ejecutar algo (una app, un instalador) sólo se enseña en el Finder; lo demás no se abre.
-    private func openAgentLink(_ url: URL) -> OpenURLAction.Result {
-        switch AgentLinks.action(for: url, folder: session.cwd) {
-        case let .open(page):
-            NSWorkspace.shared.open(page)
-        case let .file(file):
-            agentFiles.open(file)
-        case .refuse:
-            session.addNotice("No se abrió el enlace «\(String(url.absoluteString.prefix(200)))»: desde la "
-                              + "conversación sólo se abren archivos y direcciones http y https.")
-        }
-        return .handled
-    }
-
     private var conversation: some View {
         let firstPending = session.timeline.pendingPermissions.first?.id
         return ScrollViewReader { proxy in
             ScrollView {
-                let items = session.timeline.visibleConversation
+                let all = session.timeline.visibleConversation
+                let hidden = session.window.hidden(in: all)
+                let items = Array(all.dropFirst(hidden))
                 let synthesisID = session.brainstormDiscussion?.itemID
                 // Sólo el último grupo de acciones es el que está trabajando ahora, y sólo si es de
                 // este turno: el de antes del último mensaje ya no corre. Si el agente escribió
@@ -166,10 +150,11 @@ struct SessionView: View {
                 // VStack y no LazyVStack: la lista perezosa, con filas de alto variable, el seguimiento
                 // del final y algo animado, entraba en un bucle de layout que colgaba la app al 100 %.
                 VStack(alignment: .leading, spacing: 22) {
+                    if hidden > 0 { earlierButton(hidden, before: items.first?.id, proxy) }
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        ItemView(item: item, session: session,
-                                 isFirstPending: firstPending.map { isPermission(item, $0) } ?? false,
-                                 closesRun: closesRun(items, index), liveWork: index == liveWork)
+                        let facts = facts(items, index, firstPending: firstPending, liveWork: index == liveWork,
+                                          writing: status.isRunning && index == lastAgent)
+                        MeasuredRow { ItemView(item: item, session: session, app: app, facts: facts).equatable() }
                             .id(item.id)
                         if item.id == synthesisID, !prototypeParticipants.isEmpty {
                             Button { prototyping = true } label: {
@@ -226,7 +211,8 @@ struct SessionView: View {
                 }
             }
             .onChange(of: session.searchAnchor) { _ = scrollToSearch(proxy) }
-            .onAppear { _ = scrollToSearch(proxy) }
+            // Al volver a una sesión ya cargada no cambia `items`: hay que llevarla al final aquí.
+            .onAppear { if !scrollToSearch(proxy) { proxy.scrollTo(Self.bottomID, anchor: .bottom) } }
             .onChange(of: session.timeline.compacting) { _, compacting in
                 if compacting { withAnimation { proxy.scrollTo("compactando", anchor: .bottom) } }
             }
@@ -241,8 +227,26 @@ struct SessionView: View {
         guard let anchor = session.searchAnchor, !session.timeline.items.isEmpty else { return false }
         session.searchAnchor = nil
         guard let id = session.timeline.itemID(matching: anchor) else { return false }
+        session.reveal(id)
         DispatchQueue.main.async { withAnimation { proxy.scrollTo(id, anchor: .top) } }
         return true
+    }
+
+    /// Lo de antes de una conversación larga, a un clic. Lo que se estaba viendo se queda en su sitio.
+    private func earlierButton(_ hidden: Int, before first: Int?, _ proxy: ScrollViewProxy) -> some View {
+        Button {
+            session.showEarlier()
+            if let first { DispatchQueue.main.async { proxy.scrollTo(first, anchor: .top) } }
+        } label: {
+            Label("Ver los anteriores (\(hidden))", systemImage: "arrow.up").font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 12).frame(minHeight: 30)
+                .overlay(Capsule().stroke(Theme.cardBorder))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .help("Las conversaciones largas se abren por el final. Enseña \(min(hidden, ConversationWindow.page)) mensajes y pasos más.")
     }
 
     private func header(_ terminals: SessionTerminals) -> some View {
@@ -276,6 +280,31 @@ struct SessionView: View {
         }
         .padding(.horizontal, 24).frame(minHeight: 48).padding(.top, 4)
         .overlay(alignment: .bottom) { Divider().overlay(Theme.border) }
+    }
+
+    /// Lo que la fila `index` enseña de la sesión.
+    private func facts(_ items: [TimelineItem], _ index: Int, firstPending: String?, liveWork: Bool,
+                       writing: Bool) -> ItemFacts {
+        let timeline = session.timeline
+        var facts = ItemFacts()
+        switch items[index] {
+        case let .user(id, _, _):
+            facts.time = timeline.userTimes[id]
+            facts.canBranch = timeline.userTurns[id] != nil && session.sessionID != nil && !timeline.status.isRunning
+        case let .agent(id, _):
+            facts.closesRun = closesRun(items, index)
+            facts.time = facts.closesRun ? timeline.agentTimes[id] : nil
+            facts.writing = writing
+        case .events where liveWork:
+            // La edición ya está hecha: lo que espera es el permiso de los diagnósticos, no el del agente.
+            let diagnostics = timeline.pendingPermissions.first?.reasons.contains(.swiftDiagnostics) == true
+            facts.work = .init(waiting: timeline.status == .waitingPermission, preparing: timeline.preparingUndo,
+                               waitingFor: diagnostics ? "los diagnósticos de Swift" : nil)
+        case .permission:
+            facts.isFirstPending = firstPending.map { isPermission(items[index], $0) } ?? false
+        default: break
+        }
+        return facts
     }
 
     /// Una respuesta del agente que no va seguida de más trabajo: lleva copiar y la hora.

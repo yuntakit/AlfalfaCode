@@ -14,7 +14,31 @@ extension EnvironmentValues {
     }
 }
 
-/// Dibuja una `AlfalfaPlant` en un Canvas: tallo que se curva con el vaivén, cotiledones, hojas
+/// El pincel de la alfalfa: un `CGContext` con la opacidad por valor, como `GraphicsContext`. Una copia
+/// (`var layer = pen`) cambia su opacidad sin tocar la del original.
+struct LeafPen {
+    let context: CGContext
+    var opacity = 1.0
+
+    func fill(_ path: Path, with color: CGColor) {
+        context.setAlpha(opacity)
+        context.setFillColor(color)
+        context.addPath(path.cgPath)
+        context.fillPath()
+    }
+
+    func stroke(_ path: Path, with color: CGColor, width: CGFloat, join: CGLineJoin = .miter) {
+        context.setAlpha(opacity)
+        context.setStrokeColor(color)
+        context.setLineWidth(width)
+        context.setLineCap(.round)
+        context.setLineJoin(join)
+        context.addPath(path.cgPath)
+        context.strokePath()
+    }
+}
+
+/// Dibuja una `AlfalfaPlant`: tallo que se curva con el vaivén, cotiledones, hojas
 /// trifoliadas alternas que aletean desfasadas, brotes laterales y el racimo violeta.
 ///
 /// Todo se mide en partes del lado del lienzo y el suelo queda abajo: la planta crecida llena
@@ -27,25 +51,26 @@ struct AlfalfaPlantDrawing {
     let phase: LiveActivity.Phase
     let time: Double
     let reduceMotion: Bool
-    let leaf: Color
-    let flower: Color
+    let leaf: CGColor
+    let flower: CGColor
 
     // MARK: - Métodos
 
-    func draw(in graphics: inout GraphicsContext, size: CGSize) {
+    func draw(with pen: LeafPen, size: CGSize) {
         let opacity = LeafMotion.plantOpacity(phase, time: time, reduceMotion: reduceMotion)
-        guard opacity < 1 else { return drawParts(in: &graphics, size: size) }
+        guard opacity < 1 else { return drawParts(with: pen, size: size) }
         // Una sola capa: la planta se desvanece entera, sin costuras donde se solapan las partes.
-        graphics.opacity *= opacity
-        graphics.drawLayer { layer in
-            layer.opacity = 1
-            drawParts(in: &layer, size: size)
-        }
+        pen.context.saveGState()
+        pen.context.setAlpha(pen.opacity * opacity)
+        pen.context.beginTransparencyLayer(auxiliaryInfo: nil)
+        drawParts(with: LeafPen(context: pen.context), size: size)
+        pen.context.endTransparencyLayer()
+        pen.context.restoreGState()
     }
 
     // MARK: - Métodos privados
 
-    private func drawParts(in graphics: inout GraphicsContext, size: CGSize) {
+    private func drawParts(with pen: LeafPen, size: CGSize) {
         let frame = min(size.width, size.height)
         let base = CGPoint(x: size.width / 2, y: size.height / 2 + frame * 0.46)
         // A 16–22 pt el brote ocuparía cuatro píxeles: se dibuja algo mayor mientras es pequeño,
@@ -53,7 +78,6 @@ struct AlfalfaPlantDrawing {
         let side = frame < 28 ? frame * (1 + 0.35 * (1 - plant.growth)) : frame
         let stem = Stem(plant: plant, sway: LeafMotion.plantSway(phase, time: time, reduceMotion: reduceMotion))
         func point(_ p: CGPoint) -> CGPoint { CGPoint(x: base.x + p.x * side, y: base.y - p.y * side) }
-        let shading = GraphicsContext.Shading.color(leaf)
         let width = max(1, side * (0.04 + 0.02 * plant.growth))
 
         // El tallo, un poco más fino arriba: dos tramos con distinto grosor.
@@ -62,8 +86,8 @@ struct AlfalfaPlantDrawing {
         for step in 1...6 { lower.addLine(to: point(stem.at(Double(step) / 12))) }
         upper.move(to: point(stem.at(0.5)))
         for step in 7...12 { upper.addLine(to: point(stem.at(Double(step) / 12))) }
-        graphics.stroke(lower, with: shading, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
-        graphics.stroke(upper, with: shading, style: StrokeStyle(lineWidth: width * 0.8, lineCap: .round, lineJoin: .round))
+        pen.stroke(lower, with: leaf, width: width, join: .round)
+        pen.stroke(upper, with: leaf, width: width * 0.8, join: .round)
 
         // Tallos de la corona: salen de la base, se abren hacia su lado y se curvan hacia arriba.
         // Se mecen con el principal, algo menos y un poco a destiempo.
@@ -76,12 +100,12 @@ struct AlfalfaPlantDrawing {
             var path = Path()
             path.move(to: point(origin))
             path.addQuadCurve(to: point(end), control: point(bend))
-            graphics.stroke(path, with: shading, style: StrokeStyle(lineWidth: width * 0.75, lineCap: .round))
+            pen.stroke(path, with: leaf, width: width * 0.75)
             let middle = Self.quad(origin, bend, end, at: 0.55)
             let flutter = LeafMotion.flutter(phase, node: shoot.node, time: time, reduceMotion: reduceMotion)
-            trifoliate(in: &graphics, at: middle, angle: angle + shoot.side * 52 + flutter, petiole: 0.08,
+            trifoliate(with: pen, at: middle, angle: angle + shoot.side * 52 + flutter, petiole: 0.08,
                        length: 0.11, maturity: shoot.maturity, side: side, point: point)
-            trifoliate(in: &graphics, at: end, angle: angle - shoot.side * 14 + flutter * 1.2, petiole: 0.02,
+            trifoliate(with: pen, at: end, angle: angle - shoot.side * 14 + flutter * 1.2, petiole: 0.02,
                        length: 0.11, maturity: shoot.maturity, side: side, point: point)
         }
 
@@ -90,14 +114,14 @@ struct AlfalfaPlantDrawing {
             let at = min(1, plant.cotyledonHeight / plant.height)
             let origin = stem.at(at)
             let angle = stem.angle(at: at)
-            var layer = graphics
+            var layer = pen
             layer.opacity *= plant.cotyledons
             let scale = 0.55 + 0.45 * plant.cotyledons
             for turn in [-68.0, 68.0] {
                 let flutter = LeafMotion.flutter(phase, node: 0, time: time, reduceMotion: reduceMotion) * 0.5
                 let path = Self.ellipseLeaf(length: 0.15 * scale, width: 0.085 * scale)
                 layer.fill(path.applying(transform(at: origin, angle: angle + turn + flutter, side: side, point: point)),
-                           with: shading)
+                           with: leaf)
             }
         }
 
@@ -106,7 +130,7 @@ struct AlfalfaPlantDrawing {
             let origin = stem.at(item.position)
             let flutter = LeafMotion.flutter(phase, node: item.node, time: time, reduceMotion: reduceMotion)
             let angle = stem.angle(at: item.position) + item.side * (72 - 14 * item.maturity) + flutter
-            trifoliate(in: &graphics, at: origin, angle: angle, petiole: 0.12, length: 0.12,
+            trifoliate(with: pen, at: origin, angle: angle, petiole: 0.12, length: 0.12,
                        maturity: item.maturity, side: side, point: point)
         }
 
@@ -115,7 +139,7 @@ struct AlfalfaPlantDrawing {
         let tipAngle = stem.angle(at: 1)
         let flowering = plant.florets.first ?? 0
         let flutter = LeafMotion.flutter(phase, node: plant.leaves.count + 1, time: time, reduceMotion: reduceMotion)
-        trifoliate(in: &graphics, at: stem.at(1), angle: tipAngle - 55 * flowering + flutter, petiole: 0.03,
+        trifoliate(with: pen, at: stem.at(1), angle: tipAngle - 55 * flowering + flutter, petiole: 0.03,
                    length: 0.14, maturity: max(0.02, plant.tip), side: side, point: point, breathing: true)
 
         // El racimo: florecillas que se abren de abajo arriba, de verde a violeta.
@@ -130,29 +154,28 @@ struct AlfalfaPlantDrawing {
                 let floret = Self.ellipseLeaf(length: 0.085 * (0.5 + 0.5 * open), width: 0.065 * (0.5 + 0.5 * open))
                 let place = transform(at: Self.move(center, angle: tipAngle + 180, by: 0.03), angle: tipAngle, side: side,
                                       point: point)
-                var bud = graphics
+                var bud = pen
                 bud.opacity *= 1 - open
-                bud.fill(floret.applying(place), with: shading)
-                var bloom = graphics
+                bud.fill(floret.applying(place), with: leaf)
+                var bloom = pen
                 bloom.opacity *= open
-                bloom.fill(floret.applying(place), with: .color(flower))
+                bloom.fill(floret.applying(place), with: flower)
             }
         }
     }
 
     /// Una hoja trifoliada: peciolo y tres foliolos. Recién asomada, los foliolos están juntos
     /// y pequeños (la alfalfa los pliega); al madurar se abren en abanico.
-    private func trifoliate(in graphics: inout GraphicsContext, at origin: CGPoint, angle: Double, petiole: Double,
+    private func trifoliate(with pen: LeafPen, at origin: CGPoint, angle: Double, petiole: Double,
                             length: Double, maturity: Double, side: CGFloat, point: (CGPoint) -> CGPoint,
                             breathing: Bool = false) {
         let grown = 0.35 + 0.65 * maturity
         let end = Self.move(origin, angle: angle, by: petiole * grown)
-        let shading = GraphicsContext.Shading.color(leaf)
         if petiole > 0 {
             var path = Path()
             path.move(to: point(origin))
             path.addLine(to: point(end))
-            graphics.stroke(path, with: shading, style: StrokeStyle(lineWidth: max(0.7, side * 0.025), lineCap: .round))
+            pen.stroke(path, with: leaf, width: max(0.7, side * 0.025))
         }
         let spread = 14 + 44 * maturity
         let leaflets: [(turn: Double, base: CGPoint)] = [
@@ -162,13 +185,13 @@ struct AlfalfaPlantDrawing {
             let pose = breathing
                 ? LeafMotion.pose(phase, leaflet: index, time: time, reduceMotion: reduceMotion)
                 : .still
-            var layer = graphics
+            var layer = pen
             // Con «Reducir movimiento» la opacidad ya la lleva la planta entera.
             if !reduceMotion { layer.opacity *= pose.opacity }
             let scale = (reduceMotion ? 1 : pose.scale) * grown
             let path = Self.obovate(length: length * scale, width: length * 0.62 * scale)
             layer.fill(path.applying(transform(at: leaflet.base, angle: angle + leaflet.turn, side: side, point: point)),
-                       with: shading)
+                       with: leaf)
         }
     }
 
@@ -220,6 +243,53 @@ struct AlfalfaPlantDrawing {
     /// Óvalo que nace en (0, 0) y apunta hacia arriba: cotiledones y florecillas.
     private static func ellipseLeaf(length: CGFloat, width: CGFloat) -> Path {
         Path(ellipseIn: CGRect(x: -width / 2, y: -length, width: width, height: length))
+    }
+}
+
+/// La hoja trifoliada suelta: la de los grupos terminados y la del indicador fuera de una sesión.
+struct AlfalfaLeafDrawing {
+
+    // MARK: - Propiedades
+
+    let phase: LiveActivity.Phase
+    let time: Double
+    let reduceMotion: Bool
+    let leaf: CGColor
+
+    // MARK: - Métodos
+
+    func draw(with pen: LeafPen, size: CGSize) {
+        let side = min(size.width, size.height)
+        let pivot = CGPoint(x: size.width / 2, y: size.height / 2 + side * 0.44)
+        let center = CGPoint(x: size.width / 2, y: size.height / 2 + side * 0.10)
+        let sway = LeafMotion.sway(phase, time: time, reduceMotion: reduceMotion)
+        pen.context.saveGState()
+        defer { pen.context.restoreGState() }
+        if sway != 0 {
+            pen.context.translateBy(x: pivot.x, y: pivot.y)
+            pen.context.rotate(by: sway * .pi / 180)
+            pen.context.translateBy(x: -pivot.x, y: -pivot.y)
+        }
+        // Tallo: corto, para que se lea como hoja y no como tres puntos.
+        var stem = Path()
+        stem.move(to: center)
+        stem.addLine(to: pivot)
+        pen.stroke(stem, with: leaf, width: max(1, side / 13))
+        // Izquierdo, terminal (con su peciolulo, un poco más arriba) y derecho.
+        let leaflets: [(angle: Double, base: CGPoint)] = [
+            (-74, center),
+            (0, CGPoint(x: center.x, y: center.y - side * 0.05)),
+            (74, center)
+        ]
+        for (index, leaflet) in leaflets.enumerated() {
+            let pose = LeafMotion.pose(phase, leaflet: index, time: time, reduceMotion: reduceMotion)
+            let transform = CGAffineTransform(translationX: leaflet.base.x, y: leaflet.base.y)
+                .rotated(by: leaflet.angle * .pi / 180)
+                .scaledBy(x: pose.scale, y: pose.scale)
+            var layer = pen
+            layer.opacity *= pose.opacity
+            layer.fill(AlfalfaPlantDrawing.obovate(length: side * 0.42, width: side * 0.32).applying(transform), with: leaf)
+        }
     }
 }
 

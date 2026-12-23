@@ -17,12 +17,19 @@ struct UserActions: View {
 
     let text: String
     let itemID: Int
-    @ObservedObject var session: LiveSession
+    /// Sin observarla (ver `ItemView`): se pregunta al pulsar.
+    let session: LiveSession
+    let app: AppModel
+    let time: Double?
+    /// Volver y bifurcar copian la sesión: no con un turno en marcha ni antes de que se guarde.
+    let canBranch: Bool
 
     var body: some View {
         HStack(spacing: 12) {
-            if let time = timeline.userTimes[itemID] {
-                TimelineView(.periodic(from: .now, by: 30)) { context in
+            if let time {
+                // Todos los mensajes, en el mismo instante: un solo repintado cada medio minuto y no uno por
+                // mensaje.
+                TimelineView(HalfMinutes()) { context in
                     Text(Self.relative(Date(timeIntervalSince1970: time), now: context.date))
                         .font(.system(size: 12.5)).foregroundStyle(Theme.muted)
                 }
@@ -46,14 +53,10 @@ struct UserActions: View {
 
     // MARK: - Propiedades privadas
 
-    @EnvironmentObject private var app: AppModel
     @State private var copied = false
     @State private var goingBack: UndoRequest?
 
-    private var timeline: Timeline { session.timeline }
-    private var turn: String? { timeline.userTurns[itemID] }
-    /// Volver y bifurcar copian la sesión: no con un turno en marcha ni antes de que se guarde.
-    private var canBranch: Bool { turn != nil && session.sessionID != nil && !timeline.status.isRunning }
+    private var turn: String? { session.timeline.userTurns[itemID] }
 
     // MARK: - Métodos públicos
 
@@ -76,7 +79,7 @@ struct UserActions: View {
 
     /// La hoja de volver: el turno del mensaje (su instantánea) y el anterior (donde sigue la conversación).
     private var goBackRequest: UndoRequest? {
-        guard let turn, let before = timeline.turnBefore(user: itemID) else { return nil }
+        guard let turn, let before = session.timeline.turnBefore(user: itemID) else { return nil }
         return .goBack(turn: turn, previous: before, draft: text)
     }
 
@@ -87,6 +90,14 @@ struct UserActions: View {
         }
         .buttonStyle(.plain).help(help).accessibilityLabel(help)
         .disabled(!enabled).opacity(enabled ? 1 : 0.4)
+    }
+}
+
+/// Cada medio minuto en punto, igual para todas las vistas que lo usan.
+private struct HalfMinutes: TimelineSchedule {
+    func entries(from start: Date, mode: TimelineScheduleMode) -> UnfoldFirstSequence<Date> {
+        let current = Date(timeIntervalSinceReferenceDate: (start.timeIntervalSinceReferenceDate / 30).rounded(.down) * 30)
+        return sequence(first: current) { $0.addingTimeInterval(30) }
     }
 }
 

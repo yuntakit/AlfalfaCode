@@ -48,17 +48,14 @@ extension AppModel {
     // MARK: - Métodos públicos
 
     /// La fila de la lista de modelos con ese nombre, si está.
-    func info(for name: String) -> ModelInfo? {
-        let listed = ModelProvider.listed(name, in: models)
-        return models.first { $0.name == listed }
-    }
+    func info(for name: String) -> ModelInfo? { modelIndex.info(for: name) }
 
     /// Un modelo elegido antes sin `ollama/` que la lista ahora trae con él (su autor se llama como un
     /// proveedor del catálogo) pasa a guardarse con él, para que siga yendo a Ollama.
     func adoptListedNames() {
-        let current = ModelProvider.listed(model, in: models)
+        let current = modelIndex.listed(model)
         if current != model { model = current }
-        let saved = ModelProvider.listed(defaultModel, in: models)
+        let saved = modelIndex.listed(defaultModel)
         if saved != defaultModel { defaultModel = saved }
     }
 

@@ -23,14 +23,8 @@ struct RootView: View {
                 NewTaskView()
             case .antigravity:
                 AntigravityView(session: antigravity)
-            case let .live(id):
-                if let session = model.session(id) {
-                    SessionView(session: session)
-                } else {
-                    NewTaskView()
-                }
-            case let .past(id):
-                PastSessionView(summaryID: id)
+            case .live, .past:
+                OpenSessionView()
             }
         }
         .background(Theme.background)
@@ -152,11 +146,11 @@ struct SidebarView: View {
                         }
                         .buttonStyle(.plain)
                         .help(group.folder)
-                        .contextMenu { folderMenu(for: group) }
+                        .contextMenu { DeferredMenu { folderMenu(for: group) } }
                         if !collapsed.contains(group.folder) {
                             // Las sesiones hijas (propose_session) van debajo de su padre, con sangría.
                             ForEach(nested(group.rows), id: \.row.id) { item in
-                                sessionRow(item.row).contextMenu { menu(for: item.row) }
+                                sessionRow(item.row).contextMenu { DeferredMenu { menu(for: item.row) } }
                                     .padding(.leading, CGFloat(item.depth) * 14)
                                     .overlay(alignment: .leading) { childMark(item.depth) }
                             }
@@ -366,6 +360,14 @@ extension SidebarView {
     }
 }
 
+/// Un menú de clic derecho que se monta al abrirlo. `contextMenu` prepara su contenido con cada repintado
+/// de la fila, y el de una sesión mira en el disco si su carpeta sigue ahí.
+private struct DeferredMenu<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { content() }
+}
+
 /// Punto de estado de la barra lateral. Mientras el agente trabaja, late despacio;
 /// con «Reducir movimiento» activado se queda fijo.
 struct StatusDot: View {
@@ -386,21 +388,29 @@ struct StatusDot: View {
 
 // MARK: - Sesión anterior
 
-struct PastSessionView: View {
+/// La sesión de la ruta, viva o guardada, en la misma vista: al reanudar una guardada con un mensaje sólo
+/// cambia la ruta, y reconstruir la pantalla de una conversación larga la dejaba segundos sin responder.
+struct OpenSessionView: View {
     @EnvironmentObject private var model: AppModel
-    let summaryID: String
 
     var body: some View {
         Group {
-            if let session = model.dormant[summaryID] {
-                SessionView(session: session, notice: model.historyError[summaryID]).id(session.id)
+            if let session = model.shownSession(at: model.route) {
+                SessionView(session: session, notice: savedID.flatMap { model.historyError[$0] }).id(session.id)
+            } else if let savedID {
+                PastSessionInfo(summaryID: savedID)
             } else {
-                PastSessionInfo(summaryID: summaryID)
+                NewTaskView()
             }
         }
-        .task(id: summaryID) {
-            if let summary = model.summaries.first(where: { $0.id == summaryID }) { model.openPast(summary) }
+        .task(id: savedID) {
+            if let savedID, let summary = model.summaries.first(where: { $0.id == savedID }) { model.openPast(summary) }
         }
+    }
+
+    private var savedID: String? {
+        if case let .past(id) = model.route { return id }
+        return nil
     }
 }
 

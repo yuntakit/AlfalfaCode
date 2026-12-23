@@ -19,7 +19,7 @@ struct CodeReviewCard: View {
         var order: [String] = []
         var grouped: [String: [String]] = [:]
         for name in models {
-            let provider = ModelProvider.id(of: name, in: app.models)
+            let provider = app.modelIndex.provider(of: name)
             if grouped[provider] == nil { order.append(provider) }
             grouped[provider, default: []].append(name)
         }
@@ -28,7 +28,7 @@ struct CodeReviewCard: View {
 
     /// «minimax-m3.1-flash:cloud · Ollama»: el elegido, con su proveedor.
     private func title(_ name: String) -> String {
-        app.label(for: name) + " · " + app.providerName(ModelProvider.id(of: name, in: app.models))
+        app.label(for: name) + " · " + app.providerName(app.modelIndex.provider(of: name))
     }
 
     var body: some View {

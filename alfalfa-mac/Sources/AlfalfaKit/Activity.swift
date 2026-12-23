@@ -44,13 +44,13 @@ public struct LiveActivity: Equatable, Sendable {
     /// `waitingFor`: para qué es el permiso cuando no es la propia llamada («los diagnósticos de Swift»).
     public static func of(group events: [ToolEvent], waiting: Bool = false, preparing: String? = nil,
                           waitingFor: String? = nil) -> LiveActivity {
-        let calls = ToolCalls.calls(from: events)
+        let running = ToolCalls.running(in: events)
         let lastTime = events.last { $0.time > 0 }?.time
         if waiting, let waitingFor {
-            let since = calls.last(where: { !$0.finished })?.startTime ?? lastTime
-            return LiveActivity(phase: .waiting, phrase: waitingPhrase + " para " + waitingFor, since: since)
+            return LiveActivity(phase: .waiting, phrase: waitingPhrase + " para " + waitingFor,
+                                since: running?.startTime ?? lastTime)
         }
-        guard let current = calls.last(where: { !$0.finished }) else {
+        guard let current = running else {
             return waiting ? LiveActivity(phase: .waiting, phrase: waitingPhrase, since: lastTime)
                 : .thinking(since: lastTime, preparing: preparing)
         }

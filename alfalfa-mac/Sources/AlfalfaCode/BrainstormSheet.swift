@@ -336,7 +336,7 @@ struct BrainstormSheet: View {
 
     private func modelLabel(_ participant: BrainstormParticipant) -> String {
         let model = participant.model
-        return app.label(for: model) + " · " + app.providerName(ModelProvider.id(of: model, in: app.models))
+        return app.label(for: model) + " · " + app.providerName(app.modelIndex.provider(of: model))
     }
 
     private func participant(_ name: String, selection: Binding<BrainstormParticipant>,

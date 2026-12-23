@@ -189,6 +189,8 @@ public struct Timeline: Equatable, Sendable {
         items.compactMap { item in
             switch item {
             case let .events(id, events):
+                // Sin avisos que quitar, el mismo grupo: compararlo con el de antes no cuesta nada.
+                guard events.contains(where: \.isMCPNotice) else { return item }
                 let conversation = events.filter { !$0.isMCPNotice }
                 return conversation.isEmpty ? nil : .events(id: id, conversation)
             case let .importNotice(id, notice, authorized):
@@ -738,6 +740,14 @@ public struct Timeline: Equatable, Sendable {
 
     // MARK: - Respuesta a trozos
 
+    /// El elemento que `partial` sólo alarga: la respuesta ya se ve y el trozo no trae nada más que texto. Nil si
+    /// cambia algo más de la conversación (la empieza, trae una pantalla, vuelve a poner el turno en marcha).
+    public func lengthened(by partial: PartialMessage) -> Int? {
+        guard partial.screens.isEmpty, status == .working, let drawing = partials[partial.id], !drawing.finished
+        else { return nil }
+        return drawing.agent
+    }
+
     /// Un trozo de la respuesta: su texto entero hasta ahora, en el mismo elemento, y sus pantallas debajo.
     private mutating func drawPartial(_ partial: PartialMessage) {
         var drawing = partials[partial.id] ?? PartialDrawing()
@@ -880,7 +890,7 @@ public struct Timeline: Equatable, Sendable {
             if let index = groupAwaiting(info?.phase == .start ? nil : info?.name ?? "") {
                 // El resultado de una orden que pidió permiso vuelve a su grupo, encima de la tarjeta,
                 // y un aviso que llega mientras espera (un hook, un proceso que terminó) no lo parte.
-                if case let .events(id, existing) = items[index] { items[index] = .events(id: id, existing + [tool]) }
+                append(tool, toGroupAt: index)
             } else if let info, info.phase == .end, let (index, position) = interruptedCall(named: info.name) {
                 // El resultado tardío de una llamada que la app dio por cortada («El proceso se
                 // interrumpió…» al empezar el turno siguiente) sustituye a ese cierre.
@@ -889,8 +899,8 @@ public struct Timeline: Equatable, Sendable {
                     events[position] = tool
                     items[index] = .events(id: id, events)
                 }
-            } else if case let .events(id, existing)? = items.last {
-                items[items.count - 1] = .events(id: id, existing + [tool])
+            } else if case .events? = items.last {
+                append(tool, toGroupAt: items.count - 1)
             } else {
                 items.append(.events(id: nextID(), [tool]))
             }
@@ -899,6 +909,14 @@ public struct Timeline: Equatable, Sendable {
             if event.role == "system" && (status == .idle || status == .blocked) { return }
             if status == .idle || status == .blocked || status == .starting { status = .working }
         }
+    }
+
+    /// Añade un paso a su grupo sin copiar los anteriores: un turno largo lleva cientos.
+    private mutating func append(_ event: ToolEvent, toGroupAt index: Int) {
+        guard case .events(let id, var events) = items[index] else { return }
+        items[index] = .events(id: id, [])
+        events.append(event)
+        items[index] = .events(id: id, events)
     }
 
     /// Grupo cuya última llamada sigue esperando su resultado: el de `name` (un fin) o cualquiera
@@ -911,7 +929,7 @@ public struct Timeline: Equatable, Sendable {
             case .permission, .notice: continue
             case let .events(_, events):
                 if let open = ToolCalls.running(in: events), name.isEmpty || open.name == name { return index }
-                if ToolCalls.calls(from: events).isEmpty { continue }
+                if !ToolCalls.hasCalls(in: events) { continue }
                 return nil
             default: return nil
             }

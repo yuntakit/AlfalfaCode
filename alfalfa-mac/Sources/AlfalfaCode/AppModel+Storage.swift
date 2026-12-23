@@ -28,7 +28,7 @@ extension AppModel {
         let wanted = ids.subtracting(openSessionIDs).sorted()
         guard !wanted.isEmpty else { return (nil, "No hay ninguna sesión que se pueda mover.") }
         let result = await storageQuery(["--liberar-sesiones"] + wanted + ["--si"])
-        await reload()
+        await reloadSessions()
         switch result {
         case let .success(messages):
             for case let .sessionsFreed(freed) in messages { return (freed, nil) }

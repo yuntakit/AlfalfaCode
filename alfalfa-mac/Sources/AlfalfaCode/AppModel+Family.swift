@@ -30,7 +30,7 @@ extension AppModel {
         session.onContinued = { [weak self] id in
             guard let self else { return }
             Task {
-                await self.reload()
+                await self.reloadSessions()
                 self.route = .past(id)
             }
         }

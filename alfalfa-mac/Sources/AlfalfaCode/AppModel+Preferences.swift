@@ -128,7 +128,7 @@ extension AppModel {
 
     /// El proveedor del modelo elegido, como lo pone el pie de la barra lateral.
     var currentProviderName: String {
-        providerName(ModelProvider.id(of: model, in: models))
+        providerName(modelIndex.provider(of: model))
     }
 
     // MARK: - Métodos públicos

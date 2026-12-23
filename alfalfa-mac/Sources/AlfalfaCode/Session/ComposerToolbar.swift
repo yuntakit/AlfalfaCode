@@ -69,7 +69,7 @@ struct ComposerToolbar: View {
 
     private var groups: [(provider: String, names: [String])] {
         let all = app.modelGroups
-        let listed = ModelProvider.listed(session.model, in: app.models)
+        let listed = app.modelIndex.listed(session.model)
         if all.contains(where: { $0.names.contains(listed) }) { return all }
         return [(Presentation.provider(of: session.model), [session.model])] + all
     }

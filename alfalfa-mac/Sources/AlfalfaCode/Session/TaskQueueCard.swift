@@ -27,7 +27,7 @@ struct TaskQueueCard: View {
                                 Button("Abrir worktree en Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: folder)) }
                             }
                             if let id = job.session {
-                                Button("Abrir sesión del encargo") { Task { await app.reload(); app.route = .past(id) } }
+                                Button("Abrir sesión del encargo") { Task { await app.reloadSessions(); app.route = .past(id) } }
                             }
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {

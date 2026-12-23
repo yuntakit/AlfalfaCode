@@ -33,7 +33,7 @@ struct ModelMenuItems: View {
     /// Un proveedor: sus modelos tal cual o, si la lista separa recomendados, éstos con
     /// «· recomendados» en el título y los demás en el submenú «Más modelos (N)».
     @ViewBuilder private func providerSection(_ provider: String, names: [String], titled: Bool) -> some View {
-        let parts = ModelMenuSplit.split(names, in: app.models)
+        let parts = ModelMenuSplit.split(names, in: app.modelIndex)
         let name = app.providerName(provider)
         if parts.more.isEmpty {
             if titled { Section(name) { items(names) } } else { items(names) }
@@ -48,7 +48,7 @@ struct ModelMenuItems: View {
     @ViewBuilder private func items(_ names: [String]) -> some View {
         ForEach(names, id: \.self) { name in
             Button { choose(name) } label: {
-                if name == ModelProvider.listed(selected, in: app.models) { Label(title(name), systemImage: "checkmark") } else { Text(title(name)) }
+                if name == app.modelIndex.listed(selected) { Label(title(name), systemImage: "checkmark") } else { Text(title(name)) }
             }
         }
     }

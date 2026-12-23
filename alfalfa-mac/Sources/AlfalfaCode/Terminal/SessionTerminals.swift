@@ -165,13 +165,22 @@ final class TerminalHub {
     }
 }
 
-/// El ▷ de los bloques de código, cuando la vista está dentro de una sesión con terminal.
+/// El ▷ de los bloques de código, cuando la vista está dentro de una sesión con terminal. No es un cierre:
+/// uno nuevo en cada repintado daba por cambiados todos los bloques de código de la conversación.
+struct RunInTerminal: Equatable {
+    let terminals: SessionTerminals
+
+    nonisolated static func == (lhs: RunInTerminal, rhs: RunInTerminal) -> Bool { lhs.terminals === rhs.terminals }
+
+    @MainActor func callAsFunction(_ code: String) { terminals.run(code) }
+}
+
 private struct RunInTerminalKey: EnvironmentKey {
-    static let defaultValue: ((String) -> Void)? = nil
+    static let defaultValue: RunInTerminal? = nil
 }
 
 extension EnvironmentValues {
-    var runInTerminal: ((String) -> Void)? {
+    var runInTerminal: RunInTerminal? {
         get { self[RunInTerminalKey.self] }
         set { self[RunInTerminalKey.self] = newValue }
     }

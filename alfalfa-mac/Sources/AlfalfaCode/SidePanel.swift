@@ -39,6 +39,12 @@ struct SidePanel: View {
     @AppStorage("panel.subagentes.abierto") private var subagentsOpen = true
 
     var body: some View {
+        FillingSpace { details }
+            .background(Theme.background)
+            .accessibilityLabel("Detalles")
+    }
+
+    private var details: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let timeline {
@@ -79,8 +85,6 @@ struct SidePanel: View {
             .padding(.horizontal, 18).padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(Theme.background)
-        .accessibilityLabel("Detalles")
     }
 
     private var separator: some View {
@@ -271,8 +275,9 @@ struct SidePanel: View {
                         Text(item.name).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.tail).help(item.name)
                     }
                     .font(.system(size: 12.5, weight: .medium))
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        Text(Self.subagentText(item, now: context.date.timeIntervalSince1970))
+                    // El reloj, sólo mientras trabaja: uno ya terminado no vuelve a pintar el panel cada segundo.
+                    SecondTicker(since: item.since > 0 ? item.since : nil, active: item.working) { now in
+                        Text(Self.subagentText(item, now: now.timeIntervalSince1970))
                     }
                     .font(.system(size: 12)).foregroundStyle(Theme.muted)
                     let detail = item.working ? item.activity : (item.report.isEmpty ? item.error : item.report)
@@ -350,8 +355,8 @@ struct SidePanel: View {
     }
 
     private func processState(_ item: BackgroundProcess) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            Text(Self.processText(item, now: context.date.timeIntervalSince1970))
+        SecondTicker(since: item.since > 0 ? item.since : nil, active: item.alive) { now in
+            Text(Self.processText(item, now: now.timeIntervalSince1970))
         }
     }
 
