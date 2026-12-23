@@ -36,10 +36,24 @@ Cada orden y cada edición pasa por AlfalfaCode, aunque los ajustes de Claude Co
 
 El sandbox de Claude Code puede dejar una carpeta `.claude/.cc-writes` vacía en el proyecto.
 
+## Como subagente de otro modelo
+
+En una sesión con GPT, GLM u otro modelo puedes pedir «encárgale a Claude Code que revise los permisos». El principal
+lo lanza con `spawn_agent` y `model: "claude-code/default"` (o `opus`, `sonnet`…), recibe su informe y puede seguir la
+conversación con `send_input`. Se ve en el panel «Subagentes» y sus tarjetas de permiso dicen que es él quien pide.
+
+- Tiene los permisos y el modo de la sesión. Con el tipo `explorador` sólo lee, y un tipo tuyo con `tools:` limita
+  también sus herramientas. No lanza otros agentes.
+- Empieza sin la conversación, salvo con `fork_context`. Un mensaje que le llega mientras trabaja lo lee al acabar lo
+  que hace; con `interrupt` lo deja y lo atiende ya.
+- Gasta tu plan o tu cuenta de Claude, así que el modelo principal sólo debe usarlo si lo pides. Lo que gasta cuenta
+  en la sesión. Con clave de API y varios a la vez, cada uno recibe como tope lo que quedaba al empezar.
+- En `~/.alfalfa/agents/*.md` puedes fijarlo con `model: claude-code/opus`. Un agente que llega con el proyecto no.
+
 ## Coste
 
 Con una suscripción se enseña el equivalente en precio de API, que no es gasto y no cuenta para los topes en dólares.
-Con una clave de API sí cuenta, y desde el segundo turno la CLI recibe lo que queda del presupuesto.
+Con una clave de API sí cuenta, y la CLI recibe como tope lo que queda del presupuesto.
 
 ## Qué no incluye
 
@@ -47,7 +61,7 @@ Con una clave de API sí cuenta, y desde el segundo turno la CLI recibe lo que q
   Claude Code.
 - Los ajustes del proyecto (`.claude/settings.json`), porque la CLI no pregunta en este modo si confías en la carpeta.
   Los de tu usuario sí se usan. `AGENTS.md` y `CLAUDE.md` se le pasan como instrucciones.
-- Subagentes de AlfalfaCode, lluvia de ideas, revisión con otros ojos y proyectos con reglas de equipo.
+- Lanzar subagentes de otros modelos desde Claude Code, lluvia de ideas, revisión con otros ojos y proyectos con reglas de equipo.
 - Un mensaje escrito durante el turno espera al siguiente; «Redirigir» lo manda ya.
 
 La CLI pide los permisos por el mismo canal que usa el SDK oficial, que Anthropic no documenta para otros programas.

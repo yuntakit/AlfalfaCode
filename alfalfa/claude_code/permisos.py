@@ -28,13 +28,22 @@ def ajustes_de(modo):
                         'failIfUnavailable': modo != modos.OMITIR}}
 
 
-def retiradas(solo_lee):
-    return RETIRADAS + (CONTROLADAS if solo_lee else ())
+# Lo que se le quita a Claude Code cuando la sesión, el modo o el tipo de subagente quitan lo nuestro.
+_EQUIVALENTES = {'run_command': (ORDEN,), 'write_file': ('Write',), 'edit_file': ('Edit', 'MultiEdit', 'NotebookEdit'),
+                 'read_file': ('Read',), 'search': ('Grep',), 'list_files': ('Glob',)}
+_DE_SUBAGENTE = {'spawn_agent': ('Task', 'Agent', 'Workflow'), 'web_search': ('WebSearch',), 'read_web': ('WebFetch',)}
+
+
+def retiradas(rt):
+    """Las herramientas de Claude Code que esta sesión o este subagente no tiene."""
+    mapa = dict(_EQUIVALENTES, **(_DE_SUBAGENTE if rt.task.get('subagente_de') else {}))
+    fuera = [ajena for nativa, ajenas in mapa.items() if nativa in rt.excluded_tools for ajena in ajenas]
+    return RETIRADAS + tuple(fuera)
 
 
 class Permisos:
-    def __init__(self, rt, solo_lee):
-        self.rt, self.solo_lee = rt, solo_lee
+    def __init__(self, rt):
+        self.rt, self.retiradas = rt, frozenset(retiradas(rt))
         self.raiz = Path(rt.task['cwd']).resolve()
         self.orden = (['bash'], 'Orden de Claude Code')
         # Una tarjeta cada vez: la terminal sólo puede preguntar una cosa.
@@ -57,8 +66,8 @@ class Permisos:
             return {'behavior': 'deny', 'message': str(exc) or 'Permiso denegado.'}
 
     async def _decidir(self, nombre, entrada, peticion):
-        if self.solo_lee and nombre in CONTROLADAS:
-            raise ValueError('Esta sesión sólo lee: no se cambia nada.')
+        if nombre in self.retiradas or not isinstance(nombre, str) or not nombre:
+            raise ValueError('Esa herramienta no está disponible aquí.')
         if nombre in CONTROLADAS:
             entrada = await self._hook(nombre, entrada, peticion)
             if self.rt.antes_de_cambiar is not None:
@@ -163,8 +172,6 @@ class Permisos:
     async def _otra(self, nombre, entrada, peticion):
         """Lo demás que la CLI pregunta por sí misma: leer fuera del proyecto, una web, una habilidad…"""
         from ..contenido_externo import limpiar, secretos
-        if nombre in RETIRADAS or not isinstance(nombre, str) or not nombre:
-            raise ValueError('Esa herramienta no está disponible en AlfalfaCode.')
         nativo, args = traducir(nombre, entrada, self.raiz)
         detalle = ' '.join(str(peticion.get('description') or '').split())[:200]
         web = nativo in ('read_web', 'web_search')

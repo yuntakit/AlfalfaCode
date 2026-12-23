@@ -22,7 +22,7 @@ from ..proveedores.nativo.descripciones import datos_de_fin, datos_de_inicio
 from ..proveedores.nativo.runtime import NativeRuntime, PasosAgotados
 from .herramientas import CONTROLADAS, EDITORAS, ORDEN, texto_del_resultado, traducir
 from .permisos import Permisos, ajustes_de, retiradas
-from .proceso import GRACIA_CIERRE, GRACIA_CORTADO, GRACIA_INTERRUMPIR, Proceso
+from .proceso import GRACIA_CIERRE, GRACIA_CORTADO, GRACIA_INTERRUMPIR, Proceso, entorno
 
 MAX_SALIDA = 20_000        # caracteres de un resultado en el historial y en la app
 MAX_HISTORIA = 60_000      # caracteres de conversación previa que se le cuentan a la CLI
@@ -43,8 +43,10 @@ def _numero(valor):
 class ClaudeCodeRuntime(NativeRuntime):
     """`run` y `compact_now` con la CLI; lo demás, de la sesión nativa."""
 
-    def _solo_lee(self):
-        return bool(getattr(self.manager, 'read_only', False)) or modos.solo_lee(modos.modo_de(self.task))
+    # Lo que un subagente añade a sus instrucciones (las de su tipo) y de dónde salen los mensajes que le
+    # llegan mientras trabaja: los pone `Subagentes._runtime`.
+    instrucciones_extra = ''
+    mensajes_en_cola = None
 
     def _record_context_details(self):
         """El contexto lo mide y lo compacta la CLI: aquí no hay umbral ni reparto que estimar."""
@@ -63,9 +65,10 @@ class ClaudeCodeRuntime(NativeRuntime):
 
     def _argumentos(self, reanudar):
         modelo = self._modelo()
-        solo_lee = self._solo_lee()
         instrucciones = [INSTRUCCIONES]
-        if solo_lee:
+        if self.instrucciones_extra:
+            instrucciones.append(self.instrucciones_extra.strip())
+        if modos.solo_lee(modos.modo_de(self.task)):
             instrucciones.append(modos.PLAN_MANUAL.strip())
         docs = self.project_docs.texto() if self.project_docs is not None else ''
         if docs:
@@ -77,7 +80,7 @@ class ClaudeCodeRuntime(NativeRuntime):
                 # carpeta, y los de un repositorio ajeno traen hooks y permisos.
                 '--setting-sources', 'user', '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}',
                 '--no-chrome', '--settings', json.dumps(ajustes_de(modos.modo_de(self.task))),
-                '--disallowedTools', ','.join(retiradas(solo_lee)),
+                '--disallowedTools', ','.join(retiradas(self)),
                 '--append-system-prompt', '\n\n'.join(instrucciones)]
         if modelo != 'default':
             args += ['--model', modelo]
@@ -95,8 +98,11 @@ class ClaudeCodeRuntime(NativeRuntime):
     # MARK: - Lo gastado
 
     def _cobra_por_token(self):
-        """¿La última vez usó una clave de API? Con una suscripción no se gasta por token."""
-        return self.state.get('claude_code', {}).get('api') is True
+        """¿Usa una clave de API? Lo dice la CLI al empezar; antes, si la hay en el entorno. Con una
+        suscripción no se gasta por token."""
+        dicho = (self.state.get('claude_code') or {}).get('api')
+        return dicho if isinstance(dicho, bool) else bool(entorno().keys() & {'ANTHROPIC_API_KEY',
+                                                                               'ANTHROPIC_AUTH_TOKEN'})
 
     def _resto_en_dolares(self):
         cuenta = self._presupuesto()
@@ -281,7 +287,7 @@ class _Turno:
     def __init__(self, rt, binario, compactando=False):
         self.rt, self.binario, self.compactando = rt, binario, compactando
         self.manager, self.task = rt.manager, rt.task
-        self.permisos = Permisos(rt, rt._solo_lee())
+        self.permisos = Permisos(rt)
         self.abiertas = {}          # tool_use_id → (nombre de Claude, nativo, argumentos, huella previa)
         self.texto = []             # texto del asistente aún sin guardar en el historial
         self.final = ''
@@ -296,7 +302,9 @@ class _Turno:
     async def correr(self, sesion, contenido):
         rt = self.rt
         self.proceso = Proceso(self.binario, rt._argumentos(sesion), self.task['cwd'])
-        self.al_texto = None if self.compactando else self.manager.respuesta_parcial(self.task)
+        # La respuesta a trozos es la de la conversación principal, no la de un subagente.
+        self.pinta = not self.compactando and not self.task.get('subagente_de')
+        self.al_texto = self.manager.respuesta_parcial(self.task) if self.pinta else None
         self.reanuda = bool(sesion)
         await self.proceso.abrir()
         vigia = asyncio.ensure_future(self._redirigir()) if rt.redireccion is not None else None
@@ -544,15 +552,23 @@ class _Turno:
         if self.contexto and ventanas and max(ventanas):
             self.manager.context(self.task, self.contexto, max(ventanas))
 
+    def _cerrar_parcial(self):
+        if self.pinta:
+            self.manager.cerrar_parcial(self.task)
+
     async def _resultado(self, evento):
         """True si el turno terminó; False si sigue con los mensajes de «Redirigir»."""
         self._gasto(evento)
         self._cerrar_abiertas()
+        redirigido = bool(self.siguientes)
+        if not redirigido and self.rt.mensajes_en_cola is not None and not evento.get('is_error'):
+            self.siguientes = self.rt.mensajes_en_cola()
         if self.siguientes:
             self._guardar_texto()
             mensajes, self.siguientes = self.siguientes, []
-            self.manager.cerrar_parcial(self.task)
-            self.manager.event(self.task, 'system', 'Redirigido: el modelo vuelve a empezar con tu mensaje.')
+            if redirigido:
+                self._cerrar_parcial()
+                self.manager.event(self.task, 'system', 'Redirigido: el modelo vuelve a empezar con tu mensaje.')
             for texto in mensajes:
                 self.manager.event(self.task, 'user', texto)
             bloques = []
@@ -574,7 +590,7 @@ class _Turno:
                 cuenta.comprobar()
             raise ValueError('Claude Code paró: el presupuesto restante no alcanza para seguir.')
         if evento.get('is_error') or subtipo != 'success':
-            self.manager.cerrar_parcial(self.task)
+            self._cerrar_parcial()
             if self.fallo_de_acceso:
                 raise ValueError(SIN_SESION)
             raise ValueError('Claude Code no pudo terminar: ' + (detalle or str(subtipo))[:1000])

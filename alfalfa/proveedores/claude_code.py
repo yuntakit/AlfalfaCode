@@ -57,7 +57,7 @@ class ClaudeCode(Proveedor):
         return ejecutable() is not None
 
     def cliente(self, timeout, tarea=None, al_cambiar_cuota=None):
-        raise SoloSesiones('Claude Code lleva sesiones enteras; no sirve para una consulta suelta, un subagente ni '
+        raise SoloSesiones('Claude Code lleva sesiones enteras; no sirve para una consulta suelta ni '
                            'la lluvia de ideas. Elige ahí un modelo del proveedor Anthropic.')
 
     def modelos(self):

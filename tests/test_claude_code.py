@@ -13,8 +13,11 @@ from alfalfa import proveedores
 from alfalfa import sesiones as registro
 from alfalfa.claude_code.herramientas import argv_de, traducir
 from alfalfa.proveedores import claude_code
+from alfalfa.proveedores.nativo.runtime import NativeRuntime
 from alfalfa.stdio import Transport
 from alfalfa.terminal import TerminalManager
+from tests.test_alfalfa_hooks import llamada
+from tests.test_subagentes import Guion, resultados
 
 
 class Cliente(Transport):
@@ -286,7 +289,7 @@ def test_compactar_usa_la_de_claude_code(escena):
     assert escena.cliente.textos('agent') == ['uno']
 
 
-def test_no_sirve_para_subagentes_lluvia_ni_consultas(escena):
+def test_no_sirve_para_la_lluvia_ni_consultas(escena):
     with pytest.raises(ValueError, match='Claude Code sólo lleva sesiones'):
         escena.sesion([], lluvia_limite=4)
     with pytest.raises(ValueError, match='lleva sesiones enteras'):
@@ -309,3 +312,125 @@ def test_traduccion_de_nombres(tmp_path):
         'read_file', {'path': 'a/b.py', 'limit': 3})
     assert traducir('Read', {'file_path': '/etc/hosts'}, '/usr')[1]['path'].startswith('/')
     assert traducir('Skill', {'skill': 'x'}, raiz) == ('Skill', {'skill': 'x'})
+
+
+# MARK: - Subagente de otro modelo
+
+def con_principal(m, monkeypatch, *pasos):
+    """Corre un turno de un modelo nativo que sigue `pasos`; devuelve lo que recibió de sus herramientas."""
+    guion = Guion(pasos, {})
+    monkeypatch.setattr(NativeRuntime, 'request', guion.request())
+    codigo = asyncio.run(asyncio.wait_for(m.run('Encárgaselo a Claude Code'), 40))
+    return codigo, resultados(guion.payloads['principal'][-1])
+
+
+def lanza(mensaje='Haz tu parte', **extra):
+    return llamada('spawn_agent', dict(message=mensaje, description='Parte', model='claude-code/opus', **extra))
+
+
+FIN = {'role': 'assistant', 'content': 'Recibido.'}
+
+
+def test_otro_modelo_le_encarga_una_tarea_y_recibe_su_informe(escena, monkeypatch):
+    destino = escena.raiz / 'suyo.txt'
+    m = escena.sesion([{'texto': 'Voy.'}, {'llama': 'Write', 'entrada': {'file_path': str(destino), 'content': 'x\n'},
+                                          'escribe': [str(destino), 'x\n']}, {'texto': 'Informe final.'}],
+                      model='glm:cloud')
+    codigo, (informe,) = con_principal(m, monkeypatch, lanza(), FIN)
+    assert codigo == 0 and informe['status'] == 'terminado' and informe['result'] == 'Informe final.'
+    assert destino.exists() and escena.mensajes() == ['Haz tu parte']
+    # Sus pasos van a su panel, no a la conversación principal.
+    assert escena.cliente.textos('agent') == ['Recibido.']
+    assert 'Informe final.' in [c['texto'] for c in escena.cliente.de('subagente_evento')]
+    fila = m.subagentes.lista()[0]
+    assert (fila['modelo'], fila['pasos'], fila['tokens']) == ('claude-code/opus', 1, 115)
+    assert m.task['tokens_subagentes'] == 115 and m.task['equivalente_api_usd'] == pytest.approx(0.01)
+    argv = escena.recibido('argv')[0]
+    assert {'Task', 'Agent'} <= set(argv[argv.index('--disallowedTools') + 1].split(','))
+    assert 'Eres un subagente' in argv[argv.index('--append-system-prompt') + 1]
+
+
+def test_su_tarjeta_dice_quien_pide_y_el_no_del_usuario_vale(escena, monkeypatch):
+    m = escena.sesion([orden('make'), {'texto': 'No pude.'}], model='glm:cloud', mode='manual', respuesta=False)
+    con_principal(m, monkeypatch, lanza(), FIN)
+    permiso, = escena.cliente.de('permiso')
+    assert permiso['proposito'].startswith('Subagente a1 «Parte»')
+    assert escena.respuestas()[0]['behavior'] == 'deny'
+
+
+def test_un_explorador_solo_lee(escena, monkeypatch):
+    m = escena.sesion([orden('touch x'), {'texto': 'Leído.'}], model='glm:cloud')
+    con_principal(m, monkeypatch, lanza(agent_type='explorador'), FIN)
+    argv = escena.recibido('argv')[0]
+    fuera = set(argv[argv.index('--disallowedTools') + 1].split(','))
+    assert {'Bash', 'Edit', 'Write', 'NotebookEdit'} <= fuera and 'Read' not in fuera
+    assert escena.respuestas()[0]['behavior'] == 'deny' and not escena.cliente.de('permiso')
+
+
+def test_las_herramientas_de_un_tipo_propio_tambien_lo_limitan(escena, monkeypatch):
+    (escena.hogar / 'agents').mkdir()
+    (escena.hogar / 'agents' / 'editor.md').write_text(
+        '---\nname: editor\ntools: Read, Edit\nmodel: claude-code/haiku\n---\nSólo corriges erratas.')
+    m = escena.sesion([orden('ls'), {'texto': 'Ya.'}], model='glm:cloud')
+    con_principal(m, monkeypatch, llamada('spawn_agent', {'message': 'Corrige', 'agent_type': 'editor'}), FIN)
+    argv = escena.recibido('argv')[0]
+    fuera = set(argv[argv.index('--disallowedTools') + 1].split(','))
+    assert {'Bash', 'Write', 'Grep'} <= fuera and not {'Read', 'Edit'} & fuera
+    assert argv[argv.index('--model') + 1] == 'haiku'
+    assert 'Sólo corriges erratas.' in argv[argv.index('--append-system-prompt') + 1]
+    assert escena.respuestas()[0]['behavior'] == 'deny'
+
+
+def test_seguir_la_conversacion_con_send_input(escena, monkeypatch):
+    m = escena.sesion([{'texto': 'Uno.'}], [{'texto': 'Dos.'}], model='glm:cloud')
+    _, (uno, dos) = con_principal(m, monkeypatch, lanza(), llamada('send_input', {'agent': 'a1', 'message': 'Sigue'}),
+                                  FIN)
+    assert (uno['result'], dos['result']) == ('Uno.', 'Dos.')
+    assert '--resume' in escena.recibido('argv')[1] and escena.mensajes() == ['Haz tu parte', 'Sigue']
+
+
+def test_un_mensaje_mientras_trabaja_entra_al_acabar_lo_que_hace(escena, monkeypatch):
+    m = escena.sesion([orden('make'), {'texto': 'Uno.'}], [{'texto': 'Dos.'}], model='glm:cloud', mode='manual',
+                      respuesta=None)
+
+    async def escribir(_):
+        while not escena.cliente.pending:   # Claude Code espera el permiso de `make`
+            await asyncio.sleep(0.02)
+        return llamada('send_input', {'agent': 'a1', 'message': 'Mira también esto'})
+
+    async def esperar(_):
+        for ident in list(escena.cliente.pending):
+            escena.cliente.resolve(ident, True, 'prueba')
+        return llamada('wait_agent', {'agents': ['a1']})
+    _, vistos = con_principal(m, monkeypatch, lanza(background=True), escribir, esperar, FIN)
+    assert vistos[1]['note'] == 'Lo leerá al acabar lo que hace ahora.'
+    assert vistos[2]['agents'][0]['result'] == 'Dos.'
+    assert escena.mensajes()[1] == 'Mensaje del agente principal: Mira también esto'
+    assert len(escena.recibido('argv')) == 1
+
+
+def test_con_fork_context_recibe_lo_hablado(escena, monkeypatch):
+    m = escena.sesion([{'texto': 'Ya.'}], model='glm:cloud')
+    con_principal(m, monkeypatch, lanza(fork_context=True), FIN)
+    assert 'Encárgaselo a Claude Code' in escena.mensajes()[0] and escena.mensajes()[0].endswith('Haz tu parte')
+
+
+def test_cerrarlo_detiene_su_proceso(escena, monkeypatch):
+    m = escena.sesion([{'texto': 'Empiezo'}, {'espera': True}], model='glm:cloud')
+
+    async def cerrar(_):
+        while not m.subagentes.agentes['a1'].actividad.startswith('Empiezo'):
+            await asyncio.sleep(0.02)
+        return llamada('close_agent', {'agent': 'a1'})
+    codigo, vistos = con_principal(m, monkeypatch, lanza(background=True), cerrar, FIN)
+    assert codigo == 0 and vistos[1]['status'] == 'cerrado'
+    assert m.subagentes.agentes['a1'].rt.state['claude_code']['usado']['salida'] == 5   # se apuntó su gasto
+
+
+def test_sin_la_cli_no_se_lanza_ni_se_ofrece(escena, monkeypatch):
+    m = escena.sesion([], model='glm:cloud')
+    assert 'claude-code/default' in m.runtime().manual('glm')
+    monkeypatch.setenv('ALFALFA_CLAUDE_CODE', '0')
+    assert 'claude-code/default' not in m.runtime().manual('glm')
+    _, (fallo,) = con_principal(m, monkeypatch, lanza(), FIN)
+    assert 'No se encontró Claude Code' in fallo['error'] and not m.subagentes.agentes

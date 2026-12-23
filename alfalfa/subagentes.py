@@ -407,7 +407,9 @@ class Subagentes:
         if equipo:
             equipo.comprobar_modelo(modelo)
         principal = self.gestor.task
-        validar_modelo(modelo)
+        if principal.get('lluvia_limite'):
+            validar_modelo(modelo)
+        self._comprobar_claude_code(modelo)
         ident = self._nombre_libre(principal['id'])
         nombre = ' '.join(str(args.get('description') or '').split())[:80] or mensaje.split('\n')[0][:60]
         task = dict(id=principal['id'] + '-' + ident, cwd=principal['cwd'], objective=mensaje, status='created',
@@ -453,10 +455,18 @@ class Subagentes:
             return dict(sub.resultado(), note=NOTA_REDIRIGIDO)
         return self._entregar([sub])[0]
 
+    @staticmethod
+    def _comprobar_claude_code(modelo):
+        """Sin la CLI instalada no se lanza: el principal lo sabe ya y puede elegir otro modelo."""
+        from .proveedores.claude_code import ClaudeCode, es_de_claude_code
+        if es_de_claude_code(modelo) and not ClaudeCode().configurado():
+            raise ValueError(ClaudeCode().falta() + ' No se lanzó.')
+
     def _runtime(self, sub, tipo):
         from . import terminal
         from .permisos import modos
         from .permisos.bajo_demanda import OnRequestPolicy
+        from .proveedores.claude_code import es_de_claude_code
         from .proveedores.nativo.runtime import NativeRuntime
         from .seatbelt import sandbox_del_sistema
         gestor = self.gestor
@@ -476,7 +486,10 @@ class Subagentes:
         if tipo.get('instrucciones'):
             instrucciones += '\n\nInstrucciones de tu tipo de agente (' + sub.tipo + '):\n' + tipo['instrucciones']
         manual_principal = terminal.MANUAL.rsplit('Si en el turno cambiaste archivos', 1)[0]
-        rt = NativeRuntime(hijo, sub.task, instructions=instrucciones, agent_tone=terminal.AGENT_TONE,
+        motor = NativeRuntime
+        if es_de_claude_code(sub.task.get('model')):
+            from .claude_code import ClaudeCodeRuntime as motor
+        rt = motor(hijo, sub.task, instructions=instrucciones, agent_tone=terminal.AGENT_TONE,
                            engine_text=terminal.engine_text,
                            manual=lambda model: manual_principal
                            + (modos.PLAN_MANUAL if solo_lee and not tipo['solo_lectura'] else ''),
@@ -501,6 +514,15 @@ class Subagentes:
                 sub.task.update(transporte.clean(sub.task))
                 guardar()
             rt.save = guardar_limpio
+        if motor is not NativeRuntime:
+            # Sus herramientas y su manual son los de la CLI: sólo le llega qué es ser un subagente y su tipo.
+            rt.instrucciones_extra = instrucciones[len(terminal.INSTRUCTIONS):]
+
+            def en_cola():
+                recibidos, sub.cola = sub.cola, []
+                return ['Mensaje del agente principal: ' + texto for texto in recibidos]
+            rt.mensajes_en_cola = en_cola
+            return rt
         contexto = rt.context
 
         def contexto_con_mensajes():
@@ -607,7 +629,7 @@ class Subagentes:
 
     async def enviar(self, args, *, origenes=()):
         sub = self._buscar(args.get('agent'))
-        validar_modelo(sub.task['model'])
+        self._comprobar_claude_code(sub.task['model'])
         mensaje = str(args.get('message') or '').strip()
         if not mensaje:
             raise ValueError('send_input necesita message.')
@@ -621,7 +643,9 @@ class Subagentes:
         sub.rt.save()
         if sub.vivo and args.get('interrupt') is not True:
             sub.cola.append(mensaje)
-            return dict(sub.resultado(), note='Lo leerá antes de su siguiente respuesta.')
+            from .proveedores.claude_code import es_de_claude_code
+            return dict(sub.resultado(), note='Lo leerá al acabar lo que hace ahora.' if es_de_claude_code(
+                sub.task['model']) else 'Lo leerá antes de su siguiente respuesta.')
         if sub.vivo:
             # interrupt: como Codex, corta el turno en marcha y empieza con el mensaje.
             sub.trabajo.cancel()

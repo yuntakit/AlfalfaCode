@@ -39,8 +39,8 @@ REGLAS = (
 
 def validar_modelo(modelo):
     if modelo.startswith('claude-code/'):
-        raise ValueError('Claude Code sólo lleva sesiones propias, no subagentes ni participantes de la lluvia de '
-                         'ideas. Elige un modelo del proveedor Anthropic.')
+        raise ValueError('Claude Code sólo lleva sesiones propias, y subagentes, no la lluvia de ideas. '
+                         'Elige un modelo del proveedor Anthropic.')
 
 
 def validar(limite, seleccion):

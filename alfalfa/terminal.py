@@ -25,7 +25,7 @@ from .permisos import modos
 from .permisos.bajo_demanda import OnRequestPolicy
 from .permisos.terminal import TerminalApproval
 from .presupuesto import PresupuestoAgotado
-from .proveedores.claude_code import es_de_claude_code
+from .proveedores.claude_code import ClaudeCode, es_de_claude_code
 from .proveedores.nativo.herramientas import atomic_json
 from .proveedores.nativo.runtime import (
     MAX_PASOS,
@@ -162,6 +162,12 @@ algo pequeño. message lleva la tarea completa y qué debe devolver: no ve esta
 conversación salvo con fork_context. Con background: true varios trabajan a la
 vez y recoges sus informes con wait_agent; nunca des los mismos archivos a dos
 agentes. Comprueba lo que te devuelven antes de darlo por bueno. Tipos:
+'''
+# Sólo con la CLI instalada.
+SUBAGENTE_CLAUDE_CODE = '''
+Claude Code está instalado y puede ser un subagente: si el usuario pide a Claude Code (o «a Claude») una tarea, usa
+spawn_agent con model: "claude-code/default", o "claude-code/opus", "claude-code/fable", "claude-code/sonnet" o
+"claude-code/haiku" si nombra uno. Gasta el plan o la cuenta de Claude del usuario: no lo elijas por tu cuenta.
 '''
 HOOKS_MANUAL = '''
 Hay hooks que instaló el usuario: pueden bloquear una herramienta, reescribir su
@@ -1066,6 +1072,7 @@ class TerminalManager:
                              manual=lambda model: (MANUAL_BASE if self.sin_plan else MANUAL) + SUBAGENTES_MANUAL
                              + ('' if self.read_only else temporal_manual(self.temporal))
                              + self.subagentes.descripcion_de_tipos()
+                             + (SUBAGENTE_CLAUDE_CODE if ClaudeCode().configurado() and not self.equipo else '')
                              + (HOOKS_MANUAL if self.hooks and self.hooks.activo() else '')
                              + (modos.PLAN_MANUAL if modos.solo_lee(modos.modo_de(self.task)) else '')
                              + (getattr(self.navegador, 'manual', navegador_manual()) if self.navegador is not None
