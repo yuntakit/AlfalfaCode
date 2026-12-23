@@ -11,6 +11,7 @@
     alfalfa --connect chatgpt               conecta el plan de ChatGPT para inferencia
     alfalfa --disconnect chatgpt            desconecta el plan de ChatGPT
     alfalfa --default-provider openai
+    alfalfa --image-approval nunca          genera imágenes sin pedir permiso («siempre» vuelve a pedirlo)
     alfalfa --set-url alfalfa https://…     (o «-» para quitarla)
     alfalfa --activate-code                  lee el código CUY-…@servicio por la entrada y lo ata a este equipo
     alfalfa --quota [--json]                  % usado este mes del servicio Alfalfa
@@ -25,6 +26,7 @@ from __future__ import annotations
 
 import getpass
 import json
+import os
 import sys
 
 from . import PREFIJOS, configuracion, disponibles, llavero
@@ -68,13 +70,19 @@ def orden(args, entrada=None):
     try:
         preferencia_imagen = getattr(args, 'proveedor_imagen', None)
         ajustes_imagen_codex = getattr(args, 'ajustes_imagen_codex', None)
-        if preferencia_imagen is not None or ajustes_imagen_codex is not None:
+        permiso_imagen = getattr(args, 'permiso_imagen', None)
+        if preferencia_imagen is not None or ajustes_imagen_codex is not None or permiso_imagen is not None:
+            from ..importadas.orden import EN_SESION
             from .nativo import imagenes
-            datos = imagenes.configurar(preferencia_imagen or None, codex=ajustes_imagen_codex)
+            if permiso_imagen == imagenes.NUNCA and os.environ.get(EN_SESION):
+                raise ValueError('Dentro de una sesión de AlfalfaCode no se quita el permiso de las imágenes: un '
+                                 'agente no se da permisos. Hazlo tú en Ajustes ▸ Proveedores o en tu terminal.')
+            datos = imagenes.configurar(preferencia_imagen or None, codex=ajustes_imagen_codex, permiso=permiso_imagen)
             _salida({'tipo': 'proveedor_imagen', **datos}, como_json,
                     'Proveedor de imágenes disponible: ' + datos['proveedor']
                     + '\nModelo de Codex para imágenes: ' + datos.get(imagenes.MODELO_CODEX, 'predeterminado')
-                    + '\nEsfuerzo de Codex para imágenes: ' + datos.get(imagenes.ESFUERZO_CODEX, 'predeterminado'))
+                    + '\nEsfuerzo de Codex para imágenes: ' + datos.get(imagenes.ESFUERZO_CODEX, 'predeterminado')
+                    + '\nPedir permiso antes de generar una imagen: ' + imagenes.aprobacion(datos))
             return 0
         if getattr(args, 'activar_codigo', False):
             from .alfalfa import Alfalfa
@@ -317,6 +325,9 @@ def argumentos(grupo):
     grupo.add_argument('--codex-image-settings', '--ajustes-imagen-codex', dest='ajustes_imagen_codex',
                        nargs=2, metavar=('MODEL', 'EFFORT'),
                        help='Modelo y esfuerzo de Codex sólo para generar imágenes («-» usa la configuración de Codex)')
+    grupo.add_argument('--image-approval', '--permiso-imagen', dest='permiso_imagen', choices=('siempre', 'nunca'),
+                       help='Pedir permiso antes de generar cada imagen: siempre (por defecto) o nunca. Con «nunca» '
+                            'se sigue preguntando en modo Manual y si el agente leyó contenido externo')
     grupo.add_argument('--providers', '--proveedores', dest='proveedores',
                        action='store_true', help='Estado de los proveedores (sin secretos)')
     grupo.add_argument('--save-key', '--guardar-clave', dest='guardar_clave', metavar='PROVIDER',
@@ -359,6 +370,7 @@ def argumentos(grupo):
 def pedida(args):
     return bool(getattr(args, 'proveedor_imagen', None) is not None or args.proveedores
                 or getattr(args, 'ajustes_imagen_codex', None) is not None
+                or getattr(args, 'permiso_imagen', None) is not None
                 or getattr(args, 'catalogo', False) or getattr(args, 'primera_vez', False)
                 or getattr(args, 'conectar', None) or getattr(args, 'desconectar', None)
                 or args.guardar_clave or args.borrar_clave

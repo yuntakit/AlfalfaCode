@@ -56,7 +56,7 @@ async def test_generacion_aprueba_cada_envio_y_reporta_costo(tools, monkeypatch)
     assert tools.runtime.state['changes'][0]['after'] == informe['sha256']
     permiso = aprobaciones.await_args.args[0]
     assert 'USD 0.034' in permiso['purpose'] and permiso['argv'][-1] == ARGS['prompt']
-    assert not {'prefijo', 'para_sesion'} & permiso.keys()
+    assert 'prefijo' not in permiso and permiso['para_sesion'] is True
     monkeypatch.setattr(imagenes, 'solicitar', AsyncMock(return_value=respuesta().json()))
     await tools.call('generate_image', dict(ARGS, path='otro.png'))
     assert aprobaciones.await_count == 2
@@ -267,3 +267,114 @@ async def test_sin_proveedor_no_pide_permiso_ni_escribe(tools):
         await tools.call('generate_image', ARGS)
     tools.runtime.approve.interior.assert_not_awaited()
     assert not (tools.root / ARGS['path']).exists()
+
+
+@pytest.fixture
+def envios(tools, monkeypatch):
+    """Generaciones que llegan al servicio y lo que se anota en la conversación, sin red."""
+    from alfalfa.proveedores.nativo import imagenes_codex
+
+    tools.runtime.manager.avisos = []
+    tools.runtime.manager.event = lambda task, rol, texto: tools.runtime.manager.avisos.append(texto)
+    monkeypatch.setattr(imagenes_codex, 'ejecutable', lambda: '/codex')
+    monkeypatch.setattr(imagenes_codex, 'generar', AsyncMock(return_value=PNG))
+    enviar = AsyncMock(return_value=respuesta().json())
+    monkeypatch.setattr(imagenes, 'solicitar', enviar)
+    return enviar
+
+
+async def test_sin_pedir_permiso_se_genera_y_se_cuenta_lo_que_cuesta(tools, envios):
+    imagenes.configurar(permiso='nunca')
+    tools.runtime.task['modo'] = 'auto'
+    await tools.call('generate_image', ARGS)
+    tools.runtime.approve.interior.assert_not_awaited()
+    assert envios.await_count == 1 and (tools.root / ARGS['path']).read_bytes() == PNG
+    aviso, = tools.runtime.manager.avisos
+    assert 'sin preguntar' in aviso and 'Ajustes' in aviso and ARGS['path'] in aviso and 'USD 0.034' in aviso
+
+
+@pytest.mark.parametrize('modo,externo,pregunta', [
+    ('auto', False, False), ('ediciones', False, False), ('turbo', False, False), ('omitir', False, False),
+    ('manual', False, True), ('auto', True, True), ('manual', True, True), ('omitir', True, False)])
+async def test_sin_pedir_permiso_siguen_mandando_el_modo_y_el_contenido_externo(tools, envios, modo, externo, pregunta):
+    imagenes.configurar(permiso='nunca')
+    tools.runtime.task['modo'] = modo
+    if externo:
+        tools.runtime.state[imagenes.contenido_externo.MOTIVO] = ['https://example.com']
+    aprobar = tools.runtime.approve.interior
+    aprobar.return_value = 'sesion' if externo else 'una_vez'
+    await tools.call('generate_image', ARGS)
+    assert aprobar.await_count == int(pregunta)
+    if pregunta:
+        permiso = aprobar.await_args.args[0]
+        # Lo que pudo pedir una página no se aprueba para el resto de la sesión.
+        assert ('justificacion' in permiso) is externo and permiso.get('para_sesion', False) is not externo
+        assert not tools.runtime.task.get('permisos_encargo')
+
+
+@pytest.mark.parametrize('guardado', [None, 'siempre', 'NUNCA', True, ['nunca']])
+async def test_sin_un_ajuste_claro_se_pregunta(tools, envios, guardado):
+    from alfalfa.proveedores import configuracion
+
+    if guardado is not None:
+        configuracion.escribir({'aprobacion_imagen': guardado})
+    await tools.call('generate_image', ARGS)
+    assert tools.runtime.approve.interior.await_count == 1
+
+
+async def test_permitir_en_esta_sesion_vale_para_ese_servicio_y_se_puede_quitar(tools, envios):
+    from alfalfa.permisos import sesion
+
+    task, aprobar = tools.runtime.task, tools.runtime.approve.interior
+    task['modo'] = 'manual'
+    aprobar.return_value = 'sesion'
+    for nombre in ('una.png', 'dos.png'):
+        await tools.call('generate_image', dict(ARGS, path=nombre))
+    assert aprobar.await_count == 1 and envios.await_count == 2
+    assert 'en esta sesión' in tools.runtime.manager.avisos[0]
+    fila, = sesion.visibles(task)
+    assert 'la API de OpenAI' in fila['texto']
+    # El plan de ChatGPT es otro servicio: se pregunta aparte.
+    tools.runtime.image_provider = 'codex'
+    aprobar.return_value = 'una_vez'
+    await tools.call('generate_image', dict(ARGS, path='tres.png'))
+    assert aprobar.await_count == 2
+    # Tras leer contenido externo, el permiso de antes no basta.
+    tools.runtime.image_provider = 'openai'
+    tools.runtime.state[imagenes.contenido_externo.MOTIVO] = ['https://example.com']
+    await tools.call('generate_image', dict(ARGS, path='cuatro.png'))
+    assert aprobar.await_count == 3
+    tools.runtime.state.clear()
+    sesion.quitar(task, fila['id'])
+    await tools.call('generate_image', dict(ARGS, path='cinco.png'))
+    assert aprobar.await_count == 4
+
+
+def _orden(capsys, *argumentos):
+    from alfalfa.proveedores import orden
+    from alfalfa.terminal import parser_de_la_orden
+
+    args = parser_de_la_orden().parse_args([*argumentos, '--json'])
+    assert orden.pedida(args)
+    codigo = orden.orden(args)
+    return codigo, json.loads(capsys.readouterr().out.splitlines()[-1])
+
+
+def test_la_orden_quita_y_devuelve_el_permiso_pero_no_desde_una_sesion(monkeypatch, capsys):
+    from alfalfa.proveedores import configuracion
+
+    monkeypatch.delenv('ALFALFA_SESION', raising=False)
+    configuracion.escribir({'por_defecto': 'ollama', 'proveedor_imagen': 'none'})
+    assert 'aprobacion_imagen' not in _orden(capsys, '--image-provider')[1]
+    codigo, datos = _orden(capsys, '--image-approval', 'nunca')
+    assert codigo == 0 and datos['tipo'] == 'proveedor_imagen' and datos['aprobacion_imagen'] == 'nunca'
+    assert datos['preferencia'] == 'none'
+    assert _orden(capsys, '--image-provider')[1]['aprobacion_imagen'] == 'nunca'
+    # Un agente puede volver a pedirlo, pero no quitárselo.
+    monkeypatch.setenv('ALFALFA_SESION', 's1')
+    assert _orden(capsys, '--permiso-imagen', 'siempre')[0] == 0
+    codigo, datos = _orden(capsys, '--permiso-imagen', 'nunca')
+    assert codigo == 1 and datos['tipo'] == 'error' and 'Dentro de una sesión' in datos['texto']
+    assert configuracion.leer() == {'por_defecto': 'ollama', 'proveedor_imagen': 'none'}
+    with pytest.raises(ValueError, match='siempre o nunca'):
+        imagenes.configurar(permiso='a veces')

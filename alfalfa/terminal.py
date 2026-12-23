@@ -2046,7 +2046,7 @@ def main(argv=None):
         parser.error('--brainstorm abre una sesión nueva y no usa la cola de encargos')
     if args.prototipo and (args.reanudar or args.bifurcar or args.lluvia_de_ideas is not None
                            or args.cola_encargos is not None or args.solo_lectura):
-        parser.error('--prototype abre un encargo nuevo con aprobación individual de imágenes')
+        parser.error('--prototype abre un encargo nuevo que sólo genera imágenes')
     if args.reanudar and args.bifurcar:
         parser.error('--resume y --fork no van juntos')
     from .presupuesto import importe, tope_de_tokens

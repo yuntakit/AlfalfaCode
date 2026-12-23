@@ -144,7 +144,7 @@ struct BrainstormPrototypeSheet: View {
             launcher: launcher, arguments: ["--proveedor-imagen", "--json"], directory: directory
         )
         guard !Task.isCancelled else { return }
-        for case let .imageProvider(_, available, _, _) in messages ?? [] {
+        for case let .imageProvider(_, available, _, _, _) in messages ?? [] {
             provider = ImageProvider(rawValue: available)
             if provider != nil { return }
         }

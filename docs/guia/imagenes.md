@@ -63,6 +63,27 @@ el servicio para que apruebes el encargo. Codex usa la cuota de tu plan de ChatG
 y devuelve el PNG para que AlfalfaCode lo guarde en la carpeta del proyecto.
 AlfalfaCode informa las dimensiones reales que devuelve Codex.
 
+### Cuándo se pide permiso
+
+Antes de generar una imagen, AlfalfaCode enseña el texto que va a enviar, el archivo que
+creará y el servicio, con el coste estimado si es la API de OpenAI. Puedes aprobar sólo esa
+imagen o **Permitir en esta sesión**: el resto de la sesión genera sin volver a preguntar, y se
+quita en el panel, en «Permisos de este encargo». El permiso es de un servicio: si cambias
+de Codex a la API de OpenAI, se vuelve a preguntar.
+
+Para no contestar nunca, desactiva **Pedir permiso antes de cada imagen** en **Ajustes →
+Proveedores**, o usa `alfalfa --image-approval nunca` (`siempre` lo devuelve). Sirve también
+para los encargos que lanza un guion u otro agente, donde nadie puede contestar. Cada imagen
+queda igualmente anotada en la conversación, con su servicio y su coste estimado. Aunque lo
+desactives, se sigue preguntando:
+
+- en modo **Manual**, que pide permiso antes de cada cambio;
+- si el agente leyó contenido externo en la sesión, porque el encargo podría no ser tuyo.
+  En **Omitir permisos** tampoco se pregunta en ese caso.
+
+Es un ajuste tuyo: un proyecto no puede cambiarlo y un agente no puede quitarlo desde dentro
+de una sesión.
+
 La API de OpenAI usa la clave que configures en Ajustes. Si el proveedor elegido
 no está disponible, AlfalfaCode indica que no dispone de una herramienta para
 generar imágenes a partir de un prompt.

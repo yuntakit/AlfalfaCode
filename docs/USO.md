@@ -83,6 +83,7 @@ de las opciones siguen siendo los de siempre (`--permission-mode ediciones`, `--
 | `--fork-only` | `--solo-bifurcar` |
 | `--image-provider` | `--proveedor-imagen` |
 | `--codex-image-settings` | `--ajustes-imagen-codex` |
+| `--image-approval` | `--permiso-imagen` |
 | `--providers` | `--proveedores` |
 | `--save-key` | `--guardar-clave` |
 | `--delete-key` | `--borrar-clave` |
@@ -554,6 +555,9 @@ La herramienta `generate_image` usa el proveedor elegido en Ajustes o mediante
 se eligen los ajustes del encargo de imagen. Usa `-` para heredar el valor de Codex.
 La consulta JSON devuelve `modelo_codex_imagen` y `esfuerzo_codex_imagen` cuando se configuran.
 En el mapa de PACAI corresponden a `image_codex_model` y `image_codex_effort`.
+Antes de cada imagen se pide permiso. `alfalfa --image-approval nunca` lo quita y `siempre` lo devuelve; la consulta
+JSON trae entonces `aprobacion_imagen` (`image_approval` en PACAI).
+[Cuándo se pide permiso](guia/imagenes.md#cuándo-se-pide-permiso).
 El cliente recibe la ruta y las dimensiones reales
 del resultado. [Generar un PNG con Codex](guia/imagenes.md#generar-un-png-con-codex).
 

@@ -15,6 +15,13 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(AlfalfaMessage.decode(line: configured),
                        .imageProvider(preference: "codex", available: "codex", codexModel: "gpt-6.2-sol",
                                       codexEffort: "low"))
+        // Sólo «nunca» quita la pregunta: sin el campo (un motor de antes) o con otro valor, se sigue pidiendo.
+        for (value, asks) in [("nunca", false), ("siempre", true), ("otra", true)] {
+            let line = #"{"version":2,"tipo":"proveedor_imagen","proveedor":"openai","aprobacion_imagen":"\#(value)"}"#
+            XCTAssertEqual(AlfalfaMessage.decode(line: line),
+                           .imageProvider(preference: nil, available: "openai", codexModel: nil, codexEffort: nil,
+                                          asksFirst: asks), value)
+        }
     }
 
     func testDecodesEveryOutputType() throws {

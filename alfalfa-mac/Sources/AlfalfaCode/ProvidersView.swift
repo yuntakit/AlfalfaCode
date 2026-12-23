@@ -83,6 +83,7 @@ struct ProvidersView: View {
     @State private var availableImageProvider = "none"
     @State private var imageCodex = ImageCodexSettings()
     @State private var savedImageCodex = ImageCodexSettings()
+    @State private var asksBeforeImages = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -243,7 +244,30 @@ struct ProvidersView: View {
                 Text("Guarda una clave en la sección de OpenAI para generar imágenes.")
                     .font(.caption).foregroundStyle(Theme.secondary)
             }
+            if let imageProvider, imageProvider != "none" { imageApproval(imageProvider) }
         }
+    }
+
+    private func imageApproval(_ provider: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Pedir permiso antes de cada imagen", isOn: Binding(get: { asksBeforeImages }, set: { asks in
+                Task {
+                    busy = true
+                    notice = nil
+                    await queryImageProvider(["--permiso-imagen", asks ? "siempre" : "nunca"])
+                    busy = false
+                }
+            }))
+            .disabled(busy)
+            Text(asksBeforeImages
+                 ? "En la tarjeta también puedes permitirlo para toda la sesión."
+                 : (provider == "openai" ? "Cada imagen se cobra a tu clave de OpenAI sin preguntarte. "
+                                         : "Cada imagen gasta tu plan de ChatGPT sin preguntarte. ")
+                 + "Se sigue preguntando en modo Manual y si el agente leyó contenido externo.")
+                .font(.caption).foregroundStyle(asksBeforeImages ? Theme.secondary : Theme.warning)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 4)
     }
 
     private var imageCodexSettings: some View {
@@ -288,11 +312,12 @@ struct ProvidersView: View {
                 directory: FileManager.default.homeDirectoryForCurrentUser
             )
             for message in messages {
-                if case let .imageProvider(preference, available, codexModel, codexEffort) = message {
+                if case let .imageProvider(preference, available, codexModel, codexEffort, asksFirst) = message {
                     imageProvider = preference ?? available
                     availableImageProvider = available
                     imageCodex = ImageCodexSettings(model: codexModel ?? "", effort: codexEffort ?? "")
                     savedImageCodex = imageCodex
+                    asksBeforeImages = asksFirst
                     return
                 }
                 if case let .error(text) = message {

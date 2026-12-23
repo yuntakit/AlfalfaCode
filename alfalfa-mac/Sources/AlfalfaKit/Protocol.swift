@@ -241,6 +241,8 @@ public enum PermissionReason: String, CaseIterable, Equatable, Sendable {
     case swiftDiagnostics = "diagnosticos_swift"
     case antigravityDelegation = "delegacion_antigravity"
     case copilotDelegation = "delegacion_copilot"
+    /// Generar una imagen con el servicio elegido en Ajustes: gasta el plan de ChatGPT o se cobra a la clave.
+    case imageGeneration = "generar_imagen"
 
     /// Nombre corto que muestra la tarjeta de permiso.
     public var title: String {
@@ -257,6 +259,7 @@ public enum PermissionReason: String, CaseIterable, Equatable, Sendable {
         case .externalContent: return "Contenido externo"
         case .antigravityDelegation: return "Delegar a Antigravity"
         case .copilotDelegation: return "Consultar a GitHub Copilot"
+        case .imageGeneration: return "Generar una imagen"
         case .swiftDiagnostics: return "Diagnósticos de Swift (opcional)"
         }
     }
@@ -463,6 +466,9 @@ public struct PermissionRequest: Equatable, Sendable {
         }
         if reasons.contains(.antigravityDelegation) {
             return "Envía el texto mostrado a Antigravity con tu cuenta de Google, para un encargo en modo Plan."
+        }
+        if reasons.contains(.imageGeneration) {
+            return "Envía el texto mostrado al servicio elegido en Ajustes y guarda la imagen en la carpeta."
         }
         if reasons.contains(.swiftDiagnostics) {
             return "Es una función de diagnósticos de AlfalfaCode, no una acción del agente: lanzaría sourcekit-lsp "
@@ -803,7 +809,9 @@ public enum AlfalfaMessage: Equatable, Sendable {
     case providers(defaultProvider: String, providers: [ProviderStatus])
     /// `--buscador --json` y `--fijar-searxng`: el buscador web de los agentes.
     case webSearch(WebSearchSettings)
-    case imageProvider(preference: String?, available: String, codexModel: String?, codexEffort: String?)
+    /// `--proveedor-imagen --json` y las órdenes que lo cambian. `asksFirst`: pide permiso antes de cada imagen.
+    case imageProvider(preference: String?, available: String, codexModel: String?, codexEffort: String?,
+                       asksFirst: Bool = true)
     case cuyBrowserPreparation(CuyBrowserPreparation)
     /// `cuota`: el % usado de la cuota mensual de cada proveedor que la tiene.
     case quota([Quota])
@@ -981,7 +989,8 @@ public enum AlfalfaMessage: Equatable, Sendable {
             guard let available = text(object["proveedor"]) else { return nil }
             return .imageProvider(preference: text(object["preferencia"]), available: available,
                                   codexModel: text(object["modelo_codex_imagen"]),
-                                  codexEffort: text(object["esfuerzo_codex_imagen"]))
+                                  codexEffort: text(object["esfuerzo_codex_imagen"]),
+                                  asksFirst: text(object["aprobacion_imagen"]) != "nunca")
         case "buscador":
             return webSearch(object).map { .webSearch($0) }
         case "cuybrowser_preparacion":

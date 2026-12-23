@@ -135,6 +135,8 @@ struct PermissionCard: View {
               ? "Aprueba esta versión del script en esta sesión. Si cambia, se vuelve a preguntar."
               : request.app != nil
               ? "Aprueba y no vuelve a preguntar por esta app en esta sesión."
+              : request.reasons.contains(.imageGeneration)
+              ? "Aprueba y no vuelve a preguntar por las imágenes de este servicio en esta sesión."
               : request.reasons.contains(.externalContent) && editDiff != nil
               ? "Aprueba y no vuelve a preguntar por estos archivos en esta sesión."
               : request.reasons.contains(.externalContent) && request.reasons.count == 1

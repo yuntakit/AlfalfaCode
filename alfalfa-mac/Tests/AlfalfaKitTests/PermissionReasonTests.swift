@@ -58,8 +58,8 @@ final class PermissionReasonTests: XCTestCase {
         XCTAssertEqual(PermissionReason.allCases.map(\.rawValue),
                        ["peligroso", "red", "salir_sandbox", "reintento", "modo", "edicion", "app", "navegador",
                         "aprendizaje", "contenido_externo", "diagnosticos_swift", "delegacion_antigravity",
-                        "delegacion_copilot"])
-        XCTAssertEqual(Set(PermissionReason.allCases.map(\.title)).count, 13)
+                        "delegacion_copilot", "generar_imagen"])
+        XCTAssertEqual(Set(PermissionReason.allCases.map(\.title)).count, 14)
         XCTAssertEqual(PermissionReason.allCases.filter(\.leavesSandbox), [.leaveSandbox, .retry])
         func scope(_ reasons: [PermissionReason]) -> String? {
             PermissionRequest(id: "x", argv: ["ls"], purpose: "", reason: reasons.first, reasons: reasons).scope
@@ -71,6 +71,7 @@ final class PermissionReasonTests: XCTestCase {
         XCTAssertTrue(scope([.browser])!.contains("sin tus cuentas"))
         XCTAssertTrue(scope([.antigravityDelegation])!.contains("cuenta de Google"))
         XCTAssertTrue(scope([.copilotDelegation])!.contains("cuenta de GitHub"))
+        XCTAssertTrue(scope([.imageGeneration])!.contains("servicio elegido en Ajustes"))
         XCTAssertNil(scope([]))
     }
 

@@ -1,4 +1,4 @@
-"""Generación de imágenes con aprobación individual y sin reintentos."""
+"""Generación de imágenes, con permiso antes de cada una si la persona no dice otra cosa, y sin reintentos."""
 from __future__ import annotations
 
 import asyncio
@@ -14,7 +14,7 @@ from pathlib import Path
 import httpx
 
 from ... import ajustes, contenido_externo
-from ...permisos import modos
+from ...permisos import modos, sesion
 from .. import ORDEN_ESFUERZOS, configuracion
 from . import imagenes_codex
 
@@ -33,10 +33,16 @@ PRECIOS = {
 
 
 PROVEEDORES = ('codex', 'openai', 'none')
+SERVICIOS = {'codex': 'ChatGPT mediante Codex', 'openai': 'la API de OpenAI'}
 PREFERENCIA = 'proveedor_imagen'
 MODELO_CODEX = 'modelo_codex_imagen'
 ESFUERZO_CODEX = 'esfuerzo_codex_imagen'
 ESFUERZOS_CODEX = (*ORDEN_ESFUERZOS, 'ultra')
+# Cuándo se pide permiso. Sólo lo cambia la persona, en Ajustes o con `--image-approval`: es un ajuste de su hogar,
+# un proyecto no puede traerlo.
+APROBACION = 'aprobacion_imagen'
+SIEMPRE, NUNCA = 'siempre', 'nunca'
+APROBACIONES = (SIEMPRE, NUNCA)
 ID_MODELO = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,119}')
 
 
@@ -48,8 +54,14 @@ def ajustes_codex(datos):
     }
 
 
-def configurar(preferencia=None, *, codex=None):
-    datos = configuracion.leer(para_cambiar=preferencia is not None or codex is not None)
+def aprobacion(datos):
+    """Lo elegido, o preguntar siempre: también si el ajuste guardado no se entiende."""
+    return NUNCA if datos.get(APROBACION) == NUNCA else SIEMPRE
+
+
+def configurar(preferencia=None, *, codex=None, permiso=None):
+    cambia = any(valor is not None for valor in (preferencia, codex, permiso))
+    datos = configuracion.leer(para_cambiar=cambia)
     if preferencia is not None:
         if preferencia not in PROVEEDORES:
             raise ValueError('Proveedor de imágenes desconocido.')
@@ -65,7 +77,14 @@ def configurar(preferencia=None, *, codex=None):
                 datos.pop(campo, None)
             else:
                 datos[campo] = valor
-    if preferencia is not None or codex is not None:
+    if permiso is not None:
+        if permiso not in APROBACIONES:
+            raise ValueError('Permiso de imágenes desconocido: usa siempre o nunca.')
+        if permiso == SIEMPRE:
+            datos.pop(APROBACION, None)
+        else:
+            datos[APROBACION] = permiso
+    if cambia:
         configuracion.escribir(datos)
     elegido = datos.get(PREFERENCIA)
     if elegido not in PROVEEDORES:
@@ -76,7 +95,8 @@ def configurar(preferencia=None, *, codex=None):
     elif elegido == 'openai' and ajustes.openai_clave():
         proveedor = 'openai'
     return {'preferencia': elegido, 'proveedor': proveedor,
-            **{campo: valor for campo, valor in ajustes_codex(datos).items() if valor is not None}}
+            **{campo: valor for campo, valor in ajustes_codex(datos).items() if valor is not None},
+            **({APROBACION: NUNCA} if aprobacion(datos) == NUNCA else {})}
 
 
 def restringida(runtime):
@@ -86,6 +106,50 @@ def restringida(runtime):
                 and not getattr(runtime.manager, 'prototype_images', False))
             # El costo de imágenes aún no está integrado en el presupuesto de equipo.
             or bool(getattr(runtime.manager, 'equipo', None)))
+
+
+def _clave(proveedor):
+    """Lo que se aprueba «en esta sesión»: por servicio, porque uno gasta el plan de ChatGPT y otro se cobra."""
+    return json.dumps(['imagen', proveedor], separators=(',', ':'))
+
+
+def sin_preguntar(runtime, proveedor):
+    """Por qué esta imagen no necesita un sí, o None si hay que pedirlo.
+
+    Quitar la pregunta en Ajustes deja las imágenes como cualquier otra acción de la sesión: el modo Manual
+    sigue preguntando antes de cada cambio y, tras leer contenido externo, el encargo podría no ser de la
+    persona. «Omitir permisos» quita también eso."""
+    modo = modos.modo_de(runtime.task)
+    if modo != modos.OMITIR and contenido_externo.contaminada(runtime):
+        return None
+    if sesion.aprobadas(runtime.task, [_clave(proveedor)]):
+        return 'la permitiste en esta sesión'
+    if aprobacion(configuracion.leer()) == NUNCA and not modos.pide_ediciones(modo):
+        return 'así lo elegiste en Ajustes'
+    return None
+
+
+async def pedir_permiso(runtime, permiso, proveedor):
+    contaminada = bool(contenido_externo.contaminada(runtime))
+    if contaminada:
+        permiso['justificacion'] = ('El agente leyó contenido externo. Aprueba sólo si el prompt corresponde '
+                                    'a lo que pediste.')
+    else:
+        permiso['para_sesion'] = True
+    try:
+        respuesta = await asyncio.wait_for(runtime.approve(permiso), 600)
+    except TimeoutError as exc:
+        raise ValueError('El permiso venció. No se envió ninguna solicitud.') from exc
+    if respuesta is False:
+        raise ValueError('Generación rechazada. No se envió ninguna solicitud.')
+    if respuesta == sesion.SESION and not contaminada:
+        clave = _clave(proveedor)
+        sesion.recordar(runtime.task, [clave])
+        sesion.anotar(sesion.tarea_visible(runtime), 'orden', 'Generar imágenes con ' + SERVICIOS[proveedor],
+                      huella=sesion.huella(clave))
+        ensenar = getattr(runtime.manager, 'permisos_del_encargo', None)
+        if callable(ensenar) and getattr(runtime.manager, 'transport', None) is not None:
+            ensenar()
 
 
 def destino(tools, path):
@@ -204,15 +268,13 @@ async def generar(tools, args):
         raise ValueError('El prompt o la ruta contienen datos sensibles. No se envió el encargo.')
     permiso = {'argv': ['generate_image', ruta, modelo, size, quality, prompt],
                'purpose': proposito, 'motivo': MOTIVO, 'motivos': [MOTIVO]}
-    if contenido_externo.contaminada(runtime):
-        permiso['justificacion'] = ('El agente leyó contenido externo. Aprueba sólo si el prompt corresponde '
-                                    'a lo que pediste.')
-    try:
-        respuesta = await asyncio.wait_for(runtime.approve(permiso), 600)
-    except TimeoutError as exc:
-        raise ValueError('El permiso venció. No se envió ninguna solicitud.') from exc
-    if respuesta is False:
-        raise ValueError('Generación rechazada. No se envió ninguna solicitud.')
+    porque = sin_preguntar(runtime, proveedor)
+    if porque is None:
+        await pedir_permiso(runtime, permiso, proveedor)
+    else:
+        # Sin tarjeta, pero siempre a la vista: qué se envía, a quién y lo que cuesta.
+        runtime.manager.event(runtime.task, 'system',
+                              'Imagen sin preguntar, ' + porque + ': ' + ruta + '. ' + proposito)
     destino(tools, ruta)
     if con_codex:
         datos = await imagenes_codex.generar(codex, prompt, size, quality, model=modelo_codex, effort=esfuerzo_codex)

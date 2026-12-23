@@ -422,7 +422,7 @@ TOOLS = [
            {'path': STRING, 'question': STRING}, ['path', 'question'],
            example=TOOL_ARGUMENT_EXAMPLES['inspect_image']),
     schema('generate_image', 'Generate one PNG only when the user asks for an image. The tool uses the image '
-           'provider configured in settings and asks for approval. Returns the PNG path and dimensions. '
+           'provider configured in settings and handles the user approval. Returns the PNG path and dimensions. '
            'Show the saved image using Markdown. Do not retry failures or attempt another provider.',
            {'prompt': STRING, 'path': {**STRING, 'description': 'New relative PNG path in an existing directory.'},
             'size': {**STRING, 'enum': list(imagenes.PRECIOS)},
@@ -1252,7 +1252,7 @@ class WorkspaceTools:
             from ...delegacion import delegar_copilot
             return await delegar_copilot(self.runtime, args['message'])
         if name == 'generate_image':
-            # Su tarjeta obligatoria ya cubre el envío tras leer contenido externo.
+            # Su propio permiso (imagenes.sin_preguntar) ya cubre el envío tras leer contenido externo.
             return await imagenes.generar(self, args)
         if self.runtime.task.get('review') and name in ('write_file', 'edit_file', 'run_command', 'run_checks',
                                                         'apply_patch', 'app_action'):
