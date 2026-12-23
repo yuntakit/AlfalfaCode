@@ -99,6 +99,8 @@ struct SidebarView: View {
     @State private var trashing: SidebarRow?
     @State private var removing: SidebarGroup?
     @State private var emptying: SidebarGroup?
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -339,14 +341,17 @@ struct SidebarView: View {
         Button { model.route = row.route } label: {
             HStack(spacing: 10) {
                 Group {
-                    if let growth = row.growth {
+                    if row.growth != nil || row.tone == .working {
                         // Las sesiones abiertas llevan su alfalfa, del color del estado: se mece
-                        // despacio mientras trabaja y crece con el contexto.
+                        // despacio mientras trabaja y crece con el contexto. La que trabaja en otro
+                        // proceso lleva la hoja suelta.
                         AlfalfaActivityIcon(phase: row.tone == .working ? .thinking : .done, size: 16,
                                             tint: color(row.tone))
-                            .environment(\.alfalfaGrowth, growth)
+                            .environment(\.alfalfaGrowth, row.growth)
                     } else {
-                        StatusDot(color: color(row.tone), pulsing: row.tone == .working)
+                        // Un punto que late (`symbolEffect`) recolocaba la ventana en cada fotograma: con una
+                        // sesión trabajando en otro proceso, la app gastaba del 8 al 15 % de CPU en reposo.
+                        Circle().fill(color(row.tone)).frame(width: 8, height: 8).accessibilityHidden(true)
                     }
                 }
                 .frame(width: 16, height: 16)
@@ -358,8 +363,11 @@ struct SidebarView: View {
                     }
                 }
                 Spacer(minLength: 4)
-                Text(row.status == "Interrumpida · se puede reanudar" ? "interrumpida" : row.status)
-                    .font(.system(size: 11)).foregroundStyle(color(row.tone)).lineLimit(1)
+                if row.tone.needsText(withoutColor: withoutColor, reduceMotion: reduceMotion) {
+                    Text(row.status == "Interrumpida · se puede reanudar" ? "interrumpida" : row.status)
+                        .font(.system(size: 11)).foregroundStyle(color(row.tone)).lineLimit(1)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 10).frame(minHeight: row.launchedBy == nil ? 36 : 44)
             .background(model.route == row.route ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
@@ -367,6 +375,7 @@ struct SidebarView: View {
         }
         .buttonStyle(.plain)
         .help(row.status)
+        .accessibilityValue(row.status)
     }
 
     private func color(_ tone: SidebarRow.Tone) -> Color {
@@ -403,24 +412,6 @@ private struct DeferredMenu<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View { content() }
-}
-
-/// Punto de estado de la barra lateral. Mientras el agente trabaja, late despacio;
-/// con «Reducir movimiento» activado se queda fijo.
-struct StatusDot: View {
-    let color: Color
-    let pulsing: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        // El pulso lo anima el sistema (Core Animation) y no SwiftUI fotograma a fotograma: con
-        // `repeatForever` este punto de 8 pt tenía la app al 22 % de CPU mientras esperaba.
-        Image(systemName: "circle.fill")
-            .font(.system(size: 8))
-            .foregroundStyle(color)
-            .frame(width: 8, height: 8)
-            .symbolEffect(.pulse, options: .repeating, isActive: pulsing && !reduceMotion)
-            .accessibilityHidden(true)
-    }
 }
 
 // MARK: - Sesión anterior

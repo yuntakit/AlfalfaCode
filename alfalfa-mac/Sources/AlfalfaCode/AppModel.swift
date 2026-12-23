@@ -30,7 +30,7 @@ struct SidebarRow: Identifiable {
     /// Trabaja en otro proceso y espera una respuesta.
     var waiting = false
 
-    enum Tone { case working, attention, done, problem, idle }
+    typealias Tone = SessionTone
 }
 
 /// Lo que la app enseña de una sesión abierta fuera de su pantalla: la barra lateral y el gasto del mes en
