@@ -376,6 +376,10 @@ Un turno que falla (clave rechazada, sin conexión…) deja la sesión en `faile
 «Reintentar»: el agente sigue con tu último mensaje. Si es cosa de la clave o de la cuenta, delante va «Abrir
 Proveedores…».
 
+«Cambios», en el panel derecho de la app, es todo lo que aún no está en un commit: lo modificado, lo preparado con
+`git add` y los archivos nuevos que git no ignora, sin carpetas de dependencias como `node_modules`. De un `.env` o de
+una clave privada sale el nombre, no el contenido.
+
 Tokens: `uso_sesion`, `--sessions --json`, `turno_terminado` y cada subagente llevan `tokens_desglose` con
 `entrada_nueva`, `cache_leidos`, `cache_escritos` y `salida`, más `sin_desglose` (respuestas sin métricas); juntos
 suman el total. Un cubo que el proveedor no mide no aparece y va en `sin_medir`: no es un cero, y sus

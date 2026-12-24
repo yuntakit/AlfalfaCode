@@ -12,36 +12,52 @@ public struct DiffFile: Equatable, Identifiable, Sendable {
     public var added = 0
     public var removed = 0
     public var lines: [DiffLine] = []
+    /// No está en el último commit: lo creó el agente o la persona.
+    public var isNew = false
     public var id: String { path }
 }
 
 public enum DiffParser {
+    private static let renamed = "rename to "
+
     /// Interpreta la salida de `git diff`. Conserva como máximo `maxLines` líneas visibles por archivo.
     public static func parse(_ text: String, maxLines: Int = 400) -> [DiffFile] {
         var files: [DiffFile] = []
         var inHunk = false
-        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        for raw in lines(of: text) {
             let line = String(raw)
             if line.hasPrefix("diff --git ") {
-                let path = line.split(separator: " ").last.map { String($0.dropFirst(2)) } ?? line
-                files.append(DiffFile(path: path))
+                files.append(DiffFile(path: path(inHeader: line)))
                 inHunk = false
             } else if files.isEmpty {
                 continue
             } else if line.hasPrefix("@@") {
                 inHunk = true
                 append(&files, .meta, line, maxLines)
-            } else if inHunk, line.hasPrefix("+") {
+            } else if !inHunk {
+                if line.hasPrefix("new file mode ") { files[files.count - 1].isNew = true }
+                if line.hasPrefix(renamed) { files[files.count - 1].path = unquoted(String(line.dropFirst(renamed.count))) }
+            } else if line.hasPrefix("+") {
                 files[files.count - 1].added += 1
                 append(&files, .added, line, maxLines)
-            } else if inHunk, line.hasPrefix("-") {
+            } else if line.hasPrefix("-") {
                 files[files.count - 1].removed += 1
                 append(&files, .removed, line, maxLines)
-            } else if inHunk, !line.isEmpty {
+            } else if !line.isEmpty {
                 append(&files, .context, line, maxLines)
             }
         }
         return files
+    }
+
+    /// Un archivo entero como lo daría `git diff` si acabara de crearse.
+    static func created(_ path: String, text: String, maxLines: Int = 400) -> DiffFile {
+        var rows = lines(of: text)
+        if rows.last?.isEmpty == true { rows.removeLast() }
+        var files = [DiffFile(path: path, added: rows.count, isNew: true)]
+        if !rows.isEmpty { append(&files, .meta, "@@ -0,0 +1,\(rows.count) @@", maxLines) }
+        for row in rows.prefix(maxLines) { append(&files, .added, "+" + row, maxLines) }
+        return files[0]
     }
 
     /// La lista completa de `git diff --numstat` con las líneas del diff (recortado) que haya de
@@ -53,13 +69,55 @@ public enum DiffParser {
         for row in numstat.split(separator: "\n") {
             let parts = row.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count == 3 else { continue }
-            let path = String(parts[2])
+            let path = unquoted(String(parts[2]))
             var file = byPath[path] ?? DiffFile(path: path)
             file.added = Int(parts[0]) ?? 0  // «-» en los binarios
             file.removed = Int(parts[1]) ?? 0
             files.append(file)
         }
         return files.isEmpty ? detailed : files
+    }
+
+    /// Git pone entre comillas, con barras como en C, los nombres que llevan comillas o saltos de línea.
+    static func unquoted(_ name: String) -> String {
+        guard name.count >= 2, name.hasPrefix("\""), name.hasSuffix("\"") else { return name }
+        let escapes: [UInt8: UInt8] = [UInt8(ascii: "n"): 10, UInt8(ascii: "t"): 9, UInt8(ascii: "r"): 13,
+                                       UInt8(ascii: "a"): 7, UInt8(ascii: "b"): 8, UInt8(ascii: "f"): 12,
+                                       UInt8(ascii: "v"): 11]
+        var rest = Array(name.utf8.dropFirst().dropLast())[...]
+        var bytes: [UInt8] = []
+        while let byte = rest.popFirst() {
+            guard byte == UInt8(ascii: "\\"), let next = rest.popFirst() else {
+                bytes.append(byte)
+                continue
+            }
+            if let value = UInt8(String(decoding: [next] + rest.prefix(2), as: UTF8.self), radix: 8), rest.count >= 2 {
+                bytes.append(value)
+                rest = rest.dropFirst(2)
+            } else {
+                bytes.append(escapes[next] ?? next)
+            }
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    // MARK: - Privado
+
+    /// «\r\n» es un solo carácter para Swift: sin quitarlo, un archivo de Windows salía entero en una línea.
+    private static func lines(of text: String) -> [Substring] {
+        text.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false)
+    }
+
+    /// El archivo de «diff --git a/x b/x», que puede llevar espacios. En un cambio de nombre manda «rename to».
+    private static func path(inHeader line: String) -> String {
+        let names = line.dropFirst("diff --git ".count)
+        if names.hasSuffix("\""), let second = names.range(of: " \"b/", options: .backwards) {
+            return String(unquoted(String(names[second.lowerBound...].dropFirst())).dropFirst(2))
+        }
+        let half = names.suffix(max(0, names.count - 1) / 2)
+        if half.hasPrefix("b/"), names.hasPrefix("a/" + half.dropFirst(2) + " ") { return String(half.dropFirst(2)) }
+        if let second = names.range(of: " b/", options: .backwards) { return String(names[second.upperBound...]) }
+        return String(names)
     }
 
     private static func append(_ files: inout [DiffFile], _ kind: DiffLine.Kind, _ text: String, _ maxLines: Int) {
@@ -163,25 +221,45 @@ public enum Workspace {
         return nil
     }
 
+    /// Todo lo que aún no está en un commit: lo cambiado, lo preparado con `git add` y los archivos nuevos.
     public static func snapshot(of directory: URL, environment: [String: String] = ProcessInfo.processInfo.environment) async -> GitSnapshot {
         guard let git = git(environment: environment) else {
             var empty = GitSnapshot(branch: nil, files: [])
             empty.gitAvailable = false
             return empty
         }
-        let branch = await capture(git, ["rev-parse", "--abbrev-ref", "HEAD"], in: directory)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        let diff = await capture(git, ["diff", "--no-ext-diff", "--no-textconv", "--no-color"], in: directory,
-                                 limit: diffLimit)
+        guard let place = await place(of: directory, git: git) else { return GitSnapshot(branch: nil, files: []) }
+        async let new = newFiles(git: git, in: place.root, environment: environment)
+        let options = ["--no-ext-diff", "--no-textconv", "--no-color"]
+        let diff = await capture(git, ["-c", "core.quotePath=false", "diff", "--src-prefix=a/", "--dst-prefix=b/"]
+                                 + options + [place.base], in: place.root, limit: diffLimit)
         // La redacción va antes de interpretar el diff: ninguna línea expuesta contiene la clave.
         let clean = Redactor.clean(diff?.text ?? "", environment: environment)
         var files = DiffParser.parse(clean)
         if diff?.truncated == true,
-           let numstat = await capture(git, ["diff", "--numstat", "--no-ext-diff", "--no-textconv", "--no-color"],
-                                       in: directory) {
+           let numstat = await capture(git, ["-c", "core.quotePath=false", "diff", "--numstat", "--no-renames"]
+                                       + options + [place.base], in: place.root) {
             files = DiffParser.merge(numstat: Redactor.clean(numstat, environment: environment), detailed: files)
         }
-        return GitSnapshot(branch: branch?.isEmpty == false ? branch : nil, files: files)
+        files = (files + (await new)).sorted { $0.path < $1.path }
+        for index in files.indices where PrivateFile.matches(files[index].path) {
+            files[index].lines = [DiffLine(id: 0, kind: .meta, text: "No se enseña: puede llevar claves.")]
+        }
+        return GitSnapshot(branch: place.branch, files: files)
+    }
+
+    /// La raíz del repositorio, su rama y con qué se compara; nil fuera de un repositorio.
+    private static func place(of directory: URL, git: String) async -> (root: URL, branch: String, base: String)? {
+        func ask(_ arguments: String...) async -> [String] {
+            (await capture(git, arguments, in: directory) ?? "").split(separator: "\n").map(String.init)
+        }
+        let known = await ask("rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD")
+        if known.count == 2 { return (URL(fileURLWithPath: known[0]), known[1], "HEAD") }
+        // Sin ningún commit todavía no hay HEAD: se compara con una carpeta vacía.
+        guard let root = await ask("rev-parse", "--show-toplevel").first,
+              let branch = await ask("symbolic-ref", "--short", "HEAD").first,
+              let empty = await ask("hash-object", "-t", "tree", "/dev/null").first else { return nil }
+        return (URL(fileURLWithPath: root), branch, empty)
     }
 
     public static func ollamaURL(environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
