@@ -45,6 +45,13 @@ final class PreferencesTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: Preferences.Key.defaultModel))
     }
 
+    func testFinishedTasksNotifyUntilItIsTurnedOff() {
+        let preferences = Preferences(defaults: defaults)
+        XCTAssertTrue(preferences.notifyWhenDone)
+        preferences.notifyWhenDone = false
+        XCTAssertFalse(Preferences(defaults: defaults).notifyWhenDone)
+    }
+
     func testAnUnknownPermissionModeIsIgnored() {
         let preferences = Preferences(defaults: defaults)
         preferences.defaultMode = .plan

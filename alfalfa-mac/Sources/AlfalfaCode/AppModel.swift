@@ -82,6 +82,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var historyError: [String: String] = [:]
     @Published private(set) var summaries: [SessionSummary] = []
     private(set) var loadedSessionList = false
+    /// La sesión del aviso con el que macOS abrió la app; se abre al leer la lista.
+    var noticeToOpen: String?
     @Published private(set) var models: [ModelInfo] = [] { didSet { modelIndex = ModelIndex(models) } }
     private(set) var modelIndex = ModelIndex()
     /// Un modelo elegido cuyo proveedor no tiene clave: la hoja explica cuál falta y la guarda.
@@ -261,6 +263,10 @@ final class AppModel: ObservableObject {
             openedAtLaunch = true
             route = .past(wanted)
         }
+        if let wanted = noticeToOpen {
+            noticeToOpen = nil
+            openFromNotice(wanted)
+        }
         if folder == nil { folder = folderChoices.first }
         watchSessions()
         await refreshNewPanel()
@@ -289,7 +295,6 @@ final class AppModel: ObservableObject {
 
     /// Vigila la carpeta de sesiones del motor: lo que cambia fuera de la app (un encargo lanzado desde la terminal o
     /// un cliente PACAI) se ve sin reabrirla.
-    private let waitingNotifier = WaitingNotifier()
     private var sessionsWatcher: SessionsWatcher?
     private var refreshingSessions = false
     private var touchedSessions: Set<String> = []
@@ -300,7 +305,7 @@ final class AppModel: ObservableObject {
             MainActor.assumeIsolated { self?.sessionsChanged(ids) }
         }
         if watcher.start() { sessionsWatcher = watcher }
-        waitingNotifier.start { [weak self] in self?.waitingSessions ?? [] }
+        AppNotifier.shared.start { [weak self] in self?.waitingSessions ?? [] }
     }
 
     /// Las sesiones que esperan tu respuesta: las de esta app y las que trabajan en otro proceso.

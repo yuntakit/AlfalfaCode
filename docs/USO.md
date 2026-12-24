@@ -357,6 +357,13 @@ Espera: `--sessions --json` añade `te_espera` (`desde`, `proposito`, `motivo` y
 espera una respuesta; su `estado` sigue siendo `running`. La app la enseña como «te espera», también si
 trabaja en otro proceso, y a los dos minutos manda una notificación de macOS con el título de la sesión.
 
+Cerrar y salir de la app: cerrar la ventana con un agente trabajando no lo corta. La app sigue en el Dock, y un clic en su
+icono (o en el aviso que sale al cerrarla) vuelve a abrir la ventana. Salir (⌘Q) sí lo detiene, y antes pregunta. Sin nada
+en marcha, la app se cierra con la ventana.
+
+Aviso al terminar: si estás en otra app, una notificación de macOS dice que un encargo o una cola terminó, falló o necesita
+que lo mires. Al pulsarla se abre su sesión. Sólo lleva el título, y se apaga en Ajustes ▸ General ▸ Avisos.
+
 Quién la lanzó: `--sessions --json` añade `lanzada_por` (`launched_by` en PACAI) a una sesión que abrió otro agente,
 como `"Claude Code"` o `"Codex"`. Se reconoce por las variables que cada uno pone en sus órdenes, y lo que escribes en una
 terminal es siempre tuyo. Un guion puede decir su nombre con `ALFALFA_LANZADA_POR="Copia nocturna"`, y un cliente con una

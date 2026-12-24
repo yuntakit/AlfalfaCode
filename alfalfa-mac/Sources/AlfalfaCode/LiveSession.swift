@@ -117,6 +117,8 @@ final class LiveSession: ObservableObject, Identifiable {
     var parentSessionID: String?
     /// Al terminar cada turno: la app manda la nota a la sesión padre.
     var onTurnFinished: ((Outcome) -> Void)?
+    /// La cola dejó de trabajar: terminó o la pararon.
+    var onQueueStopped: ((TaskQueue) -> Void)?
     /// «Seguir en una sesión nueva»: el motor creó la sesión con el resumen; la app la abre.
     var onContinued: ((String) -> Void)?
     var isDormant: Bool { dormantLauncher != nil }
@@ -244,11 +246,7 @@ final class LiveSession: ObservableObject, Identifiable {
         if case let .session(info) = message, let reported = info.richView, reported != richView {
             process?.send(.richView(richView))
         }
-        if case let .taskQueue(queue) = message,
-           pendingQueueAction.map({ queue.acknowledges($0, previousID: previousQueueID) }) ?? true {
-            pendingQueueAction = nil
-            workingQueue = queue.running
-        }
+        if case let .taskQueue(queue) = message { queueChanged(queue) }
         if case let .codeReview(review) = message { reviewingCode = review.state == "revisando" }
         if case .error = message {
             pendingQueueAction = nil
@@ -293,6 +291,14 @@ final class LiveSession: ObservableObject, Identifiable {
         default:
             break
         }
+    }
+
+    private func queueChanged(_ queue: TaskQueue) {
+        guard pendingQueueAction.map({ queue.acknowledges($0, previousID: previousQueueID) }) ?? true else { return }
+        pendingQueueAction = nil
+        let stopped = workingQueue && !queue.running
+        workingQueue = queue.running
+        if stopped { onQueueStopped?(queue) }
     }
 
     private func exited(code: Int32, stderr: String) {
@@ -667,6 +673,9 @@ final class LiveSession: ObservableObject, Identifiable {
         releaseWhenParked = false
         window.open(timeline.visibleConversation)
     }
+
+    /// Algo que se cortaría al cerrar la app: un turno, una cola o una revisión.
+    var isBusy: Bool { process != nil && (timeline.status.isRunning || reviewingCode || workingQueue) }
 
     /// Hay un proceso vivo esperando órdenes, sin turno ni permiso en curso.
     var isParked: Bool {

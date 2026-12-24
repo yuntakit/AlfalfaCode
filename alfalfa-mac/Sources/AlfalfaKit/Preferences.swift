@@ -27,6 +27,7 @@ public struct Preferences {
         public static let diagnostics = "ajustes.diagnosticos"
         public static let swiftDiagnostics = "ajustes.diagnosticosSwift"
         public static let commitSignature = "ajustes.firmaCommits"
+        public static let notifyWhenDone = "ajustes.avisarAlTerminar"
         public static let section = "ajustes.seccion"
         public static let firstRunGuideSeen = "primerosPasos.vistos"
         public static let browserFirstRunSeen = "ajustes.navegador.primerInicioVisto"
@@ -109,6 +110,12 @@ public struct Preferences {
     public var commitSignature: Bool {
         get { defaults.object(forKey: Key.commitSignature) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: Key.commitSignature) }
+    }
+
+    /// Un aviso de macOS cuando un encargo termina o falla y la app no está delante. Encendido si nunca se tocó.
+    public var notifyWhenDone: Bool {
+        get { defaults.object(forKey: Key.notifyWhenDone) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Key.notifyWhenDone) }
     }
 
     // MARK: - Inicializadores

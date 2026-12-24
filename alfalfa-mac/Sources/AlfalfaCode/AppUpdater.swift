@@ -42,6 +42,8 @@ final class AppUpdater: ObservableObject {
 
     @Published private(set) var state: State = .idle
     @Published var showWindow = false
+    /// La versión nueva ya está lista y la app se cierra para cambiarla: no se vuelve a preguntar.
+    private(set) var restarting = false
     @Published var automatic: Bool { didSet { UserDefaults.standard.set(automatic, forKey: Self.autoKey) } }
     @Published private(set) var lastCheck = UserDefaults.standard.object(forKey: AppUpdater.lastKey) as? Date
 
@@ -250,6 +252,7 @@ final class AppUpdater: ObservableObject {
         process.arguments = ["-c", script]
         process.environment = ["VIEJA": old, "ACTUAL": current.path, "NUEVA": fresh.path]
         try? process.run()
+        restarting = true
         showWindow = false
         UserDefaults.standard.synchronize()
         // Con una hoja abierta macOS puede ignorar la salida: si la app sigue viva a los 3 s, se sale.
@@ -373,6 +376,8 @@ private final class Download: NSObject, URLSessionDownloadDelegate, @unchecked S
 // MARK: - Ventana
 
 struct UpdateWindow: View {
+    /// Lo que se cortaría al reiniciar.
+    var work = UnfinishedWork(tasks: [])
     @EnvironmentObject private var updater: AppUpdater
 
     var body: some View {
@@ -411,6 +416,10 @@ struct UpdateWindow: View {
             buttons { Spacer(); Button("Aceptar") { updater.dismiss() }.keyboardShortcut(.defaultAction) }
         case let .available(release):
             notes(release)
+            if !work.isEmpty {
+                Label("Al reiniciar: " + work.explanation, systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
             buttons {
                 Button("Omitir esta versión") { updater.skip(release) }
                 Spacer()

@@ -25,6 +25,11 @@ extension AppModel {
         session.onTurnFinished = { [weak self, weak session] outcome in
             guard let self, let session else { return }
             self.childFinished(session, outcome)
+            self.notice(turnOf: session, outcome)
+        }
+        session.onQueueStopped = { [weak self, weak session] queue in
+            guard let self, let session else { return }
+            self.notice(queueOf: session, queue)
         }
         // «Seguir en una sesión nueva» (aviso de tarifa): se abre la que sigue con el resumen.
         session.onContinued = { [weak self] id in

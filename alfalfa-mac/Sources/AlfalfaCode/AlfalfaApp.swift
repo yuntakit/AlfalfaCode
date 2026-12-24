@@ -48,9 +48,28 @@ extension AppDelegate: NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         NSApp.applicationIconImage = Self.icon()
+        AppNotifier.shared.listen { [weak self] id in self?.model?.openFromNotice(id) }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Cerrar la ventana no corta a los agentes: si hay alguno trabajando, la app sigue en el Dock y un clic en su
+    /// icono la vuelve a abrir. Sin nada en marcha, se cierra con la ventana.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        MainActor.assumeIsolated {
+            guard let work = model?.unfinishedWork, !work.isEmpty else { return true }
+            AppNotifier.shared.stillWorking(work)
+            return false
+        }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        MainActor.assumeIsolated {
+            // «Instalar y reiniciar» ya lo avisó en su ventana.
+            guard !AppUpdater.shared.restarting, let work = model?.unfinishedWork, !work.isEmpty else {
+                return .terminateNow
+            }
+            return QuitQuestion.confirm(work) ? .terminateNow : .terminateCancel
+        }
+    }
 
     @MainActor func applicationWillTerminate(_ notification: Notification) {
         model?.shutdown()
@@ -95,12 +114,15 @@ struct AlfalfaApp: App {
                 .preferredColorScheme(.dark)
                 .task {
                     delegate.model = model
+                    AppNotifier.shared.windowOpened()
                     await model.reload()
                     offerFirstRunGuide()
                 }
                 .task { await updater.checkIfDue() }
                 .environmentObject(updater)
-                .sheet(isPresented: $updater.showWindow) { UpdateWindow().environmentObject(updater) }
+                .sheet(isPresented: $updater.showWindow) {
+                    UpdateWindow(work: model.unfinishedWork).environmentObject(updater)
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .commands {

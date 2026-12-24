@@ -66,6 +66,14 @@ struct GeneralSettings: View {
                     .toggleStyle(.switch)
                     .accessibilityLabel("Vista enriquecida en las sesiones nuevas")
             }
+            SettingsBlock(title: "Avisos",
+                          detail: "Si estás en otra app, un aviso de macOS cuando un encargo termina o falla. Al "
+                          + "pulsarlo se abre su sesión. El de que un agente lleva dos minutos esperándote sale "
+                          + "siempre.") {
+                Toggle("Avisar al terminar un encargo", isOn: $model.notifyWhenDone)
+                    .toggleStyle(.switch)
+                    .accessibilityLabel("Avisar al terminar un encargo si estás en otra app")
+            }
             SettingsBlock(title: "Mantener el Mac despierto",
                           detail: "Mientras trabaja un agente (con sus subagentes, sus órdenes y la espera de un "
                           + "permiso), el Mac no se duerme por inactividad. La pantalla se apaga igual. Con la tapa "
