@@ -104,6 +104,7 @@ struct BrowserPane: View {
             button("xmark", "Cerrar el navegador (la página sigue abierta)") { browser.isPanelOpen = false }
         }
         .padding(.horizontal, 8).frame(height: 40)
+        .inTitleBar()
     }
 
     private var lockSymbol: String {

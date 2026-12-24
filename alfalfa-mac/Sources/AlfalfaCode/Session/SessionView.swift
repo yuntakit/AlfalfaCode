@@ -281,24 +281,28 @@ struct SessionView: View {
             Text(session.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 .help(TextPreview.line(session.title, limit: 400))
             Spacer()
-            Button { planningQueue = true } label: { Image(systemName: "list.number") }
-                .help("Preparar una cola de encargos").accessibilityLabel("Cola de encargos")
-                .disabled(!session.canSend || session.timeline.status.isRunning || session.reviewingCode
-                    || session.workingQueue || session.timeline.taskQueue.map { !$0.finished } == true)
-            if let notice { Text(notice).font(.system(size: 12)).foregroundStyle(Theme.warning).lineLimit(1) }
-            if session.isDormant { dormantHint(narrow: narrow) }
-            if session.browserBackend == "cuybrowser" {
-                Label("AlfalfaBrowser", systemImage: "globe").font(.caption).foregroundStyle(Theme.secondary)
-                    .help("Chromium se abre en su propia ventana, con un perfil de este proyecto.")
-            } else if session.browserBackend != "off" {
-                BrowserToggle(browser: session.browser, terminals: terminals) { session.openBrowser() }
-            }
-            TerminalToggle(terminals: terminals)
-            Button("Qué hizo el agente", systemImage: "list.bullet.rectangle") { showingBrowserActivity = true }
-                .labelStyle(.iconOnly)
-                .help("Qué hizo el agente: actividad del navegador en esta sesión")
-            folderButton
+            HStack(spacing: 10) { headerButtons(terminals, narrow: narrow) }.inTitleBar()
         }
+    }
+
+    @ViewBuilder private func headerButtons(_ terminals: SessionTerminals, narrow: Bool) -> some View {
+        Button { planningQueue = true } label: { Image(systemName: "list.number") }
+            .help("Preparar una cola de encargos").accessibilityLabel("Cola de encargos")
+            .disabled(!session.canSend || session.timeline.status.isRunning || session.reviewingCode
+                || session.workingQueue || session.timeline.taskQueue.map { !$0.finished } == true)
+        if let notice { Text(notice).font(.system(size: 12)).foregroundStyle(Theme.warning).lineLimit(1) }
+        if session.isDormant { dormantHint(narrow: narrow) }
+        if session.browserBackend == "cuybrowser" {
+            Label("AlfalfaBrowser", systemImage: "globe").font(.caption).foregroundStyle(Theme.secondary)
+                .help("Chromium se abre en su propia ventana, con un perfil de este proyecto.")
+        } else if session.browserBackend != "off" {
+            BrowserToggle(browser: session.browser, terminals: terminals) { session.openBrowser() }
+        }
+        TerminalToggle(terminals: terminals)
+        Button("Qué hizo el agente", systemImage: "list.bullet.rectangle") { showingBrowserActivity = true }
+            .labelStyle(.iconOnly)
+            .help("Qué hizo el agente: actividad del navegador en esta sesión")
+        folderButton
     }
 
     /// Lo que la fila `index` enseña de la sesión.

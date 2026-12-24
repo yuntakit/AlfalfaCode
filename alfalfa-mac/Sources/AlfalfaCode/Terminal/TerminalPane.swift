@@ -49,6 +49,7 @@ struct TerminalPane: View {
             button("xmark", "Cerrar el panel (las terminales siguen abiertas)") { terminals.close() }
         }
         .padding(.horizontal, 10).frame(height: 40)
+        .inTitleBar()
     }
 
     private var resizeHandle: some View {
