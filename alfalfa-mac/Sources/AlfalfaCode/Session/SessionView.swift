@@ -4,6 +4,14 @@ import SwiftUI
 /// Pantalla de sesión: conversación, composición y, a la derecha, el navegador, la terminal o el panel de detalles.
 struct SessionView: View {
 
+    // MARK: - Constantes
+
+    private static let bottomID = "final-de-la-conversacion"
+    private static var hasScrollGeometry: Bool {
+        if #available(macOS 15, *) { return true }
+        return false
+    }
+
     // MARK: - Propiedades
 
     @ObservedObject var session: LiveSession
@@ -126,11 +134,7 @@ struct SessionView: View {
     }
 
     @State private var atBottom = true
-    private static let bottomID = "final-de-la-conversacion"
-    private static var hasScrollGeometry: Bool {
-        if #available(macOS 15, *) { return true }
-        return false
-    }
+    @State private var follow = ConversationFollow()
 
     private var conversation: some View {
         let firstPending = session.timeline.pendingPermissions.first?.id
@@ -174,16 +178,17 @@ struct SessionView: View {
                         LiveActivityRow(activity: .thinking(since: session.timeline.thinkingSince,
                                                          preparing: session.timeline.preparingUndo)).id("pensando")
                     }
-                    // El pie: a dónde va «Ir al final» y, en macOS 14, cómo se sabe si estás abajo.
-                    Color.clear.frame(height: 1).id(Self.bottomID)
+                    // El pie: a dónde va «Ir al final» y, en macOS 14, cómo se sabe si estás abajo. Es el margen de
+                    // abajo entero: así el final de verdad y el de «Ir al final» son el mismo.
+                    Color.clear.frame(height: 33).id(Self.bottomID)
                         .onAppear { if !Self.hasScrollGeometry { atBottom = true } }
                         .onDisappear { if !Self.hasScrollGeometry { atBottom = false } }
                 }
                 .frame(maxWidth: Theme.column, alignment: .leading)
-                .padding(.horizontal, 40).padding(.top, 28).padding(.bottom, 32)
+                .padding(.horizontal, 40).padding(.top, 28)
                 .frame(maxWidth: .infinity)
             }
-            .trackingBottom($atBottom)
+            .followingEnd(follow, atBottom: $atBottom) { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
             .onChange(of: session.timeline.items.count) {
                 // Abierta desde la búsqueda de la barra lateral: al mensaje encontrado, no al final.
                 if scrollToSearch(proxy) { return }
@@ -191,13 +196,16 @@ struct SessionView: View {
                 // Si subiste a leer, te quedas donde estás y aparece «Ir al final».
                 let wrote: Bool
                 if case .user = session.timeline.items.last { wrote = true } else { wrote = false }
-                if AutoScroll.follows(atBottom: atBottom, userJustWrote: wrote) {
+                let there = Self.hasScrollGeometry ? follow.isFollowing : atBottom
+                if AutoScroll.follows(atBottom: there, userJustWrote: wrote) {
+                    follow.follow()
                     withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
                 }
             }
             .overlay(alignment: .bottom) {
                 if !atBottom {
                     Button {
+                        follow.follow()
                         withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
                         atBottom = true
                     } label: {
@@ -216,7 +224,9 @@ struct SessionView: View {
             // Al volver a una sesión ya cargada no cambia `items`: hay que llevarla al final aquí.
             .onAppear { if !scrollToSearch(proxy) { proxy.scrollTo(Self.bottomID, anchor: .bottom) } }
             .onChange(of: session.timeline.compacting) { _, compacting in
-                if compacting { withAnimation { proxy.scrollTo("compactando", anchor: .bottom) } }
+                guard compacting else { return }
+                follow.follow()
+                withAnimation { proxy.scrollTo(Self.bottomID, anchor: .bottom) }
             }
         }
     }
@@ -229,6 +239,7 @@ struct SessionView: View {
         guard let anchor = session.searchAnchor, !session.timeline.items.isEmpty else { return false }
         session.searchAnchor = nil
         guard let id = session.timeline.itemID(matching: anchor) else { return false }
+        follow.stop()
         session.reveal(id)
         DispatchQueue.main.async { withAnimation { proxy.scrollTo(id, anchor: .top) } }
         return true
@@ -329,25 +340,5 @@ struct SessionView: View {
     private func isPermission(_ item: TimelineItem, _ id: String) -> Bool {
         if case let .permission(_, request, _) = item { return request.id == id }
         return false
-    }
-}
-
-
-// MARK: - Seguir el final
-
-private extension View {
-    /// `atBottom`: el final de la conversación está a la vista (con 60 pt de margen). En macOS 15
-    /// lo dice la geometría del scroll; en macOS 14, la marca del pie al aparecer y desaparecer.
-    @ViewBuilder func trackingBottom(_ atBottom: Binding<Bool>) -> some View {
-        if #available(macOS 15, *) {
-            onScrollGeometryChange(for: Bool.self) { geometry in
-                AutoScroll.isAtBottom(offset: geometry.contentOffset.y, visible: geometry.containerSize.height,
-                                      content: geometry.contentSize.height)
-            } action: { _, now in
-                if atBottom.wrappedValue != now { atBottom.wrappedValue = now }
-            }
-        } else {
-            self
-        }
     }
 }

@@ -789,7 +789,9 @@ muestra su solicitud de aprobación y la actualiza en el mismo lugar cuando el
 cliente original responde. Si el cliente declara su nombre en
 `hello.implementation.name`, queda junto a la decisión y el alcance aplicado.
 
-La configuración del turno aparece antes de la inferencia. Los hitos usan los
+La configuración del turno aparece antes de la inferencia. Mientras estés abajo,
+la app baja sola con la respuesta. Si subes a leer se queda quieta, y «Ir al
+final» vuelve a seguirla. Los hitos usan los
 pasos completados en `update_plan`: la explicación puede indicar cómo se
 verificó y el plan señala qué sigue. Una pausa por presupuesto o tokens queda
 en la conversación con el uso, el tope, la estimación si la hay y el paso
