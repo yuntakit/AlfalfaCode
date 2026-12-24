@@ -167,6 +167,8 @@ final class AppModel: ObservableObject {
 
     let launcher: URL?
     let home = FileManager.default.homeDirectoryForCurrentUser
+    /// Es de la app y no de la ventana: cerrar la ventana no la corta.
+    let antigravity = AntigravitySession()
     private static let recentsKey = "recentFolders"
 
     init() {
@@ -306,6 +308,7 @@ final class AppModel: ObservableObject {
         }
         if watcher.start() { sessionsWatcher = watcher }
         AppNotifier.shared.start { [weak self] in self?.waitingSessions ?? [] }
+        antigravity.onTurnEnd = { [weak self] in self?.notice(antigravity: $0) }
     }
 
     /// Las sesiones que esperan tu respuesta: las de esta app y las que trabajan en otro proceso.
@@ -317,7 +320,9 @@ final class AppModel: ObservableObject {
             summary.waiting.map { (id: summary.id, since: Double?.some($0.since),
                                    title: summary.displayTitle ?? "Sesión \(summary.id)") }
         }
-        return own + others
+        let antigravity = antigravity.approvals.isEmpty ? []
+            : [(id: Self.antigravityNotice, since: Double?.none, title: "Antigravity pide permiso")]
+        return own + others + antigravity
     }
 
     private func sessionsChanged(_ ids: Set<String>) {
@@ -795,7 +800,10 @@ final class AppModel: ObservableObject {
         session.restore(Timeline(history: [], wrapUp: nil), launcher: launcher, resumable: resumable)
     }
 
-    func shutdown() { live.forEach { $0.shutdown() } }
+    func shutdown() {
+        live.forEach { $0.shutdown() }
+        antigravity.disconnect()
+    }
 
     /// Al salir de una sesión se cierra su stdin (de inmediato o al terminar el turno): no quedan procesos huérfanos.
     private func releaseParked(leaving old: Route) {

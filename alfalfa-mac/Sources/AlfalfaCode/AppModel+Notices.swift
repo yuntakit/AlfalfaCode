@@ -4,12 +4,18 @@ import AppKit
 /// Lo que sigue en marcha cuando no miras: qué se cortaría al salir, el aviso al terminar y volver desde él.
 extension AppModel {
 
+    // MARK: - Constantes
+
+    /// La «sesión» de los avisos de Antigravity: al pulsarlos se abre su pantalla.
+    static let antigravityNotice = "antigravity"
+
     // MARK: - Propiedades
 
     /// Lo que se cortaría si la app se cerrara ahora.
     var unfinishedWork: UnfinishedWork {
         UnfinishedWork(tasks: live.filter(\.isBusy).map(\.title),
-                       processes: live.reduce(0) { $0 + $1.timeline.liveProcesses.count })
+                       processes: live.reduce(0) { $0 + $1.timeline.liveProcesses.count },
+                       antigravity: antigravity.runningTask)
     }
 
     /// Avisar cuando un encargo termina o falla y la app no está delante.
@@ -33,9 +39,17 @@ extension AppModel {
         notice(FinishNotice(queue: queue, task: session.title), of: session)
     }
 
+    func notice(antigravity outcome: Outcome) {
+        guard notifyWhenDone else { return }
+        FinishNotice(antigravity: outcome, task: antigravity.lastTask)
+            .map { AppNotifier.shared.finished($0, session: Self.antigravityNotice) }
+    }
+
     /// Al pulsar un aviso: su sesión, en la ventana, que puede estar cerrada. Vacío, sólo la ventana.
     func openFromNotice(_ id: String) {
-        if let session = live.first(where: { $0.id.uuidString == id || $0.sessionID == id }) {
+        if id == Self.antigravityNotice {
+            route = .antigravity
+        } else if let session = live.first(where: { $0.id.uuidString == id || $0.sessionID == id }) {
             route = .live(session.id)
         } else if let summary = summaries.first(where: { $0.id == id }) {
             openPast(summary)

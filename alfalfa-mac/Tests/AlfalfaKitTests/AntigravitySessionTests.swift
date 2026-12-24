@@ -42,8 +42,12 @@ final class AntigravitySessionTests: XCTestCase {
         try await wait { session.state == .signInRequired }
         session.signIn()
         try await wait { session.state == .ready }
+        var endings: [Int] = []
+        session.onTurnEnd = { endings.append($0.exitCode) }
+        XCTAssertNil(session.runningTask)
         for action in ["allow", "deny", "cancel"] {
             session.send(action)
+            XCTAssertEqual(session.runningTask, action)
             try await wait { !session.approvals.isEmpty }
             let approval = try XCTUnwrap(session.approvals.first)
             XCTAssertEqual(approval.title, "Test command")
@@ -57,6 +61,8 @@ final class AntigravitySessionTests: XCTestCase {
             XCTAssertTrue(session.approvals.isEmpty)
             XCTAssertEqual(session.entries.last?.text, action == "cancel" ? "Turno cancelado." : "OK " + action)
         }
+        XCTAssertEqual(endings, [0, 0, 130], "cancelado por la persona no es ni terminado ni fallido")
+        XCTAssertNil(session.runningTask)
         XCTAssertEqual(session.usage?.used, 4200)
         XCTAssertEqual(session.usage?.size, 20000)
         XCTAssertFalse(session.entries.contains { $0.text.contains("wrong session") })

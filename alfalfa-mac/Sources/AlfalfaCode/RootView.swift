@@ -4,7 +4,6 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.openSettings) private var openSettings
-    @StateObject private var antigravity = AntigravitySession()
     /// Arrastrando el borde, entre 200 y 420 pt; se recuerda entre aperturas.
     @AppStorage(Preferences.Key.sidebarWidth) private var storedWidth = SidebarWidth.standard
     private var sidebarWidth: Binding<Double> {
@@ -22,7 +21,7 @@ struct RootView: View {
             case .new:
                 NewTaskView()
             case .antigravity:
-                AntigravityView(session: antigravity)
+                AntigravityView(session: model.antigravity)
             case .live, .past:
                 OpenSessionView()
             }
@@ -34,9 +33,6 @@ struct RootView: View {
         .modifier(UpdateAlert())
         .sheet(item: $model.keyRequest) { request in KeySheet(request: request) }
         .onAppear(perform: openSettingsIfRequested)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-            antigravity.disconnect()
-        }
     }
 
     // MARK: - Métodos privados

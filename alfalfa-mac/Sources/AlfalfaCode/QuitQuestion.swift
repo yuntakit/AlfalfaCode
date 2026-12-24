@@ -30,7 +30,7 @@ enum QuitQuestion {
         alert.informativeText = work.explanation
         // Intro y Esc dejan los agentes trabajando; para detenerlos hay que elegirlo.
         let keep = alert.addButton(withTitle: "Seguir trabajando")
-        let quit = alert.addButton(withTitle: work.tasks.isEmpty ? "Salir y cerrar" : "Salir y detener")
+        let quit = alert.addButton(withTitle: work.stopsAgents ? "Salir y detener" : "Salir y cerrar")
         quit.hasDestructiveAction = true
         quit.keyEquivalent = ""
         alert.accessoryView = EscapeKey(presses: keep)

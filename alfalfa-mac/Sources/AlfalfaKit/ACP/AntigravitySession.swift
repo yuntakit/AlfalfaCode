@@ -110,6 +110,13 @@ public final class AntigravitySession: ObservableObject {
         var rejectOnce: String?
     }
 
+    /// Un turno acabó: terminó, falló o lo paró la persona (`interrupted`).
+    public var onTurnEnd: ((Outcome) -> Void)?
+
+    /// Lo que está haciendo ahora: el último encargo, mientras trabaja en él.
+    public var runningTask: String? { state == .running ? lastTask : nil }
+    public var lastTask: String { entries.last { $0.kind == .user }?.text ?? "Antigravity" }
+
     private var process: AlfalfaProcess?
     private var generation = UUID()
     private var connectionTimeout: Task<Void, Never>?
@@ -242,8 +249,14 @@ public final class AntigravitySession: ObservableObject {
     }
 
     private func fail(_ message: String) {
+        let wasRunning = state == .running
         disconnect()
         error = message
+        if wasRunning { ended("failed", 1) }
+    }
+
+    private func ended(_ state: String, _ exitCode: Int) {
+        onTurnEnd?(Outcome(state: state, summary: "", exitCode: exitCode, tokens: 0))
     }
 
     private func request(_ request: Request, method: String, params: [String: Any]) {
@@ -287,9 +300,11 @@ public final class AntigravitySession: ObservableObject {
                 state = .signInRequired
                 if request == .authenticate { error = message }
             } else if request == .prompt {
+                let cancelled = state == .cancelling
                 cancelApprovals()
                 state = .ready
                 error = message
+                if cancelled { ended("interrupted", 130) } else { ended("failed", 1) }
             } else {
                 fail(message + " Si falta autorización, inicia sesión ejecutando agy en Terminal.")
             }
@@ -333,10 +348,10 @@ public final class AntigravitySession: ObservableObject {
             state = .ready
         case .prompt:
             cancelApprovals()
-            if result["stopReason"] as? String == "cancelled" {
-                entries.append(Entry(kind: .notice, text: "Turno cancelado."))
-            }
+            let cancelled = result["stopReason"] as? String == "cancelled"
+            if cancelled { entries.append(Entry(kind: .notice, text: "Turno cancelado.")) }
             state = .ready
+            if cancelled { ended("interrupted", 130) } else { ended("completed", 0) }
         }
     }
 

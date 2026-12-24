@@ -24,6 +24,13 @@ public struct FinishNotice: Equatable, Sendable {
         body = Self.line(task)
     }
 
+    /// Un turno de Antigravity, que no es una sesión de AlfalfaCode. nil si lo paró la persona.
+    public init?(antigravity outcome: Outcome, task: String) {
+        guard outcome.exitCode != 130 else { return nil }
+        title = outcome.exitCode == 0 ? "Antigravity ha terminado" : "Antigravity no ha podido terminar"
+        body = Self.line(task)
+    }
+
     /// Una cola que dejó de trabajar. nil si la paró la persona.
     public init?(queue: TaskQueue, task: String) {
         guard queue.state == "completada" else { return nil }
@@ -37,9 +44,10 @@ public struct FinishNotice: Equatable, Sendable {
     public init?(windowClosedWith work: UnfinishedWork) {
         guard !work.isEmpty else { return nil }
         title = "AlfalfaCode sigue trabajando"
-        body = work.tasks.count == 1 ? "«\(TextPreview.line(work.tasks[0], limit: 80))» sigue en marcha."
-            : work.tasks.isEmpty ? "Hay procesos abiertos en segundo plano."
-            : "\(work.tasks.count) encargos siguen en marcha."
+        let running = work.tasks + [work.antigravity].compactMap { $0 }
+        body = running.count == 1 ? "«\(TextPreview.line(running[0], limit: 80))» sigue en marcha."
+            : running.isEmpty ? "Hay procesos abiertos en segundo plano."
+            : "\(running.count) encargos siguen en marcha."
     }
 
     // MARK: - Métodos privados
