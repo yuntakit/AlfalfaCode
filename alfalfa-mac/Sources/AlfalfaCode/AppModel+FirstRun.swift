@@ -23,7 +23,7 @@ extension AppModel {
         firstRun = nil
     }
 
-    /// Conecta OpenRouter en el navegador (OAuth): la clave va al Llavero sin pegarla. Con
+    /// Conecta OpenRouter en el navegador (OAuth): la clave se guarda cifrada sin pegarla. Con
     /// `onlyKey` (la hoja de la clave) no cambia el proveedor ni el modelo por defecto; si no,
     /// y no había ningún proveedor, queda elegido su gratis recomendado. Devuelve ese modelo,
     /// "" si se conectó sin elegir modelo, o nil si no se conectó.

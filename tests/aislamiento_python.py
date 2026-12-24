@@ -6,6 +6,7 @@ El import hook sólo sustituye el almacén cuando un hijo importa llavero.
 import importlib.abc
 import importlib.machinery
 import os
+import pwd
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,14 @@ class _LlaveroSimulado(importlib.abc.MetaPathFinder):
         return spec
 
 
+def llavero_de_prueba(entorno):
+    """¿Lleva la orden un HOME temporal con su propio Llavero? Con él, `security` no llega al del usuario."""
+    hogar = (os.environ if entorno is None else entorno).get('HOME')
+    if not hogar or Path(hogar).resolve() == Path(pwd.getpwuid(os.getuid()).pw_dir).resolve():
+        return False
+    return Path(hogar, 'Library', 'Keychains', 'login.keychain-db').is_file()
+
+
 def instalar(directorio, *, hijo=True):
     if getattr(subprocess, '_alfalfa_aislamiento', False):
         return
@@ -56,7 +65,7 @@ def instalar(directorio, *, hijo=True):
         inicio = lista.index('--') + 1 if lista and Path(os.fsdecode(lista[0])).name == 'sandbox-exec' \
             and '--' in lista else 0
         nombre = Path(os.fsdecode(lista[inicio])).name if lista and lista[inicio] is not None else ''
-        if nombre == 'security':
+        if nombre == 'security' and not llavero_de_prueba(kwargs.get('env')):
             raise AssertionError('Las pruebas no pueden ejecutar security contra el Llavero real.')
         # Bootstrap en argv, también con -I/-E/-S. No se amplía el entorno mínimo de MCP.
         python = lista[inicio:]

@@ -19,7 +19,7 @@ alfalfa --set-url ollama https://ollama.com
 alfalfa --default-provider openai
 ```
 
-Las claves van al Llavero de macOS (servicio `AlfalfaCode`), nunca a un archivo.
+Las claves se guardan cifradas (ver [Dónde se guardan las claves](#dónde-se-guardan-las-claves)).
 También valen las variables estándar `OLLAMA_API_KEY`, `OPENAI_API_KEY` y
 `ANTHROPIC_API_KEY`, y
 `ALFALFA_OLLAMA_URL` (por defecto `http://127.0.0.1:11434`). Lo que no es
@@ -30,6 +30,32 @@ qué falta. Guarda la clave, elige otro con `--default-provider` o indica el mod
 con `--model`.
 La app de Mac lo configura todo en AlfalfaCode ▸ Ajustes… (⌘,) ▸ Proveedores, que
 también abre «Proveedores…» en el selector de modelo.
+
+## Dónde se guardan las claves
+
+En macOS hacen falta dos mitades para leer una clave, y la app y la terminal comparten las dos:
+
+- las claves, cifradas, en `~/Library/Application Support/AlfalfaCode/alfalfacode-claves.key`;
+- la llave que las abre, en el Llavero (servicio `AlfalfaCode llave`).
+
+Las órdenes del agente corren en el sandbox, que no les deja leer ni cambiar ese archivo.
+Tampoco pueden las de una sesión con [Claude Code](claude-code.md), ni las herramientas que
+leen archivos. Una orden **fuera del sandbox**, porque la apruebas así o por el modo Omitir
+permisos, tiene tus mismos permisos y sí podría.
+
+- **Al actualizar**, las claves que ya tenías en el Llavero (servicio `AlfalfaCode`) pasan solas al
+  archivo al abrir la primera sesión, y se borran de donde estaban. Si no se puede (el disco está
+  lleno o el Llavero, bloqueado), siguen valiendo donde están y se vuelve a intentar.
+- **Actualiza la app y la terminal a la vez** ([cómo](actualizar.md)). Una versión anterior ya no ve
+  las claves y, si tenías conectado ChatGPT, tampoco lista los modelos. Si con ella guardas otra
+  clave para un proveedor que ya tenía una, la versión nueva la descarta y sigue con la que había.
+- **Si pierdes el archivo o la llave**, guarda otra vez cada clave con `--save-key` o en Ajustes,
+  conecta de nuevo ChatGPT con `--connect chatgpt` y activa el código de cortesía con
+  `--activate-code`.
+- **En otro Mac**, el archivo solo no sirve: hace falta también la llave de tu Llavero.
+
+En Linux no hay Llavero y las claves van en
+[variables de entorno](../USO.md#linux-claves).
 
 ## Claude (Anthropic)
 
@@ -91,8 +117,8 @@ OpenAI si la configuras aparte. Ese uso se factura por API.
 
 La cuenta activa se muestra en el panel del proveedor. Para cambiar de cuenta
 o de espacio de trabajo, desconecta primero el actual. AlfalfaCode guarda los
-tokens cifrados en su carpeta de datos y protege la clave de cifrado en el
-Llavero de macOS. El modo requiere el flujo de uso del plan abierto por OpenAI
+tokens cifrados en su carpeta de datos, y la clave que los abre, con las de los
+demás proveedores. El modo requiere el flujo de uso del plan abierto por OpenAI
 y está sujeto a [sus límites actuales](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations).
 
 ## Todos los modelos con tu clave (OpenAI y Anthropic)
@@ -148,7 +174,7 @@ formato de OpenAI funcionan con tu clave y la URL del catálogo.
   En la app, en Ajustes ▸ Proveedores. Si eliges en el selector un modelo cuyo
   proveedor no tiene clave, AlfalfaCode te dice cuál falta (la variable del
   catálogo, como `OPENROUTER_API_KEY`) y dónde conseguirla, y la guarda ahí mismo.
-- La clave va al Llavero y queda atada a la URL que había al guardarla. Si el
+- La clave se guarda cifrada y queda atada a la URL que había al guardarla. Si el
   catálogo cambiara luego esa URL, la clave no la sigue.
 - Sólo OpenRouter y OpenCode Zen leen también su variable estándar
   (`OPENROUTER_API_KEY`, `OPENCODE_API_KEY`). De los demás no se lee ninguna

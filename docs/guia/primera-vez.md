@@ -21,7 +21,7 @@ la clave de OpenRouter. Esto es lo que pasa:
    autorizas AlfalfaCode (OAuth con PKCE).
 2. La vuelta llega a un servidor efímero en `localhost`. Sólo acepta la que trae
    el `state` correcto, y cualquier otra no corta la espera.
-3. La clave pasa al Llavero sin que la veas.
+3. La clave se guarda cifrada sin que la veas.
 4. Si no había ningún proveedor, queda como modelo por defecto un gratis probado
    con herramientas: Nemotron 3.5 Super VL. Lo eliges tú, después de ver el aviso
    de datos.

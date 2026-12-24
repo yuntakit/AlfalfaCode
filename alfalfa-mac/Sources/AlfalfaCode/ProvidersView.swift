@@ -62,7 +62,7 @@ struct ModelMenuItems: View {
 
 /// Ajustes ▸ Proveedores: Ollama con su URL y su clave, OpenAI, Anthropic y los compatibles con OpenAI
 /// (OpenRouter, OpenCode Zen…) con la del usuario, el servicio Alfalfa y el proveedor por defecto.
-/// Las claves van al Llavero a través de `alfalfa`; la app no las guarda ni las vuelve a enseñar.
+/// Las claves las guarda `alfalfa`, cifradas; la app no las vuelve a enseñar.
 struct ProvidersView: View {
     private struct ImageCodexSettings: Equatable {
         var model = ""
@@ -353,7 +353,7 @@ struct ProvidersView: View {
                         await run {
                             if await model.saveKey(key.wrappedValue, for: provider.id) {
                                 compatibleKeys[provider.id] = ""
-                                notice = "Clave guardada en el Llavero."
+                                notice = "Clave guardada y cifrada."
                             }
                         }
                     }
@@ -414,7 +414,7 @@ struct ProvidersView: View {
             if ollamaURL != current, await model.setURL(ollamaURL, for: "ollama") { notice = "URL guardada." }
             if !ollamaKey.isEmpty, await model.saveKey(ollamaKey, for: "ollama") {
                 ollamaKey = ""
-                notice = "Clave guardada en el Llavero."
+                notice = "Clave guardada y cifrada."
             }
         }
     }
@@ -433,7 +433,7 @@ struct ProvidersView: View {
         await run {
             if await model.saveKey(anthropicKey, for: "anthropic") {
                 anthropicKey = ""
-                notice = "Clave guardada en el Llavero."
+                notice = "Clave guardada y cifrada."
             }
         }
     }
@@ -442,7 +442,7 @@ struct ProvidersView: View {
         await run {
             if await model.saveKey(openAIKey, for: "openai") {
                 openAIKey = ""
-                notice = "Clave guardada en el Llavero."
+                notice = "Clave guardada y cifrada."
             }
         }
     }

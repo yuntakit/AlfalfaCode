@@ -68,7 +68,7 @@ extension AppModel {
         }
     }
 
-    /// Guarda la clave de la hoja en el Llavero y, si se pudo, aplica el modelo elegido.
+    /// Guarda la clave de la hoja y, si se pudo, aplica el modelo elegido.
     func saveKey(for request: KeyRequest, secret: String) async -> Bool {
         guard await saveKey(secret, for: request.model.provider) else { return false }
         request.apply(request.model.name)

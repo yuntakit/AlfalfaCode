@@ -396,7 +396,7 @@ para que lo vea cualquier cliente; sin tope, avisa cada 10 millones. El turno te
 El cierre también lleva `cache` si la hay.
 
 Proveedores (las claves y el código se leen por la entrada estándar, nunca en los
-argumentos):
+argumentos, y en macOS se [guardan cifrados](guia/proveedores.md#dónde-se-guardan-las-claves)):
 
 ```sh
 alfalfa --providers --json
@@ -419,7 +419,7 @@ Mac), `--first-run` da los gratis con los que empezar. `--connect openrouter` ha
 el OAuth de OpenRouter en el navegador:
 
 1. Emite `conectando` con la URL que abrió, por si el navegador no se abre.
-2. Al autorizar, guarda la clave en el Llavero sin emitirla.
+2. Al autorizar, guarda la clave cifrada, sin emitirla.
 3. Sólo si no había ningún proveedor (la bienvenida), deja OpenRouter por defecto con
    su gratis recomendado. Si ya había uno, o con `--key-only` (la hoja de la clave
    de la app), no cambia ni el proveedor ni el modelo por defecto, y `modelo` va `null`.
@@ -486,7 +486,7 @@ y Ollama iniciado con un modelo que declare herramientas y contexto de al menos
 8192 tokens. Los modelos Cloud requieren iniciar sesión con el flujo oficial de
 Ollama y disponer de acceso. No instala componentes. Lee `ALFALFA_OLLAMA_URL`
 (por defecto `http://127.0.0.1:11434`) y `OLLAMA_API_KEY`, si el servicio la
-requiere, o la clave guardada en el Llavero con `--save-key ollama`. Con un modelo con visión, `inspect_image`
+requiere, o la clave guardada con `--save-key ollama`. Con un modelo con visión, `inspect_image`
 mira las imágenes con el mismo modelo.
 
 `web_search` y `read_web` buscan y leen la web con la librería
@@ -904,6 +904,8 @@ y por tanto `alfalfa`, `alfalfa --stdio` y Alfalfa Mac por igual. Los agentes de
 un integrador que use `NativeRuntime` directamente no la usan. Cada orden corre en el sandbox Seatbelt: escribe sólo en la
 carpeta de trabajo, `$TMPDIR` y `/private/tmp`, `.git` es de solo lectura y sólo
 sale a internet por el proxy de dominios (ver «Red por dominio»).
+Lee lo que lees tú, menos el archivo donde AlfalfaCode guarda cifradas
+[las claves de los proveedores](guia/proveedores.md#dónde-se-guardan-las-claves).
 Los temporales del agente van a una carpeta privada de la sesión fuera del proyecto,
 `$TMPDIR/alfalfa-tmp-<sesión>`, donde también escriben `write_file`, `edit_file` y
 `apply_patch`; lo que hay ahí no cuenta como cambio. Se borra (sin pasar por la Papelera)

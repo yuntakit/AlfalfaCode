@@ -240,6 +240,16 @@ def secretos():
     return sorted({v for v in valores if v}, key=len, reverse=True)
 
 
+def mudar_claves_de_antes():
+    """Antes de que el agente ejecute nada: que no quede en el Llavero ninguna clave de una versión anterior."""
+    from . import llavero
+    if llavero.quedan_de_antes():
+        # Algo impide recorrerlas, como una contraseña ajena con el mismo nombre: una a una, las que conocemos.
+        from .chatgpt import _cuenta
+        for cuenta in (*llavero.CUENTAS, *_compatibles_para_secretos(), _cuenta()):
+            llavero.leer(cuenta)
+
+
 def _compatibles_para_secretos():
     from .compatible import CONOCIDOS
     try:
@@ -262,9 +272,9 @@ def listar_modelos():
     modelos, fallos = [], {}
     vistos = set()
     for proveedor in disponibles():
-        if not proveedor.configurado():
-            continue
         try:
+            if not proveedor.configurado():
+                continue
             filas = proveedor.modelos()
         except Exception:
             fallos[proveedor.id] = 'No se pudo consultar ' + proveedor.nombre + '.'

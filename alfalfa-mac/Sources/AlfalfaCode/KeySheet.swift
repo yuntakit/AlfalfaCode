@@ -2,7 +2,7 @@ import AlfalfaKit
 import SwiftUI
 
 /// Hoja que sale al elegir un modelo cuyo proveedor no tiene clave: cuál falta, dónde se
-/// consigue y un campo para guardarla en el Llavero (a través de `alfalfa`, nunca en la app).
+/// consigue y un campo para guardarla (a través de `alfalfa`, nunca en la app).
 struct KeySheet: View {
     @EnvironmentObject private var model: AppModel
     let request: KeyRequest
@@ -13,7 +13,7 @@ struct KeySheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Falta la clave de \(providerName)").font(.system(size: 15, weight: .semibold))
             Text("Para usar \(request.model.label) hace falta tu clave de \(providerName) "
-                 + "(\(request.missing.variable)). Se guarda en el Llavero de este Mac.")
+                 + "(\(request.missing.variable)). Se guarda cifrada en este Mac.")
                 .font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if let page = request.missing.url, let url = URL(string: page) {

@@ -175,7 +175,7 @@ def orden(args, entrada=None):
                 configuracion.cambiar(proveedor, 'url', url)
                 configuracion.cambiar(proveedor, 'guardada', True)
             _salida({'tipo': 'proveedores', **estado()}, como_json,
-                    'Clave de ' + proveedor + ' guardada en el Llavero.')
+                    'Clave de ' + proveedor + ' guardada y cifrada.')
         elif getattr(args, 'desconectar', None):
             from .chatgpt import desconectar
             confirmada = desconectar()
@@ -193,7 +193,7 @@ def orden(args, entrada=None):
             if proveedor not in CON_CLAVE + ('alfalfa',):
                 configuracion.cambiar(proveedor, 'guardada', None)
             _salida({'tipo': 'proveedores', **estado()}, como_json,
-                    'Clave de ' + proveedor + ' borrada del Llavero.')
+                    'Clave de ' + proveedor + ' borrada.')
         elif args.proveedor_por_defecto:
             configuracion.cambiar(None, 'por_defecto', args.proveedor_por_defecto)
             _salida({'tipo': 'proveedores', **estado()}, como_json,
@@ -252,7 +252,7 @@ def _texto_conectado(hecho):
     if hecho.get('proveedor') == 'chatgpt':
         return ('Plan de ChatGPT conectado. Elige un modelo en el selector o usa '
                 '`alfalfa --models` y luego `--model chatgpt/<modelo>`.')
-    texto = 'OpenRouter conectado; la clave quedó en el Llavero.'
+    texto = 'OpenRouter conectado; la clave quedó guardada y cifrada.'
     if hecho.get('modelo'):
         from .. import catalogo
         texto += (' Modelo por defecto: ' + hecho['modelo'] + ' (' + catalogo.AVISO_GRATIS.lower() + ').'
@@ -331,10 +331,10 @@ def argumentos(grupo):
     grupo.add_argument('--providers', '--proveedores', dest='proveedores',
                        action='store_true', help='Estado de los proveedores (sin secretos)')
     grupo.add_argument('--save-key', '--guardar-clave', dest='guardar_clave', metavar='PROVIDER',
-                       help='Guardar en el Llavero la clave que llega por la entrada estándar (ollama, openai, '
+                       help='Guardar cifrada la clave que llega por la entrada estándar (ollama, openai, '
                             'anthropic o un compatible con OpenAI del catálogo, como openrouter u opencode)')
     grupo.add_argument('--delete-key', '--borrar-clave', dest='borrar_clave', metavar='PROVIDER',
-                       help='Borrar del Llavero una clave o el código de cortesía')
+                       help='Borrar una clave o el código de cortesía')
     grupo.add_argument('--default-provider', '--proveedor-por-defecto', dest='proveedor_por_defecto',
                        metavar='PROVIDER',
                        help='Proveedor por defecto: ' + ', '.join(PREFIJOS) + ' o un compatible del catálogo')

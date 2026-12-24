@@ -103,6 +103,45 @@ def test_renueva_y_revoca_sin_volver_a_usar_la_credencial_anterior(almacen, monk
     assert chatgpt._archivo().stat().st_mode & 0o777 == 0o600
 
 
+@pytest.fixture
+def conexion_sin_clave(almacen):
+    """Conectado, pero sin la clave que cifra los tokens: un Llavero nuevo, o el archivo de claves borrado."""
+    chatgpt._guardar(chatgpt._tokens(tokens()) | {'client_id': CLIENTE, 'host': 'host', 'vence': 0})
+    llavero._almacen.clear()
+    with pytest.raises(ErrorAlConectar, match='alfalfa --connect chatgpt'):
+        chatgpt.acceso()
+
+
+def test_sin_su_clave_se_puede_conectar_otra_vez(conexion_sin_clave):
+    def abrir(_):
+        raise ErrorAlConectar('llegó al navegador')
+
+    with pytest.raises(ErrorAlConectar, match='llegó al navegador'):
+        chatgpt.conectar(abrir=abrir)
+    assert not chatgpt.ChatGPT().configurado()
+
+
+def test_sin_su_clave_se_puede_desconectar(conexion_sin_clave):
+    assert chatgpt.desconectar() is False  # lo que habría que revocar no se puede leer: se avisa
+    assert not chatgpt.ChatGPT().configurado() and not chatgpt._archivo().exists()
+
+
+def test_sin_su_clave_los_demas_proveedores_siguen_en_la_lista(conexion_sin_clave, monkeypatch):
+    class Otro:
+        id, nombre = 'otro', 'Otro'
+
+        def configurado(self):
+            return True
+
+        def modelos(self):
+            return [{'name': 'otro/modelo'}]
+
+    monkeypatch.setattr(proveedores, 'disponibles', lambda: [chatgpt.ChatGPT(), Otro()])
+    modelos, fallos = proveedores.listar_modelos()
+    assert 'otro/modelo' in [m['name'] for m in modelos]
+    assert fallos == {'chatgpt': 'No se pudo consultar Plan de ChatGPT.'}
+
+
 @pytest.mark.parametrize('evento, estado', [
     ({'type': 'response.completed', 'response': {'status': 'completed', 'output': [
         {'type': 'function_call', 'name': 'read_file', 'arguments': '{"path":"README.md"}', 'call_id': 'call_1'}]}},

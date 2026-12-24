@@ -74,7 +74,7 @@ formato de OpenAI funcionan con tu clave y la URL del catálogo.
   En la app, en Ajustes ▸ Proveedores. Si eliges en el selector un modelo cuyo
   proveedor no tiene clave, AlfalfaCode te dice cuál falta (la variable del
   catálogo, como `OPENROUTER_API_KEY`) y dónde conseguirla, y la guarda ahí mismo.
-- La clave va al Llavero y queda atada a la URL que había al guardarla. Si el
+- La clave se guarda cifrada y queda atada a la URL que había al guardarla. Si el
   catálogo cambiara luego esa URL, la clave no la sigue.
 - Sólo OpenRouter y OpenCode Zen leen también su variable estándar
   (`OPENROUTER_API_KEY`, `OPENCODE_API_KEY`). De los demás no se lee ninguna

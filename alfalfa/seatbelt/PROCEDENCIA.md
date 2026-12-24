@@ -57,6 +57,8 @@ Modificado para AlfalfaCode en noviembre de 2026:
    Como Seatbelt protege rutas, se comprueban los metadatos del hogar antes de construir
    la política: si ya contiene archivos con enlaces duros, no se puede iniciar el sandbox.
    Las herramientas tampoco abren archivos con enlaces duros ni recorren el hogar.
+8. El archivo con las claves de los proveedores (`alfalfacode-claves.key`) no se puede leer
+   con ninguna de las tres variantes, y su carpeta se protege como el hogar.
 
 ## Política on-request
 

@@ -398,7 +398,7 @@ final class AppModel: ObservableObject {
         _ = await providerCommand(["--proveedores", "--json"])
     }
 
-    /// Guarda una clave en el Llavero a través de `alfalfa`: va por stdin, nunca en los argumentos.
+    /// Guarda una clave, cifrada, a través de `alfalfa`: va por stdin, nunca en los argumentos.
     func saveKey(_ secret: String, for provider: String) async -> Bool {
         let clean = secret.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return false }
@@ -425,7 +425,7 @@ final class AppModel: ObservableObject {
         return ok
     }
 
-    /// Ata el código de cortesía a este Mac (clave en el Secure Enclave) y lo guarda en el Llavero.
+    /// Ata el código de cortesía a este Mac (clave en el Secure Enclave) y lo guarda cifrado.
     func activate(code: String, url: String) async -> Bool {
         let clean = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, let launcher else { return false }

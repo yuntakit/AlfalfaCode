@@ -27,11 +27,13 @@ from pathlib import Path
 #   (src/credentials/, el .npmrc del repo), y además dejarían de listarse.
 # Por eso son dos listas, las dos definidas aquí y con el núcleo en común.
 NUCLEO_SECRETO = frozenset({'.ssh', '.aws', '.gnupg', '.env'})
+# Las claves de los proveedores, cifradas (más abajo).
+ARCHIVO_DE_CLAVES = 'alfalfacode-claves.key'
 # WebKit, Cookies y HTTPStorages guardan sesiones web: la de ollama.com que la app de
 # Mac abre en su vista interna vive en ~/Library/WebKit/<app>/WebsiteDataStore/.
 SENSIBLES = ('.ssh', '.aws', '.gnupg', '.kube', '.docker', 'Keychains', '.netrc', '.npmrc',
              '.pypirc', 'id_rsa', 'id_ed25519', '.env', 'credentials', 'secrets', '.git-credentials',
-             'WebKit', 'Cookies', 'HTTPStorages')
+             'WebKit', 'Cookies', 'HTTPStorages', ARCHIVO_DE_CLAVES)
 
 # El núcleo está en las dos (lo comprueba tests/test_permisos_rutas.py).
 PRIVADOS_DEL_ESPACIO = NUCLEO_SECRETO | {'.git', '.DS_Store'}
@@ -130,6 +132,31 @@ def lecturas_concedibles(carpetas):
     (p. ej. ~/Library) no vuelve a llegar a Claude.
     """
     return [d for d in carpetas or [] if isinstance(d, str) and d.startswith('/') and not expone_sesiones(d)]
+
+
+# ---------------------------------------------------------------------------
+# Las claves de los proveedores
+
+# En macOS van cifradas en un archivo (proveedores/llavero.py). La llave que lo abre está en el
+# Llavero, al que las órdenes del sandbox sí llegan porque `gh` y `git` lo necesitan: el archivo es
+# la mitad que ningún agente puede leer. El sandbox lo reconoce por el nombre (seatbelt/), así que
+# vale también para su cerrojo, sus temporales y una copia que esté en otra carpeta.
+
+def carpeta_de_claves():
+    """No depende de $ALFALFA_HOME: el Llavero tampoco, y las claves valen para todos los hogares."""
+    return Path.home() / 'Library' / 'Application Support' / 'AlfalfaCode'
+
+
+def archivo_de_claves():
+    return carpeta_de_claves() / ARCHIVO_DE_CLAVES
+
+
+def es_archivo_de_claves(ruta):
+    """¿Lleva `ruta` a ese archivo? Se compara el archivo y no el nombre, por si llega por un enlace."""
+    try:
+        return os.path.samefile(ruta, archivo_de_claves())
+    except OSError:
+        return False
 
 
 # ---------------------------------------------------------------------------

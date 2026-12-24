@@ -18,6 +18,8 @@ import shlex
 import stat
 from pathlib import Path
 
+from .rutas import es_archivo_de_claves
+
 INTERPRETES = re.compile(r'^(sh|bash|zsh|dash|ksh|fish|python(\d+(\.\d+)*)?|node|ruby|perl|osascript|php|lua|tclsh)$')
 # Opciones de esos intérpretes que se llevan el argumento siguiente.
 CON_VALOR = {'-o', '+o', '-O', '+O', '-W', '-X', '-r', '--require', '-I', '-l', '--rcfile', '--init-file', '--import'}
@@ -118,6 +120,9 @@ def leer(argv, cwd):
         return None if ruta is None else {
             'ruta': str(ruta), 'error': 'lo ejecuta una línea de shell compuesta; lanza el script directamente para '
                                         'poder aprobar su contenido'}
+    if es_archivo_de_claves(ruta):
+        # Ni a la tarjeta ni a la copia que se guarda al aprobarlo, que las órdenes del agente pueden leer.
+        return {'ruta': str(ruta), 'error': 'es el archivo con las claves de los proveedores'}
     try:
         with open(ruta, 'rb') as archivo:
             datos = archivo.read(MAX_LEIDO + 1)

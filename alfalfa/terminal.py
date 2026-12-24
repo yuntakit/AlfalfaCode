@@ -1068,6 +1068,7 @@ class TerminalManager:
     def runtime(self, *, vincular_mcp=True):
         from .delegacion import ejecutable, ejecutable_copilot
 
+        proveedores.mudar_claves_de_antes()
         motor = NativeRuntime
         if es_de_claude_code(self.task.get('model')):
             from .claude_code import ClaudeCodeRuntime as motor

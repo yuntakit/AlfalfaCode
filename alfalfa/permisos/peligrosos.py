@@ -35,7 +35,7 @@ Diferencias intencionales con Codex (más conservadoras: sólo añaden preguntas
   (`\\rm -rf x` es `rm -rf x`), y `function NOMBRE { … }` analiza el cuerpo;
   Codex trata ambas palabras como no literales y las omite.
 - `security` (la orden del Llavero de macOS) siempre pregunta: con ella se
-  leerían las claves de los proveedores que AlfalfaCode guarda allí.
+  leen las contraseñas de otros programas, como la de `gh`.
 - Heredocs: el cuerpo es la entrada de la orden, no otra orden. Se salta,
   salvo que la orden sea una shell (entonces es su guion y se analiza) o el
   cuerpo sin comillas lleve `$(…)` o `` `…` `` (no se sabe analizar).
@@ -138,7 +138,7 @@ def _match_for_exec(command, depth, sandbox=None):
     if cmd0 == 'sudo':
         return SUDO
     if cmd0 == 'security':
-        # Lee el Llavero, donde están las claves de los proveedores de AlfalfaCode.
+        # Lee el Llavero, donde otros programas guardan sus contraseñas.
         return OTHER
     if cmd0 == 'env':
         return _match_for_env(command, depth, sandbox)

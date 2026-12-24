@@ -27,6 +27,8 @@ Adaptaciones respecto a Codex, todas en este módulo (los .sbpl son copia exacta
   política nombra el destino real, que es lo que Seatbelt compara.
 - El hogar del entorno y el de la sesión siguen de solo lectura dentro de una raíz
   escribible. Se anclan sus antecesores y se rechazan los hardlinks preexistentes.
+- El archivo con las claves de los proveedores (permisos/rutas.py) no se lee, y su
+  carpeta queda protegida como el hogar.
 - Sin proxy gestionado ni sockets Unix: la red queda cerrada salvo la
   variante explícita `network=True`, que equivale a la red completa de Codex.
 """
@@ -41,6 +43,7 @@ import unicodedata
 from collections import deque
 from pathlib import Path
 
+from ..permisos.rutas import ARCHIVO_DE_CLAVES, carpeta_de_claves
 from ..procesos import comunicar
 
 # Como Codex: sólo el de /usr/bin, nunca el que aparezca antes en PATH.
@@ -179,8 +182,9 @@ def hogar_por_defecto():
 
 
 def hogares_protegidos(rutas=()):
+    claves = [carpeta_de_claves()] if sys.platform == 'darwin' else []
     return tuple(dict.fromkeys([hogar_por_defecto()] + [
-        os.path.realpath(os.path.expanduser(str(p))) for p in rutas if p is not None]))
+        os.path.realpath(os.path.expanduser(str(p))) for p in (*claves, *rutas) if p is not None]))
 
 
 def ruta_comparable(ruta):
@@ -519,6 +523,10 @@ class SeatbeltSandbox:
             params.append((key, hogar))
             sections.append('(deny file-write* (subpath (param "' + key + '")) '
                             + _filtro_hogar(hogar) + ')')
+        # Todo el disco se lee menos las claves de los proveedores: su llave está en el Llavero, y ahí las
+        # órdenes sí llegan. Por el nombre, para que valga con cualquier ruta que lleve al archivo.
+        sections.append('(deny file-read-data (regex '
+                        + _policy_regex('/' + _sin_mayusculas(ARCHIVO_DE_CLAVES)) + '))')
         sections.append('(deny system-fcntl (fcntl-command 80 110))')
         return '\n'.join(sections), params
 

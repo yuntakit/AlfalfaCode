@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 from pathlib import Path
 from uuid import uuid4
 
 from ..permisos import modos
 from ..permisos.bajo_demanda import FORCED_RM, PELIGROSO, RED, REGLA_USUARIO, SALIR, _borrado_local
 from ..permisos.peligrosos import dangerous_command_match
+from ..permisos.rutas import carpeta_de_claves
 from .herramientas import CONTROLADAS, ORDEN, RETIRADAS, ordenes_escondidas, traducir
 from .puente import activo, nombre_propio
 
@@ -23,10 +25,17 @@ RED_DEL_SANDBOX = 'SandboxNetworkAccess'
 
 def ajustes_de(modo):
     """`--settings` de la CLI. `ask` gana a cualquier `allow` que el usuario tenga en Claude Code."""
-    return {'permissions': {'ask': list(CONTROLADAS)},
-            'sandbox': {'enabled': modo != modos.OMITIR, 'autoAllowBashIfSandboxed': False,
-                        # Sin sandbox no se ejecuta «por si acaso»: la CLI falla y lo dice.
-                        'failIfUnavailable': modo != modos.OMITIR}}
+    ajustes = {'permissions': {'ask': list(CONTROLADAS)},
+               'sandbox': {'enabled': modo != modos.OMITIR, 'autoAllowBashIfSandboxed': False,
+                           # Sin sandbox no se ejecuta «por si acaso»: la CLI falla y lo dice.
+                           'failIfUnavailable': modo != modos.OMITIR}}
+    if sys.platform == 'darwin':
+        # Como en nuestro sandbox: las claves de los proveedores no se leen. En las reglas, una ruta
+        # absoluta empieza por dos barras.
+        claves = str(carpeta_de_claves())
+        ajustes['permissions']['deny'] = [f'Read(/{claves}/**)', f'Edit(/{claves}/**)']
+        ajustes['sandbox']['filesystem'] = {'denyRead': [claves], 'denyWrite': [claves]}
+    return ajustes
 
 
 # Lo que se le quita a Claude Code cuando la sesión, el modo o el tipo de subagente quitan lo nuestro.

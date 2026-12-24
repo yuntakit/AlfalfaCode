@@ -32,7 +32,8 @@ Cada orden y cada edición pasa por AlfalfaCode, aunque los ajustes de Claude Co
   de él pide permiso. En Linux necesita sus dependencias; sin sandbox, la sesión no arranca.
 - Editar fuera del proyecto o un archivo delicado (`.env`, claves) pregunta en todos los modos salvo Omitir permisos.
 - En Plan y con `--read-only` se retiran las herramientas que cambian algo.
-- Leer lo controla Claude Code: dentro del proyecto no pregunta, tampoco por un `.env`.
+- Leer lo controla Claude Code: dentro del proyecto no pregunta, tampoco por un `.env`. En macOS, [las claves de los
+  proveedores](proveedores.md#dónde-se-guardan-las-claves) no las puede leer.
 
 El sandbox de Claude Code puede dejar una carpeta `.claude/.cc-writes` vacía en el proyecto.
 

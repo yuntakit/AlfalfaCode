@@ -86,7 +86,7 @@ con bubblewrap; los pasos, el perfil de AppArmor y las claves están en
    ```
 
    En la app, el botón «Empieza gratis» está en Nuevo encargo. Abre OpenRouter en el
-   navegador, donde autorizas AlfalfaCode, y la clave queda en el Llavero.
+   navegador, donde autorizas AlfalfaCode, y la clave queda guardada y cifrada.
 4. Con tu clave de un proveedor de pago: `alfalfa --save-key openai`
    (o `anthropic`). El modelo se elige con `alfalfa --model …` o en el selector.
 
@@ -132,7 +132,8 @@ alfalfa --save-key anthropic             # pide la clave sin enseñarla
 alfalfa --default-provider openai
 ```
 
-Las claves van al Llavero de macOS (servicio `AlfalfaCode`), nunca a un archivo.
+Las claves se guardan cifradas, y la llave que las abre va al Llavero de macOS. Una orden
+del agente en el sandbox no puede leerlas ([dónde están](docs/guia/proveedores.md#dónde-se-guardan-las-claves)).
 También valen las variables estándar `OLLAMA_API_KEY`, `OPENAI_API_KEY` y
 `ANTHROPIC_API_KEY`. Lo que no es secreto queda en `$ALFALFA_HOME/proveedores.json`.
 Cada proveedor, sus claves y los códigos de cortesía están en la guía de

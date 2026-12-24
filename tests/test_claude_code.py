@@ -13,6 +13,7 @@ from alfalfa import proveedores
 from alfalfa import sesiones as registro
 from alfalfa.claude_code import puente
 from alfalfa.claude_code.herramientas import argv_de, traducir
+from alfalfa.permisos.rutas import carpeta_de_claves
 from alfalfa.proveedores import claude_code
 from alfalfa.proveedores.nativo.runtime import NativeRuntime
 from alfalfa.stdio import Transport
@@ -121,7 +122,13 @@ def test_un_turno_ensena_texto_herramientas_y_cambios(escena):
     argv = escena.recibido('argv')[0]
     ajustes = json.loads(argv[argv.index('--settings') + 1])
     assert {'Bash', 'Edit', 'Write'} <= set(ajustes['permissions']['ask'])
+    archivos = ajustes['sandbox'].pop('filesystem', None)
     assert ajustes['sandbox'] == {'enabled': True, 'autoAllowBashIfSandboxed': False, 'failIfUnavailable': True}
+    if sys.platform == 'darwin':
+        # Ni las órdenes de su sandbox ni sus herramientas leen las claves de los proveedores.
+        claves = str(carpeta_de_claves())
+        assert archivos == {'denyRead': [claves], 'denyWrite': [claves]}
+        assert ajustes['permissions']['deny'] == ['Read(/' + claves + '/**)', 'Edit(/' + claves + '/**)']
     assert argv[argv.index('--setting-sources') + 1] == 'user' and '--strict-mcp-config' in argv
     assert argv[argv.index('--model') + 1] == 'opus'
 

@@ -81,12 +81,12 @@ def _leer():
             raise ValueError()
         return datos
     except (InvalidToken, OSError, ValueError, TypeError):
-        raise ErrorAlConectar('La conexión de ChatGPT guardada no se puede leer. Revisa el Llavero.') from None
+        raise ErrorAlConectar('La conexión de ChatGPT guardada no se puede leer. ' + AVISO) from None
 
 
 def _guardar(datos):
-    # security -i tiene un límite de 4096 bytes por línea. Guarda sólo la clave
-    # de cifrado en el Llavero y el conjunto de tokens cifrados en un solo archivo.
+    # Los tokens no caben entre las claves de los proveedores (llavero.py): allí va sólo
+    # la que los cifra, y el conjunto cifrado, en un solo archivo.
     clave = llavero.leer(_cuenta(), actual=True)
     if not clave:
         clave = Fernet.generate_key().decode()
@@ -220,7 +220,10 @@ def conectar(*, abrir=abrir_en_navegador, al_abrir=None, espera=ESPERA):
     if not llavero.disponible():
         raise ErrorAlConectar('La conexión con ChatGPT requiere el Llavero de macOS.')
     with _bloqueo():
-        previa = _leer()
+        try:
+            previa = _leer()
+        except ErrorAlConectar:
+            previa = {}  # sin la clave que la cifraba no se recupera: se conecta de nuevo
         host = previa.get('host')
         if not host:
             host = uuid4().urn
@@ -284,7 +287,11 @@ def acceso():
 def desconectar():
     confirmada = True
     with _bloqueo():
-        datos = _leer()
+        try:
+            datos = _leer()
+        except ErrorAlConectar:
+            _archivo().unlink(missing_ok=True)
+            return False  # no se puede leer lo que habría que revocar
         if datos.get('refresh_token'):
             try:
                 with _http() as http:

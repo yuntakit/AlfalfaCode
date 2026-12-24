@@ -114,7 +114,7 @@ mensaje, y lo que viene de fuera lleva «de fuera».
   `printenv`, `security`, `op`, `gh auth token`, `aws configure get`, `kubectl get
   secret`…, en cualquier lugar de la orden: `sh -c "…"`, `find … -exec env ;`,
   `xargs printenv`, `timeout 5 env`) o que trae código que lee el entorno
-  (`os.environ`, `process.env`, `getenv`…) no se guarda. Si entra una clave nueva en el Llavero, la siguiente
+  (`os.environ`, `process.env`, `getenv`…) no se guarda. Si guardas una clave nueva, la siguiente
   búsqueda la tapa también en lo ya indexado (se guarda sólo una huella HMAC, con una
   sal propia del índice, del conjunto de claves). Es una red, no una garantía: una contraseña sin forma reconocible que
   imprima un programa cualquiera puede pasar. El razonamiento (`thinking`,

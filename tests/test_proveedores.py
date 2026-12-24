@@ -1,7 +1,6 @@
 """El contrato de proveedores, Ollama sin cambios y la configuración en el Llavero."""
 import io
 import json
-import subprocess
 from types import SimpleNamespace
 
 import httpx
@@ -95,30 +94,6 @@ def test_el_llavero_rechaza_claves_raras():
     for cuenta in ('Otro', 'con/barra', '-guion', '', None):
         with pytest.raises(ValueError):
             llavero.guardar(cuenta, 'sk-valida-123')
-
-
-def test_el_llavero_real_no_pone_el_secreto_en_los_argumentos(monkeypatch):
-    monkeypatch.setattr(llavero, '_almacen', None)
-    monkeypatch.setattr(llavero, '_security', lambda: '/usr/bin/security')
-    vistas = []
-
-    def run(argv, **kwargs):
-        vistas.append((argv, kwargs.get('input')))
-        if 'find-generic-password' in argv:
-            return subprocess.CompletedProcess(argv, 0, 'sk-guardada-123\n', '')
-        return subprocess.CompletedProcess(argv, 0, '', '')
-
-    monkeypatch.setattr(llavero.subprocess, 'run', run)
-    llavero.guardar('openai', 'sk-guardada-123')
-    argv, entrada = vistas[-1]
-    assert argv == ['/usr/bin/security', '-i']
-    assert 'sk-guardada-123' in entrada and '-s AlfalfaCode -a openai' in entrada
-    assert llavero.leer('openai') == 'sk-guardada-123'
-    # Lo leído se recuerda: el protocolo sanea cada línea sin lanzar `security`.
-    antes = len(vistas)
-    assert llavero.leer('openai') == 'sk-guardada-123'
-    assert len(vistas) == antes
-    assert all('sk-guardada-123' not in ' '.join(a) for a, _ in vistas)
 
 
 def test_fuera_de_macos_no_hay_llavero(monkeypatch):

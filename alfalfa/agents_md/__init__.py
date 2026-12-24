@@ -32,6 +32,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..permisos.rutas import es_archivo_de_claves
+
 NOMBRE = 'AGENTS.md'
 LOCAL = 'AGENTS.override.md'
 MARCADORES = ('.git',)
@@ -147,7 +149,7 @@ def cargar(carpeta, hogar=None, max_bytes=MAX_BYTES, *, incluir_proyecto=True):
         real = ruta.resolve() if texto is None else ruta
         if real in vistos:
             continue
-        if texto is None and not _dentro(real, limite):
+        if texto is None and (not _dentro(real, limite) or es_archivo_de_claves(real)):
             # Un AGENTS.md o CLAUDE.md que enlaza fuera del proyecto (p. ej. a ~/.aws/credentials) no entra.
             resultado.avisos.append('No se leen las instrucciones de ' + str(ruta) + ': enlazan fuera del proyecto.')
             vistos.add(real)

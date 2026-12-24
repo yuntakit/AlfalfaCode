@@ -39,6 +39,10 @@ def test_un_nieto_tambien_hereda_el_aislamiento():
     assert json.loads(resultado.stdout)['real_bloqueado'] is True
 
 
-def test_security_se_rechaza_antes_de_arrancar_el_proceso():
+def test_security_se_rechaza_antes_de_arrancar_el_proceso(tmp_path, monkeypatch):
+    with pytest.raises(AssertionError, match='Llavero real'):
+        subprocess.run(['/usr/bin/security', 'no-debe-ejecutarse'], check=True)
+    # Un HOME temporal sin Llavero propio tampoco vale: `security` podría buscar otro.
+    monkeypatch.setenv('HOME', str(tmp_path))
     with pytest.raises(AssertionError, match='Llavero real'):
         subprocess.run(['/usr/bin/security', 'no-debe-ejecutarse'], check=True)

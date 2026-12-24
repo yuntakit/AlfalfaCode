@@ -60,8 +60,8 @@ struct FirstRunCard: View {
                     .buttonStyle(.borderedProminent).tint(Theme.alfalfa).controlSize(.regular)
                     .disabled(model.connecting != nil)
                     .help("Se abre \(provider.name) en el navegador para entrar o crear tu cuenta gratis. "
-                          + "La clave va al Llavero sin que la veas ni la pegues.")
-                    Text("Se abre el navegador para entrar o crear tu cuenta gratis; la clave va sola al Llavero.")
+                          + "La clave se guarda cifrada sin que la veas ni la pegues.")
+                    Text("Se abre el navegador para entrar o crear tu cuenta gratis; la clave se guarda sola, cifrada.")
                         .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
                 }
             } else {
