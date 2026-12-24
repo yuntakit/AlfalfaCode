@@ -72,12 +72,13 @@ extension AppModel {
 /// La ventana principal, aunque se haya cerrado con agentes trabajando.
 @MainActor
 enum MainWindow {
+    static var current: NSWindow? { NSApp.windows.first(where: isMain) }
     /// La app activa y con su ventana a la vista.
     static var isInFront: Bool { NSApp.isActive && NSApp.windows.contains { isMain($0) && !$0.isMiniaturized } }
 
     static func show() {
         NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApp.windows.first(where: isMain) {
+        if let window = current {
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
         } else {

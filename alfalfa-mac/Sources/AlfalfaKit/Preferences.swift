@@ -24,6 +24,8 @@ public struct Preferences {
         public static let richViews = "ajustes.vistaEnriquecidaPorSesion"
         /// Ancho de la barra lateral izquierda, arrastrando su borde.
         public static let sidebarWidth = "barra.ancho"
+        public static let collapsedFolders = "barra.plegadas"
+        public static let agentsOpen = "barra.agentes.abierto"
         public static let diagnostics = "ajustes.diagnosticos"
         public static let swiftDiagnostics = "ajustes.diagnosticosSwift"
         public static let commitSignature = "ajustes.firmaCommits"
@@ -89,6 +91,18 @@ public struct Preferences {
     public var sidebarWidth: Double {
         get { SidebarWidth.clamp((defaults.object(forKey: Key.sidebarWidth) as? NSNumber)?.doubleValue ?? SidebarWidth.standard) }
         nonmutating set { defaults.set(SidebarWidth.clamp(newValue), forKey: Key.sidebarWidth) }
+    }
+
+    /// Las carpetas plegadas de la barra lateral.
+    public var collapsedFolders: Set<String> {
+        get { Set(defaults.stringArray(forKey: Key.collapsedFolders) ?? []) }
+        nonmutating set { defaults.set(newValue.sorted(), forKey: Key.collapsedFolders) }
+    }
+
+    /// Lo que lanzaron otros agentes, desplegado en la barra lateral. Plegado si nunca se tocó.
+    public var agentsOpen: Bool {
+        get { defaults.bool(forKey: Key.agentsOpen) }
+        nonmutating set { defaults.set(newValue, forKey: Key.agentsOpen) }
     }
 
     /// Ver los errores al editar: tras cada edición del agente, el servidor de lenguaje y el linter

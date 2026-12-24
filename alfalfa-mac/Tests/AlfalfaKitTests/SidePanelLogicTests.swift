@@ -90,6 +90,16 @@ final class SidePanelLogicTests: XCTestCase {
         XCTAssertEqual(Preferences(defaults: defaults).sidebarWidth, SidebarWidth.minimum)
     }
 
+    func testCollapsedFoldersAreRemembered() {
+        let preferences = Preferences(defaults: defaults)
+        XCTAssertEqual(preferences.collapsedFolders, [])
+        preferences.collapsedFolders = ["/r/tienda", "/r/app"]
+        XCTAssertEqual(Preferences(defaults: defaults).collapsedFolders, ["/r/app", "/r/tienda"])
+        XCTAssertFalse(preferences.agentsOpen)
+        preferences.agentsOpen = true
+        XCTAssertTrue(Preferences(defaults: defaults).agentsOpen)
+    }
+
     func testAResumedSessionShowsWhatItAlreadySpent() throws {
         let line = #"{"version":2,"tipo":"sesion","id":"a","cwd":"/r","modelo":"m","esfuerzo":"high","tokens":691895,"coste":1.77}"#
         guard case let .session(info)? = AlfalfaMessage.decode(line: line) else { return XCTFail("sin sesión") }

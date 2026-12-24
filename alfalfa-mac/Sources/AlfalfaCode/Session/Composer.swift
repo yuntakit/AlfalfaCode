@@ -127,6 +127,8 @@ struct Composer: View {
             }
             .onSubmit(submit)
             .newlineOnShiftReturn()
+            .focusedOnOpen($focused, calls: app.composerCalls,
+                           onOpen: !TerminalHub.shared.terminals(for: session).isOpen, enabled: session.canSend)
             .onChange(of: text) { selection = 0 }
             // Para revisar la interfaz sin teclear: ALFALFA_BORRADOR rellena el cuadro al abrir.
             .onAppear {
@@ -184,7 +186,7 @@ struct Composer: View {
                 .frame(width: 30, height: 30)
                 .background(Theme.light, in: Circle())
         }
-        .buttonStyle(.plain).accessibilityLabel("Detener").help("Detener")
+        .buttonStyle(.plain).accessibilityLabel("Detener").help("Detener (⌘.)")
         .disabled(session.stopping)
     }
 
@@ -194,7 +196,7 @@ struct Composer: View {
             RoundedRectangle(cornerRadius: 2).fill(Theme.secondary).frame(width: 10, height: 10)
                 .frame(width: 28, height: 28).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityLabel("Detener").help("Detener")
+        .buttonStyle(.plain).accessibilityLabel("Detener").help("Detener (⌘.)")
         .disabled(session.stopping).opacity(session.stopping ? 0.4 : 1)
     }
 

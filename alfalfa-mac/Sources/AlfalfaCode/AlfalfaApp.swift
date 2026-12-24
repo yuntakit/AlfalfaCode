@@ -44,6 +44,11 @@ final class AppDelegate: NSObject {
 // MARK: - NSApplicationDelegate
 
 extension AppDelegate: NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        // Sin pestañas de ventana: cada una enseñaría lo mismo.
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
@@ -125,20 +130,7 @@ struct AlfalfaApp: App {
                 }
         }
         .windowStyle(.hiddenTitleBar)
-        .commands {
-            CommandGroup(after: .appInfo) {
-                Button("Buscar actualización…") { model.checkForUpdate() }
-            }
-            // El mismo atajo que la barra lateral: lo que trae sin autorizar la carpeta en la que se trabaja.
-            CommandGroup(after: .newItem) {
-                Button("Revisar lo importado sin autorizar…") { model.reviewImports() }
-                    .keyboardShortcut("i", modifiers: [.command, .shift])
-                    .disabled(model.importFolder == nil)
-            }
-            CommandGroup(after: .help) {
-                Button("Primeros pasos") { showFirstRunGuide() }
-            }
-        }
+        .commands { AppCommands(model: model, showFirstSteps: showFirstRunGuide) }
         .defaultSize(width: 1280, height: 800)
 
         // AlfalfaCode ▸ Ajustes… (⌘,): el sistema pone el título en español gracias al Info.plist.

@@ -364,6 +364,10 @@ en marcha, la app se cierra con la ventana. Vale también para Antigravity, aunq
 Aviso al terminar: si estás en otra app, una notificación de macOS dice que un encargo o una cola terminó, falló o necesita
 que lo mires. Al pulsarla se abre su sesión. Sólo lleva el título, y se apaga en Ajustes ▸ General ▸ Avisos.
 
+Atajos de la app: ⌘N empieza un encargo y ⌘F busca sesiones (↩ abre la primera, Esc cierra la búsqueda). ⌥⌘↑ y ⌥⌘↓ pasan a
+la anterior y a la siguiente de las que se ven en la barra lateral, y ⌘. detiene al agente. ⌃` abre la terminal y ⇧⌘B, el
+navegador. Al abrir una sesión o un encargo nuevo, el cursor ya está en el cuadro.
+
 Quién la lanzó: `--sessions --json` añade `lanzada_por` (`launched_by` en PACAI) a una sesión que abrió otro agente,
 como `"Claude Code"` o `"Codex"`. Se reconoce por las variables que cada uno pone en sus órdenes, y lo que escribes en una
 terminal es siempre tuyo. Un guion puede decir su nombre con `ALFALFA_LANZADA_POR="Copia nocturna"`, y un cliente con una

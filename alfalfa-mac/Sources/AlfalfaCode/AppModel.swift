@@ -141,6 +141,8 @@ final class AppModel: ObservableObject {
     @Published var folder: String?
     @Published private(set) var newSnapshot: GitSnapshot?
     @Published private(set) var newOllama: Bool?
+    /// «Buscar», abierto en la barra lateral.
+    @Published var searching = false
     @Published var search = ""
     /// Resultados de buscar `search` dentro de las conversaciones (`--buscar-sesiones`).
     @Published var contentSearch: SessionSearch?
@@ -148,13 +150,19 @@ final class AppModel: ObservableObject {
     /// Ancla de búsqueda para una sesión guardada que aún no se ha abierto.
     var pendingAnchors: [String: String] = [:]
     @Published var showArchived = false
+    @Published var collapsedFolders = Preferences().collapsedFolders {
+        didSet { preferences.collapsedFolders = collapsedFolders }
+    }
+    /// Suben cada vez que algo pide el cursor: el cuadro de escribir y el de «Buscar».
+    @Published var composerCalls = 0
+    @Published var searchCalls = 0
     @Published var sessionError: String?
     @Published var update: UpdateCheck?
     /// Imágenes del nuevo encargo.
     @Published var draftImages: [URL] = []
     /// «Este modelo no ve imágenes» en el cuadro del encargo nuevo.
     let newImageNotice = ImageNotice()
-    private var pasteMonitor: Any?
+    private var keyMonitor: Any?
     /// El cuadro (de la sesión o de Nuevo encargo) que tiene el foco: un texto largo pegado ahí se adjunta.
     /// Cada cuadro se apunta con su propia marca y sólo borra la suya: al cambiar de sesión, el cuadro que
     /// se va no le quita el foco al que llega.
@@ -176,18 +184,17 @@ final class AppModel: ObservableObject {
         recents = UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? []
         applyPreferences()
         if launcher == nil { loadError = AlfalfaError.launcherNotFound.localizedDescription }
-        // ⌘V con una imagen (o un archivo copiado en Finder) la adjunta al compositor visible, como en Codex.
-        // También ⇧⌘V y ⌥⇧⌘V y con el bloqueo de mayúsculas puesto.
-        pasteMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
-            guard flags.contains(.command), flags.isDisjoint(with: .control),
-                  event.charactersIgnoringModifiers?.lowercased() == "v", let self else { return event }
-            let attached = MainActor.assumeIsolated { () -> Bool in
-                guard let url = ImagePicker.pastedImage() else { return false }
-                self.attachPasted(url)
-                return true
+            guard flags.contains(.command), flags.isDisjoint(with: .control), let self else { return event }
+            let handled = MainActor.assumeIsolated {
+                switch event.charactersIgnoringModifiers?.lowercased() {
+                case "v": return self.pasteImage()
+                case "." where flags == .command: return self.stop(from: event.window)
+                default: return false
+                }
             }
-            return attached ? nil : event
+            return handled ? nil : event
         }
         // Un texto largo, también, pero sólo con el foco en el cuadro (en Ajustes u otros campos se pega), y
         // entre por donde entre: ⌘V, Edición → Pegar, clic derecho, arrastrar…
@@ -195,6 +202,14 @@ final class AppModel: ObservableObject {
             guard let self, self.composerFocused else { return false }
             return self.attachPasted(text: text)
         }
+    }
+
+    /// ⌘V con una imagen (o un archivo copiado en Finder) la adjunta al compositor visible, como en Codex.
+    /// También ⇧⌘V y ⌥⇧⌘V y con el bloqueo de mayúsculas puesto.
+    private func pasteImage() -> Bool {
+        guard let url = ImagePicker.pastedImage() else { return false }
+        attachPasted(url)
+        return true
     }
 
     /// Un texto largo pegado en el cuadro se guarda como «Texto pegado ….txt» y se adjunta.

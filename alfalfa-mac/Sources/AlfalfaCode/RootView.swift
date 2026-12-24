@@ -85,10 +85,7 @@ struct SidebarResizeHandle: View {
 
 struct SidebarView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var collapsed: Set<String> = []
-    /// Lo que lanzan otros agentes nace plegado: una línea, con cuántas hay.
-    @AppStorage("barra.agentes.abierto") private var agentsOpen = false
-    @State private var searching = false
+    @FocusState private var searchFocused: Bool
     @State private var showingClaudeCode = false
     @State private var renaming: SidebarRow?
     @State private var newTitle = ""
@@ -102,17 +99,18 @@ struct SidebarView: View {
         VStack(alignment: .leading, spacing: 0) {
             SidebarBrand().padding(.horizontal, 12).padding(.top, 36)
             VStack(alignment: .leading, spacing: 3) {
-                sidebarButton("plus", "Nuevo encargo", selected: model.route == .new) { model.route = .new }
+                sidebarButton("plus", "Nuevo encargo", selected: model.route == .new) { model.newTask() }
+                    .help("Nuevo encargo (⌘N)")
                 sidebarButton("terminal", "Antigravity", selected: model.route == .antigravity) {
                     model.route = .antigravity
                 }
                 sidebarButton("terminal", "Claude Code", selected: showingClaudeCode) {
                     showingClaudeCode = true
                 }
-                sidebarButton("magnifyingglass", "Buscar", selected: searching) {
-                    searching.toggle()
-                    if !searching { model.search = ""; model.contentSearch = nil }
+                sidebarButton("magnifyingglass", "Buscar", selected: model.searching) {
+                    if model.searching { model.closeSearch() } else { model.openSearch() }
                 }
+                .help("Buscar sesiones (⌘F)")
                 // Sólo si la carpeta en la que se trabaja trae algo sin autorizar: abre «Revisar y autorizar…».
                 if let pending = model.pendingImports, let title = ImportReview.shortcutTitle(pending.items) {
                     sidebarButton("puzzlepiece.extension", title, selected: model.importReview != nil,
@@ -121,9 +119,17 @@ struct SidebarView: View {
                               + ". Revisar y autorizar (⇧⌘I)")
                         .accessibilityLabel(ImportReview.headline(pending.items) + ". Revisar y autorizar")
                 }
-                if searching {
+                if model.searching {
                     TextField("Buscar sesiones", text: $model.search)
                         .textFieldStyle(.plain)
+                        .focused($searchFocused)
+                        .onAppear(perform: focusSearch)
+                        .onChange(of: model.searchCalls, focusSearch)
+                        .onSubmit(model.openFirstResult)
+                        .onKeyPress(.escape) {
+                            model.closeSearch()
+                            return .handled
+                        }
                         .padding(.horizontal, 10).padding(.vertical, 7)
                         .background(Theme.card, in: RoundedRectangle(cornerRadius: 9))
                         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.cardBorder))
@@ -136,38 +142,12 @@ struct SidebarView: View {
             .padding(.horizontal, 12).padding(.top, 11).padding(.bottom, 12)
             Divider().overlay(Theme.border)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
-                    if searching { ContentSearchResults() }
-                    if !model.groups.isEmpty {
-                        Text("Encargos").font(.callout).foregroundStyle(Theme.secondary)
-                            .padding(.horizontal, 10).padding(.top, 12)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    ForEach(model.groups) { group in
-                        Button { toggle(group) } label: { groupTitle(group) }
-                        .buttonStyle(.plain)
-                        .accessibilityValue(isCollapsed(group) ? "plegada" : "abierta")
-                        .help(group.isAgents ? "Encargos que lanzaron otros agentes o programas. Al continuar uno, pasa a su carpeta."
-                              : group.folder)
-                        .contextMenu { DeferredMenu { folderMenu(for: group) } }
-                        if !isCollapsed(group) {
-                            // Las sesiones hijas (propose_session) van debajo de su padre, con sangría.
-                            ForEach(nested(group.rows), id: \.row.id) { item in
-                                sessionRow(item.row).contextMenu { DeferredMenu { menu(for: item.row) } }
-                                    .padding(.leading, CGFloat(item.depth) * 14)
-                                    .overlay(alignment: .leading) { childMark(item.depth) }
-                            }
-                        }
-                    }
-                }
-                .padding(.horizontal, 12).padding(.bottom, 10)
-            }
+            sessions
             Spacer(minLength: 0)
             SidebarFooter()
         }
         .background(Theme.sidebar)
-        .task(id: model.search) { await model.searchContent(searching ? model.search : "") }
+        .task(id: model.search) { await model.searchContent(model.searching ? model.search : "") }
         .task(id: model.importFolder?.path) { await model.refreshPendingImports() }
         .sheet(isPresented: $showingClaudeCode) {
             ClaudeCodeSheet(folder: model.importFolder ?? model.folder.map { URL(fileURLWithPath: $0) }) { family, effort in
@@ -220,6 +200,43 @@ struct SidebarView: View {
             Button("Aceptar", role: .cancel) { model.sessionError = nil }
         } message: {
             Text(model.sessionError ?? "")
+        }
+    }
+
+    private var sessions: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                let groups = model.groups
+                VStack(alignment: .leading, spacing: 2) {
+                    if model.searching { ContentSearchResults() }
+                    if !groups.isEmpty {
+                        Text("Encargos").font(.callout).foregroundStyle(Theme.secondary)
+                            .padding(.horizontal, 10).padding(.top, 12)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                    ForEach(groups) { group in
+                        Button { model.toggle(group) } label: { groupTitle(group) }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(model.isCollapsed(group) ? "plegada" : "abierta")
+                        .help(group.isAgents ? "Encargos que lanzaron otros agentes o programas. Al continuar uno, pasa a su carpeta."
+                              : group.folder)
+                        .contextMenu { DeferredMenu { folderMenu(for: group) } }
+                        if !model.isCollapsed(group) { rows(of: group) }
+                    }
+                }
+                .padding(.horizontal, 12).padding(.bottom, 10)
+            }
+            // Con el teclado o desde un aviso se llega a una que no estaba a la vista.
+            .onChange(of: model.route) { if let id = model.shownRow?.id { scroll.scrollTo(id) } }
+        }
+    }
+
+    private func rows(of group: SidebarGroup) -> some View {
+        // Las sesiones hijas (propose_session) van debajo de su padre, con sangría.
+        ForEach(model.nested(group.rows), id: \.row.id) { item in
+            sessionRow(item.row).contextMenu { DeferredMenu { menu(for: item.row) } }
+                .padding(.leading, CGFloat(item.depth) * 14)
+                .overlay(alignment: .leading) { childMark(item.depth) }
         }
     }
 
@@ -303,20 +320,8 @@ struct SidebarView: View {
                                    waiting: group.rows.filter(\.waiting).count)
     }
 
-    /// Al buscar, el apartado de los agentes se abre: si no, lo encontrado no se vería.
-    private func isCollapsed(_ group: SidebarGroup) -> Bool {
-        group.isAgents ? !agentsOpen && model.search.isEmpty : collapsed.contains(group.folder)
-    }
-
-    private func toggle(_ group: SidebarGroup) {
-        if group.isAgents {
-            agentsOpen.toggle()
-        } else if collapsed.contains(group.folder) {
-            collapsed.remove(group.folder)
-        } else {
-            collapsed.insert(group.folder)
-        }
-    }
+    /// En la vuelta siguiente: el campo acaba de aparecer y aún no está en la ventana.
+    private func focusSearch() { DispatchQueue.main.async { searchFocused = true } }
 
     /// Las sesiones de la carpeta que se pueden mandar a la Papelera: todas menos las que trabajan.
     private func trashable(_ group: SidebarGroup) -> Int {
@@ -327,7 +332,7 @@ struct SidebarView: View {
         HStack(spacing: 6) {
             Text(title(of: group)).lineLimit(1).truncationMode(.middle)
             Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold))
-                .rotationEffect(.degrees(isCollapsed(group) ? -90 : 0))
+                .rotationEffect(.degrees(model.isCollapsed(group) ? -90 : 0))
                 .accessibilityHidden(true)
         }
         .font(.callout).foregroundStyle(Theme.secondary)
@@ -405,10 +410,6 @@ struct SidebarView: View {
 // MARK: - Sesiones hijas
 
 extension SidebarView {
-    private func nested(_ rows: [SidebarRow]) -> [(row: SidebarRow, depth: Int)] {
-        SessionFamily.nest(rows, id: \.sessionID, parent: model.parentID(of:))
-    }
-
     /// Una raya fina que baja del punto de la madre hasta cada hija, como la de las sesiones de Claude.
     @ViewBuilder private func childMark(_ depth: Int) -> some View {
         if depth > 0 {

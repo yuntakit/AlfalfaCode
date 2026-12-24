@@ -325,5 +325,6 @@ private struct NewTaskTextField: View {
             .onChange(of: draft.text) { old, new in onChange(old, new) }
             .onSubmit(onSubmit)
             .newlineOnShiftReturn()
+            .focusedOnOpen(focused, calls: model.composerCalls)
     }
 }
