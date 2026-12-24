@@ -106,6 +106,7 @@ struct ImportReviewSheet: View {
         }
         .padding(20)
         .frame(width: 580)
+        .background(Theme.background)
         .task { await load() }
     }
 

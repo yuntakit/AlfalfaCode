@@ -104,7 +104,7 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 sidebarButton("plus", "Nuevo encargo", selected: model.route == .new) { model.route = .new }
                 sidebarButton("terminal", "Antigravity", selected: model.route == .antigravity) {
                     model.route = .antigravity
@@ -127,26 +127,31 @@ struct SidebarView: View {
                 if searching {
                     TextField("Buscar sesiones", text: $model.search)
                         .textFieldStyle(.plain)
-                        .padding(8)
-                        .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
-                        .padding(.horizontal, 2)
+                        .font(.system(size: 14))
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 9))
+                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.cardBorder))
+                        .padding(.top, 4)
                     Toggle("Mostrar archivadas", isOn: $model.showArchived)
-                        .toggleStyle(.checkbox).font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                        .padding(.horizontal, 6).padding(.top, 4)
+                        .toggleStyle(.checkbox).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                        .padding(.horizontal, 10).padding(.top, 5)
                 }
             }
-            .padding(.horizontal, 8).padding(.top, 40).padding(.bottom, 12)
+            .padding(.horizontal, 12).padding(.top, 46).padding(.bottom, 14)
+            Divider().overlay(Theme.border)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     if searching { ContentSearchResults() }
+                    if !model.groups.isEmpty {
+                        Text("Encargos").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                            .padding(.horizontal, 10).padding(.top, 12)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     ForEach(model.groups) { group in
-                        Button { toggle(group) } label: {
-                            Text("\(title(of: group)) \(isCollapsed(group) ? "▸" : "▾")")
-                                .font(.system(size: 12)).foregroundStyle(Theme.muted)
-                                .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 4)
-                        }
+                        Button { toggle(group) } label: { groupTitle(group) }
                         .buttonStyle(.plain)
+                        .accessibilityValue(isCollapsed(group) ? "plegada" : "abierta")
                         .help(group.isAgents ? "Encargos que lanzaron otros agentes o programas. Al continuar uno, pasa a su carpeta."
                               : group.folder)
                         .contextMenu { DeferredMenu { folderMenu(for: group) } }
@@ -160,7 +165,7 @@ struct SidebarView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 12).padding(.bottom, 10)
             }
             Spacer(minLength: 0)
             SidebarFooter()
@@ -322,16 +327,28 @@ struct SidebarView: View {
         group.rows.filter { $0.sessionID != nil && !$0.running }.count
     }
 
+    private func groupTitle(_ group: SidebarGroup) -> some View {
+        HStack(spacing: 6) {
+            Text(title(of: group)).lineLimit(1).truncationMode(.middle)
+            Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold))
+                .rotationEffect(.degrees(isCollapsed(group) ? -90 : 0))
+                .accessibilityHidden(true)
+        }
+        .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+        .padding(.leading, 16).padding(.trailing, 10).padding(.top, 10).padding(.bottom, 3)
+        .contentShape(Rectangle())
+    }
+
     private func sidebarButton(_ symbol: String, _ title: String, selected: Bool, tint: Color? = nil,
                                action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 16).foregroundStyle(tint ?? Theme.text)
-                Text(title)
-                Spacer()
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.system(size: 15)).frame(width: 20).foregroundStyle(tint ?? Theme.text)
+                Text(title).font(.system(size: 15)).lineLimit(1)
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 10).frame(minHeight: 36)
-            .background(selected ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .background(selected ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -351,26 +368,29 @@ struct SidebarView: View {
                     } else {
                         // Un punto que late (`symbolEffect`) recolocaba la ventana en cada fotograma: con una
                         // sesión trabajando en otro proceso, la app gastaba del 8 al 15 % de CPU en reposo.
-                        Circle().fill(color(row.tone)).frame(width: 8, height: 8).accessibilityHidden(true)
+                        Circle().fill(color(row.tone)).frame(width: 9, height: 9).accessibilityHidden(true)
                     }
                 }
                 .frame(width: 16, height: 16)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(row.title).lineLimit(1).truncationMode(.tail)
+                    Text(row.title).font(.system(size: 14)).lineLimit(1).truncationMode(.tail)
                     if let agent = row.launchedBy {
                         Text(AgentSessions.caption(folder: row.folder, launchedBy: agent))
-                            .font(.system(size: 11)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
+                            .font(.system(size: 11.5)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
                     }
                 }
-                Spacer(minLength: 4)
+                // Sin un hueco detrás: el título llega hasta el borde de la fila.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if row.tone.needsText(withoutColor: withoutColor, reduceMotion: reduceMotion) {
                     Text(row.status == "Interrumpida · se puede reanudar" ? "interrumpida" : row.status)
-                        .font(.system(size: 11)).foregroundStyle(color(row.tone)).lineLimit(1)
+                        .font(.system(size: 11.5)).lineLimit(1).fixedSize()
+                        // El verde del punto, como letra, no se lee en la fila elegida (3,8:1).
+                        .foregroundStyle(row.tone == .done ? Theme.alfalfa : color(row.tone))
                         .accessibilityHidden(true)
                 }
             }
-            .padding(.horizontal, 10).frame(minHeight: row.launchedBy == nil ? 36 : 44)
-            .background(model.route == row.route ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
+            .padding(.leading, 16).padding(.trailing, 10).frame(minHeight: row.launchedBy == nil ? 32 : 44)
+            .background(model.route == row.route ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -382,7 +402,7 @@ struct SidebarView: View {
         switch tone {
         case .working: return Theme.alfalfa
         case .attention: return Theme.warning
-        case .done: return Theme.alfalfa.opacity(0.55)
+        case .done: return Theme.done
         case .problem: return Theme.danger
         case .idle: return Theme.muted
         }
@@ -396,11 +416,11 @@ extension SidebarView {
         SessionFamily.nest(rows, id: \.sessionID, parent: model.parentID(of:))
     }
 
-    /// Una raya fina a la izquierda de cada hija, como la de las sesiones de Claude.
+    /// Una raya fina que baja del punto de la madre hasta cada hija, como la de las sesiones de Claude.
     @ViewBuilder private func childMark(_ depth: Int) -> some View {
         if depth > 0 {
             Rectangle().fill(Theme.border).frame(width: 1)
-                .padding(.leading, CGFloat(depth) * 14 - 6).padding(.vertical, 6)
+                .padding(.leading, CGFloat(depth) * 14 + 10).padding(.vertical, 5)
                 .accessibilityHidden(true)
         }
     }
@@ -476,7 +496,7 @@ struct PastSessionInfo: View {
                 Divider().overlay(Theme.border)
                 if let cwd = summary.cwd {
                     SidePanel(folder: cwd, snapshot: nil, ollama: nil, timeline: nil)
-                        .frame(width: 300)
+                        .frame(width: Theme.panelWidth)
                 }
             }
         } else {

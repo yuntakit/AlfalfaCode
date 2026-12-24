@@ -18,13 +18,13 @@ struct SidebarFooter: View {
             accountMenu
             if busy { ProgressView().controlSize(.small).help("Buscando actualización de AlfalfaCode") }
             Button { open(.general) } label: {
-                Image(systemName: "gearshape").font(.system(size: 15)).foregroundStyle(Theme.secondary)
-                    .frame(width: 26, height: 26).contentShape(Rectangle())
+                Image(systemName: "gearshape").font(.system(size: 17)).foregroundStyle(Theme.text)
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help("Ajustes (⌘,)")
             .accessibilityLabel("Ajustes")
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 13)
         .overlay(alignment: .top) { Divider().overlay(Theme.border) }
         .sheet(isPresented: $reporting) { ReportView().environmentObject(model) }
     }
@@ -64,15 +64,16 @@ struct SidebarFooter: View {
     }
 
     private var label: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 9) {
+            // La inicial, en oscuro: en blanco sobre este verde no se leería (3:1).
             Text(Preferences.initial(of: name))
-                .font(.system(size: 11, weight: .semibold))
-                .frame(width: 24, height: 24)
-                .background(Theme.alfalfa, in: Circle()).foregroundStyle(Theme.dark)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 28, height: 28)
+                .background(Theme.done, in: Circle()).foregroundStyle(Theme.dark)
             (Text(name) + Text(" · \(model.currentProviderName)").foregroundColor(Theme.muted))
-                .lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Theme.muted)
+                .font(.system(size: 14.5)).lineLimit(1)
+            Image(systemName: "chevron.down").font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Theme.secondary)
         }
         .contentShape(Rectangle())
     }

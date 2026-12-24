@@ -279,7 +279,7 @@ struct BrainstormSheet: View {
             Button {
                 if start(cleanTopic, moderator, configuration, reference) { dismiss() }
             } label: {
-                Text("Empezar").fontWeight(.semibold).foregroundStyle(canStart ? Theme.dark : Theme.muted)
+                Text("Empezar").fontWeight(.semibold).onAlfalfa()
             }
             .buttonStyle(.borderedProminent)
             .tint(Theme.alfalfaLight)

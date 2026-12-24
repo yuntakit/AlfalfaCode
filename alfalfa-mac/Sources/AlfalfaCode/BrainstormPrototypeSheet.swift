@@ -68,9 +68,11 @@ struct BrainstormPrototypeSheet: View {
             HStack {
                 Spacer()
                 Button("Cancelar", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Encargar mockups") {
+                Button {
                     if start(participant, useReference ? reference : nil) { dismiss() }
                     else { launchFailed = true }
+                } label: {
+                    Text("Encargar mockups").onAlfalfa()
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(Theme.alfalfa)

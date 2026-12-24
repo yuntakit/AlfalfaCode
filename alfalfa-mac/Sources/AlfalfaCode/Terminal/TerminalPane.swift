@@ -152,7 +152,7 @@ struct SessionSidePane<Details: View>: View {
         if terminals.isOpen {
             TerminalPane(terminals: terminals)
         } else {
-            details().frame(width: 300)
+            details().frame(width: Theme.panelWidth)
         }
     }
 }

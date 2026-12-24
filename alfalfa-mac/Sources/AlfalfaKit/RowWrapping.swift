@@ -21,6 +21,15 @@ public enum RowWrapping {
         return rows
     }
 
+    /// El hueco entre los de una línea: lo que sobra se reparte entre ellos, sin pasar de `maximum`. Con poco sitio se
+    /// juntan antes de bajar a otra línea.
+    public static func spacing(between widths: [Double], available: Double, from minimum: Double,
+                               upTo maximum: Double) -> Double {
+        guard widths.count > 1 else { return minimum }
+        let free = (available - widths.reduce(0, +)) / Double(widths.count - 1)
+        return max(minimum, min(maximum, free))
+    }
+
     /// De varias versiones de una fila, de la más completa a la más corta, la primera que cabe; si ninguna, la última.
     public static func firstFitting(_ widths: [Double], in available: Double) -> Int {
         widths.firstIndex { $0 <= available } ?? max(widths.count - 1, 0)

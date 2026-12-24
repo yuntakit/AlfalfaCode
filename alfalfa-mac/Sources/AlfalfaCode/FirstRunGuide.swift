@@ -123,7 +123,7 @@ struct FirstRunGuide: View {
             } else {
                 Text("Configura un proveedor para ejecutar el ejemplo.").font(.caption)
             }
-            Button("Ejecutar ejemplo") { runExample() }
+            Button { runExample() } label: { Text("Ejecutar ejemplo").onAlfalfa() }
                 .buttonStyle(.borderedProminent)
                 .tint(Theme.alfalfa)
                 .disabled(model.launcher == nil || trialFolder == nil || selectedModel == nil || startedTrial)

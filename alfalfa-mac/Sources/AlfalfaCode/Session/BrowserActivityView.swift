@@ -29,6 +29,7 @@ struct BrowserActivityView: View {
         }
         .padding(22)
         .frame(minWidth: 590, idealWidth: 710, minHeight: 420, idealHeight: 600)
+        .background(Theme.background)
         .task(id: store) {
             includeCaptures = false
             preview = nil

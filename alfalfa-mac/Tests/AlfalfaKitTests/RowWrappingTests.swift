@@ -39,7 +39,18 @@ final class RowWrappingTests: XCTestCase {
         XCTAssertEqual(RowWrapping.firstFitting([], in: 10), 0)
     }
 
+    /// Las opciones de debajo del cuadro de escribir: con sitio se separan y sin él se juntan antes de bajar.
+    func testTheGapOpensWithRoomAndClosesWithoutIt() {
+        let widths: [Double] = [100, 200, 60]
+        XCTAssertEqual(RowWrapping.spacing(between: widths, available: 800, from: 8, upTo: 30), 30)
+        XCTAssertEqual(RowWrapping.spacing(between: widths, available: 400, from: 8, upTo: 30), 20)
+        XCTAssertEqual(RowWrapping.spacing(between: widths, available: 370, from: 8, upTo: 30), 8)
+        XCTAssertEqual(RowWrapping.spacing(between: widths, available: .infinity, from: 8, upTo: 30), 30)
+        XCTAssertEqual(RowWrapping.spacing(between: [100], available: 800, from: 8, upTo: 30), 8)
+    }
+
     func testNothing() {
         XCTAssertEqual(RowWrapping.rows(widths: [], available: 300, spacing: 10), [])
+        XCTAssertEqual(RowWrapping.spacing(between: [], available: 300, from: 8, upTo: 30), 8)
     }
 }

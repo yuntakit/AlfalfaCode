@@ -82,13 +82,13 @@ struct SidePanel: View {
                 separator
                 PanelSection(title: "Cambios", open: $changesOpen, trailing: { changeTotals }) { changes }
             }
-            .padding(.horizontal, 18).padding(.vertical, 14)
+            .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var separator: some View {
-        Divider().overlay(Theme.border).padding(.vertical, 12)
+        Divider().overlay(Theme.border).padding(.vertical, 14)
     }
 
     // MARK: - Contexto
@@ -376,7 +376,7 @@ struct SidePanel: View {
     // MARK: - Entorno
 
     private var environment: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Label(folder.map(Presentation.abbreviate) ?? "Sin carpeta", systemImage: "folder")
                 .lineLimit(2).truncationMode(.middle)
             Label {
@@ -395,26 +395,26 @@ struct SidePanel: View {
                 .accessibilityLabel("Vista enriquecida: pantallas del agente en el chat")
             }
             if providerID == "ollama" {
-                HStack(spacing: 6) {
-                    Image(systemName: "circle.fill").font(.system(size: 7))
-                        .foregroundStyle(ollama == true ? Theme.alfalfa : (ollama == false ? Theme.danger : Theme.muted))
+                HStack(spacing: 8) {
+                    Image(systemName: "circle.fill").font(.system(size: 9))
+                        .foregroundStyle(ollama == true ? Theme.done : (ollama == false ? Theme.danger : Theme.muted))
                     Text("Ollama")
                     Text(ollama == true ? "conectado" : (ollama == false ? "sin conexión" : "comprobando"))
-                        .foregroundStyle(Theme.muted)
+                        .foregroundStyle(Theme.secondary)
                 }
             } else {
                 // Con OpenAI, Anthropic u otro proveedor en la nube, el estado de Ollama no importa.
                 Label {
                     HStack(spacing: 6) {
                         Text(providerName)
-                        Text("proveedor del modelo").foregroundStyle(Theme.muted)
+                        Text("proveedor del modelo").foregroundStyle(Theme.secondary)
                     }
                 } icon: {
                     Image(systemName: "cloud")
                 }
             }
         }
-        .font(.system(size: 13)).foregroundStyle(Theme.secondary)
+        .font(.system(size: 14)).foregroundStyle(Theme.text)
     }
 
     private var branchText: String {
@@ -432,7 +432,7 @@ struct SidePanel: View {
                 Text("+\(snapshot.added)").foregroundStyle(Theme.alfalfa)
                 Text("−\(snapshot.removed)").foregroundStyle(Theme.danger)
             }
-            .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+            .font(.system(size: 13.5, weight: .semibold)).monospacedDigit()
         }
     }
 
@@ -449,8 +449,8 @@ struct SidePanel: View {
                     Text("y \(snapshot.files.count - Self.shownFiles) archivos más")
                         .font(.system(size: 12)).foregroundStyle(Theme.muted)
                 }
-                Text("Sin commit: tú decides en git.").font(.system(size: 12)).foregroundStyle(Theme.muted)
-                    .padding(.top, 4)
+                Text("Sin commit: tú decides en git.").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                    .padding(.top, 6)
             }
         } else {
             Text(snapshot == nil ? "Sin datos" : "Sin cambios en el árbol de trabajo")
@@ -477,10 +477,10 @@ struct PanelSection<Content: View, Trailing: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button { withAnimation(.easeOut(duration: 0.15)) { open.toggle() } } label: {
-                HStack(spacing: 6) {
-                    Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
-                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(Theme.muted).rotationEffect(.degrees(open ? 0 : -90))
+                HStack(spacing: 8) {
+                    Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
+                    Image(systemName: "chevron.down").font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Theme.secondary).rotationEffect(.degrees(open ? 0 : -90))
                     Spacer()
                     trailing()
                 }
@@ -639,17 +639,18 @@ struct FileDiff: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Button { open.toggle() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
-                        .rotationEffect(.degrees(open ? 0 : -90))
-                    Text(file.path).font(Theme.mono).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 6) {
+                    Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(Theme.secondary).rotationEffect(.degrees(open ? 0 : -90))
+                    Text(file.path).font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if open {
                 Text(lines)
-                    .font(.system(size: 11.5, design: .monospaced))
+                    .font(.system(size: 12, design: .monospaced))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
                 if file.lines.count > Self.shownLines {
@@ -678,15 +679,15 @@ struct FileDiff: View {
         switch kind {
         case .added: return Theme.alfalfaLight
         case .removed: return Theme.danger
-        case .meta: return Theme.muted
-        case .context: return Theme.secondary
+        case .meta: return Theme.secondary
+        case .context: return Theme.text
         }
     }
 
     private func background(_ kind: DiffLine.Kind) -> Color {
         switch kind {
-        case .added: return Theme.alfalfa.opacity(0.12)
-        case .removed: return Theme.danger.opacity(0.12)
+        case .added: return Theme.added
+        case .removed: return Theme.removed
         default: return .clear
         }
     }

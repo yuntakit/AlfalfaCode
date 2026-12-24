@@ -24,15 +24,14 @@ struct Composer: View {
             AttachmentStrip(images: $session.draftImages, blocked: !allowsImages)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ImageNoticeLine(notice: session.imageNotice)
-            HStack(spacing: 10) {
+            ComposerFrame {
                 attachButton
                 field
                 if suggestion != nil { tabHint }
                 if session.timeline.status.isRunning { stopButton } else { sendButton }
+            } options: {
+                ComposerToolbar(session: session)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
-            .background(Theme.field, in: RoundedRectangle(cornerRadius: 18))
-            .overlay(RoundedRectangle(cornerRadius: 18).stroke(Theme.border))
             .onDrop(of: [.fileURL], isTargeted: nil) { providers in
                 // Los archivos se adjuntan siempre; las imágenes, sólo si el modelo las ve.
                 ImagePicker.drop(providers, into: $session.draftImages, withImages: allowsImages) {
@@ -51,8 +50,6 @@ struct Composer: View {
                 Text(ImageChoiceButtons.message(model: app.label(for: session.model),
                                                 alternatives: app.imageAlternatives(to: session.model)))
             }
-
-            ComposerToolbar(session: session)
         }
         .task(id: session.cwd) { imported = await app.importedConfig(in: session.cwd).config }
         .frame(maxWidth: Theme.column)
@@ -78,7 +75,7 @@ struct Composer: View {
 
     private var attachButton: some View {
         Button { ImagePicker.choose(into: &session.draftImages, withImages: allowsImages) } label: {
-            Image(systemName: "plus").foregroundStyle(Theme.secondary)
+            Image(systemName: "plus").font(.system(size: 16)).foregroundStyle(Theme.text)
                 .frame(width: 22, height: 22).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -100,8 +97,9 @@ struct Composer: View {
     }
 
     private var field: some View {
-        TextField(suggestion ?? "Añade una indicación", text: $text, axis: .vertical)
-            .textFieldStyle(.plain).lineLimit(1...8).font(Theme.body)
+        TextField(suggestion ?? "Añade una indicación", text: $text,
+                  prompt: Text(suggestion ?? "Añade una indicación").foregroundStyle(Theme.muted), axis: .vertical)
+            .textFieldStyle(.plain).lineLimit(1...8).font(.system(size: 16))
             .focused($focused)
             // Con el foco aquí, un texto largo pegado se adjunta (PasteGuard) en vez de entrar en el cuadro.
             .onChange(of: focused) { _, now in app.composer(focusID, focused: now) }
@@ -171,8 +169,8 @@ struct Composer: View {
 
     private var stopButton: some View {
         Button { session.stop() } label: {
-            RoundedRectangle(cornerRadius: 2).fill(Theme.dark).frame(width: 10, height: 10)
-                .frame(width: 30, height: 30)
+            RoundedRectangle(cornerRadius: 2).fill(Theme.dark).frame(width: 11, height: 11)
+                .frame(width: 34, height: 34)
                 .background(Theme.light, in: Circle())
         }
         .buttonStyle(.plain).accessibilityLabel("Detener").help("Detener")
@@ -183,13 +181,9 @@ struct Composer: View {
     @ViewBuilder private var sendButton: some View {
         let ready = session.canSend
             && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !session.draftImages.isEmpty)
-        Button(action: submit) {
-            Image(systemName: "arrow.up").fontWeight(.bold).foregroundStyle(Theme.dark)
-                .frame(width: 30, height: 30)
-                .background(ready ? Theme.light : Theme.muted.opacity(0.5), in: Circle())
-        }
-        .buttonStyle(.plain).disabled(!ready)
-        .accessibilityLabel("Enviar").help("Enviar")
+        Button(action: submit) { SendCircle(ready: ready) }
+            .buttonStyle(.plain).disabled(!ready)
+            .accessibilityLabel("Enviar").help("Enviar")
     }
 
     /// Los modelos de Ollama y, si no está en la lista, el de la sesión.

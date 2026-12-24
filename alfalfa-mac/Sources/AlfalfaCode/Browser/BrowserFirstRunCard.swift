@@ -39,6 +39,7 @@ struct BrowserFirstRunCard: View {
         }
         .padding(24)
         .frame(width: 470)
+        .background(Theme.background)
     }
 
     private var webAccess: Bool { model.webSearch?.mode != "apagado" }

@@ -19,7 +19,7 @@ struct BrowserHandoffCard: View {
             HStack {
                 Button("Cancelar") { browser.cancelHandoff() }.buttonStyle(.bordered)
                 Spacer()
-                Button("Continuar") { browser.continueHandoff() }
+                Button { browser.continueHandoff() } label: { Text("Continuar").onAlfalfa() }
                     .buttonStyle(.borderedProminent).tint(Theme.alfalfa)
                     .keyboardShortcut(.return, modifiers: [.command, .shift])
                     .disabled(!browser.canContinueHandoff)

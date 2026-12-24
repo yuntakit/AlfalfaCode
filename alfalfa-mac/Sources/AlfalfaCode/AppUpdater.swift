@@ -389,6 +389,7 @@ struct UpdateWindow: View {
         }
         .padding(24)
         .frame(width: 480)
+        .background(Theme.background)
     }
 
     private var title: String {

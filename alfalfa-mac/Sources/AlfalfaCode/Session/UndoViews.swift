@@ -36,6 +36,7 @@ struct UndoSheet: View {
             footer
         }
         .padding(20).frame(width: 520).frame(minHeight: 300, maxHeight: 640)
+        .background(Theme.background)
         .task { await load() }
     }
 

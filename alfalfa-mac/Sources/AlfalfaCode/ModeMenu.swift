@@ -17,15 +17,8 @@ struct ModeMenu: View {
 
     var body: some View {
         Button { open.toggle() } label: {
-            HStack(spacing: 4) {
-                Image(systemName: current.symbol).font(.system(size: 11))
-                Text(current == .turbo ? "Turbo activo" : current.title).font(.system(size: 12.5)).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-            }
-            .foregroundStyle(current == .omitir ? Theme.danger : Theme.secondary)
-            .padding(.horizontal, 8).frame(height: 24)
-            .background(current == .auto ? Color.clear : Theme.selection, in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
+            TrayLabel(text: current == .turbo ? "Turbo activo" : current.title, symbol: current.symbol,
+                      filled: current != .auto, color: current == .omitir ? Theme.danger : Theme.text)
         }
         .buttonStyle(.plain).help(help).accessibilityLabel("Modo: " + current.title)
         .popover(isPresented: $open, arrowEdge: .top) { panel }

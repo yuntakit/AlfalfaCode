@@ -28,7 +28,8 @@ struct FirstRunCard: View {
                 .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.alfalfaLight)
         }
         .padding(16)
-        .frame(width: 460, alignment: .leading)
+        .frame(maxWidth: 460, alignment: .leading)
+        .multilineTextAlignment(.leading)
         .background(Theme.field, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
         .accessibilityElement(children: .contain)
@@ -56,6 +57,7 @@ struct FirstRunCard: View {
                 } else {
                     Button { Task { await model.connect(provider.id) } } label: {
                         Label("Conectar con \(provider.name)", systemImage: "arrow.up.forward.app")
+                            .onAlfalfa()
                     }
                     .buttonStyle(.borderedProminent).tint(Theme.alfalfa).controlSize(.regular)
                     .disabled(model.connecting != nil)

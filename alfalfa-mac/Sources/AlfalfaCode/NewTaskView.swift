@@ -1,13 +1,6 @@
 import AlfalfaKit
 import SwiftUI
 
-struct Chip<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        content.font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
-    }
-}
-
 /// Pantalla «Nuevo encargo».
 struct NewTaskView: View {
     @EnvironmentObject private var model: AppModel
@@ -24,39 +17,23 @@ struct NewTaskView: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                header
-                    // Cada vez que se abre, la rama y los cambios de la carpeta de ahora: sin esto el
-                    // panel enseñaba los del arranque de la app (una rama que ya no existía).
-                    .task { await model.refreshNewPanel() }
-                Spacer(minLength: 0)
-                VStack(spacing: 22) {
-                    LeafIcon(size: 34)
-                    if let firstRun = model.firstRun {
-                        FirstRunCard(firstRun: firstRun, openProviders: openProviders)
-                    }
-                    folders
-                    ollamaButton
-                    Button { planningQueue = true } label: { Label("Cola de encargos", systemImage: "list.number") }
-                        .disabled(model.folder == nil || model.launcher == nil || model.firstRun != nil)
-                        .sheet(isPresented: $planningQueue) {
-                            TaskQueueEditor(folder: model.folder ?? "") { tasks, mode, parallelism in
-                                model.startQueue(tasks: tasks, mode: mode, parallelism: parallelism)
-                            }
-                        }
-                    resumeList
+                GeometryReader { area in
+                    welcome(NewTaskMetrics(area: area.size, firstRun: model.firstRun != nil), height: area.size.height)
                 }
-                Spacer(minLength: 0)
                 if let error = model.loadError {
                     Text(error).font(.system(size: 12)).foregroundStyle(Theme.warning).padding(.bottom, 8)
                 }
                 composer
             }
+            // Cada vez que se abre, la rama y los cambios de la carpeta de ahora: sin esto el
+            // panel enseñaba los del arranque de la app (una rama que ya no existía).
+            .task { await model.refreshNewPanel() }
             .frame(maxWidth: .infinity)
             Divider().overlay(Theme.border)
             SidePanel(folder: model.folder, snapshot: model.newSnapshot, ollama: model.newOllama, timeline: nil,
                       providerID: model.modelIndex.provider(of: model.model),
                       providerName: model.currentProviderName)
-                .frame(width: 300)
+                .frame(width: Theme.panelWidth)
         }
         .sheet(isPresented: $brainstorming) {
             BrainstormSheet(model: model.model, effort: model.effort, start: model.startBrainstorm)
@@ -72,62 +49,6 @@ struct NewTaskView: View {
     private var shouldShowBrowserFirstRun: Bool {
         model.firstRunGuideChecked && !browserFirstRunSeen && model.firstRun == nil && model.launcher != nil
             && model.providers.contains(where: \.configured) && model.connecting == nil
-    }
-
-    private var header: some View {
-        Text("Nuevo encargo").font(.system(size: 15, weight: .semibold))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .padding(.top, 4)
-            .overlay(alignment: .bottom) { Divider().overlay(Theme.border) }
-    }
-
-    private var folders: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ForEach(model.folderChoices, id: \.self) { path in
-                Button { model.select(folder: path) } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "folder").foregroundStyle(Theme.secondary)
-                        Text(URL(fileURLWithPath: path).lastPathComponent)
-                        Spacer()
-                        if model.folder == path {
-                            Image(systemName: "checkmark").foregroundStyle(Theme.alfalfa).accessibilityLabel("Elegida")
-                        }
-                    }
-                    .padding(.horizontal, 12).frame(minHeight: 36)
-                    .background(model.folder == path ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 8))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .help(path)
-            }
-            Button { model.chooseFolder() } label: {
-                HStack(spacing: 6) {
-                    Text("Abrir otra carpeta")
-                    Image(systemName: "chevron.down").font(.system(size: 10))
-                }
-                .foregroundStyle(Theme.alfalfaLight)
-                .padding(.horizontal, 12).frame(minHeight: 32)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(width: 360)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Carpeta")
-    }
-
-    /// Como /import de Codex, pero desde la app de Ollama: trae un chat como contexto.
-    private var ollamaButton: some View {
-        Button { importingOllama = true } label: {
-            Label("Cargar chat de Ollama", systemImage: "square.and.arrow.down")
-                .foregroundStyle(model.folder == nil ? Theme.muted : Theme.secondary)
-                .padding(.horizontal, 12).frame(minHeight: 32)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(model.folder == nil)
-        .help(model.folder == nil ? "Elige antes una carpeta" : "Continúa aquí una conversación de la app de Ollama")
-        .sheet(isPresented: $importingOllama) { OllamaImportView().environmentObject(model) }
     }
 
     private var resumeList: some View {
@@ -153,9 +74,9 @@ struct NewTaskView: View {
             AttachmentStrip(images: $model.draftImages, blocked: !allowsImages)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ImageNoticeLine(notice: model.newImageNotice)
-            HStack(spacing: 10) {
+            ComposerFrame {
                 Button { ImagePicker.choose(into: &model.draftImages, withImages: allowsImages) } label: {
-                    Image(systemName: "plus").foregroundStyle(Theme.secondary)
+                    Image(systemName: "plus").font(.system(size: 16)).foregroundStyle(Theme.text)
                         .frame(width: 22, height: 22).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -170,16 +91,11 @@ struct NewTaskView: View {
                     }
                     ImagePicker.add(dropped.images, to: &model.draftImages, withImages: allowsImages)
                 }
-                Button(action: start) {
-                    Image(systemName: "arrow.up").fontWeight(.bold).foregroundStyle(Theme.dark)
-                        .frame(width: 30, height: 30)
-                        .background(canStart ? Theme.alfalfa : Theme.muted.opacity(0.5), in: Circle())
-                }
-                .buttonStyle(.plain).disabled(!canStart).accessibilityLabel("Empezar")
+                Button(action: start) { SendCircle(ready: canStart) }
+                    .buttonStyle(.plain).disabled(!canStart).accessibilityLabel("Empezar")
+            } options: {
+                options
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(Theme.field, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.border))
             .onDrop(of: [.fileURL], isTargeted: nil) { providers in
                 ImagePicker.drop(providers, into: $model.draftImages, withImages: allowsImages) {
                     model.newImageNotice.show()
@@ -197,29 +113,27 @@ struct NewTaskView: View {
                 Text(ImageChoiceButtons.message(model: model.label(for: model.model),
                                                 alternatives: model.imageAlternatives(to: model.model)))
             }
-
-            HStack(spacing: 16) {
-                Chip {
-                    Label(model.folder.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Sin carpeta", systemImage: "folder")
-                }
-                .lineLimit(1).truncationMode(.middle).layoutPriority(1)
-                modelMenu
-                effortMenu
-                ModeMenu(mode: model.mode, help: "Permisos o Lluvia de ideas",
-                         brainstorm: { brainstorming = true },
-                         canBrainstorm: model.folder != nil && model.launcher != nil
-                            && !model.model.isEmpty && model.firstRun == nil) { model.mode = $0 }
-                    .fixedSize()
-                // Donde no cabe su texto, sólo el candado: sin esto SwiftUI lo partía en dos líneas.
-                FittingWidth(minWidth: 34) { width in
-                    Toggle(isOn: $model.readOnly) { Text("Solo lectura") }
-                        .toggleStyle(ReadOnlyToggleStyle(short: width < ReadOnlyToggleStyle.fullWidth))
-                }
-            }
-            .padding(.horizontal, 6)
         }
-        .frame(maxWidth: 720)
-        .padding(.horizontal, 32).padding(.bottom, 24)
+        .frame(maxWidth: 800)
+        .padding(.horizontal, 16).padding(.bottom, 24)
+    }
+
+    /// Lo que no cabe en una línea baja entero a otra.
+    private var options: some View {
+        WrappingRow(spacing: 2, maxSpacing: 34, lineSpacing: 6) {
+            Label(model.folder.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Sin carpeta",
+                  systemImage: "folder")
+                .lineLimit(1).truncationMode(.middle)
+                .padding(.horizontal, 5).frame(maxWidth: 200).frame(height: 28)
+                .help(model.folder ?? "")
+            modelMenu
+            effortMenu
+            ModeMenu(mode: model.mode, help: "Permisos o Lluvia de ideas",
+                     brainstorm: { brainstorming = true },
+                     canBrainstorm: model.folder != nil && model.launcher != nil
+                        && !model.model.isEmpty && model.firstRun == nil) { model.mode = $0 }
+            Toggle(isOn: $model.readOnly) { Text("Solo lectura") }.toggleStyle(ReadOnlyToggleStyle())
+        }
     }
 
     /// Con un modelo que se sabe que no ve imágenes no se adjuntan; si no se sabe, sí.
@@ -248,9 +162,10 @@ struct NewTaskView: View {
             Divider()
             Button("Proveedores…") { openProviders() }
         } label: {
-            Text(model.label(for: model.model)).font(.system(size: 12.5, design: .monospaced))
+            TrayLabel(text: model.label(for: model.model), filled: true)
         }
-        .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Modelo")
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Modelo")
+        .accessibilityValue(model.label(for: model.model))
     }
 
     private var effortMenu: some View {
@@ -261,47 +176,107 @@ struct NewTaskView: View {
                 }
             }
         } label: {
-            Text(Presentation.effortLabel(model.effort)).font(.system(size: 12.5))
+            TrayLabel(text: Presentation.effortLabel(model.effort))
         }
-        .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Esfuerzo")
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Esfuerzo")
+        .accessibilityValue(Presentation.effortLabel(model.effort))
     }
 }
 
 // MARK: - Métodos privados
 
 extension NewTaskView {
+    /// El título y, debajo, qué encargar. En una ventana baja se desplaza en vez de recortarse.
+    private func welcome(_ metrics: NewTaskMetrics, height: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Text("Nuevo encargo").font(metrics.headerFont)
+                .frame(maxWidth: .infinity, minHeight: metrics.headerHeight, maxHeight: metrics.headerHeight,
+                       alignment: metrics.compact ? .center : .bottom)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView {
+                // Un hueco arriba y tres abajo: el conjunto queda algo por encima del centro.
+                VStack(spacing: 0) {
+                    Spacer(minLength: 12)
+                    question(metrics)
+                    folders(metrics)
+                    shortcuts(metrics)
+                    resumeList
+                    Spacer(minLength: 12)
+                    Spacer(minLength: 0)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: .infinity, minHeight: max(0, height - metrics.headerHeight))
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private func question(_ metrics: NewTaskMetrics) -> some View {
+        VStack(spacing: metrics.compact ? 6 : 10) {
+            LeafBadge(size: metrics.leaf)
+            Text("¿Qué quieres encargar?").font(metrics.questionFont).accessibilityAddTraits(.isHeader)
+            Text("Elige un espacio de trabajo, describe la tarea y yo me encargo del resto.")
+                .font(metrics.hintFont).foregroundStyle(Theme.secondary)
+            if let firstRun = model.firstRun {
+                FirstRunCard(firstRun: firstRun, openProviders: openProviders).padding(.top, 12)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.bottom, metrics.compact ? 18 : 40)
+    }
+
+    private func folders(_ metrics: NewTaskMetrics) -> some View {
+        VStack(spacing: metrics.compact ? 6 : 18) {
+            WrappingRow(alignment: .center, spacing: metrics.cardGap) {
+                ForEach(model.folderChoices, id: \.self) { path in
+                    FolderCard(path: path, selected: model.folder == path, metrics: metrics) {
+                        model.select(folder: path)
+                    }
+                }
+            }
+            Button { model.chooseFolder() } label: {
+                HStack(spacing: 8) {
+                    Text("Abrir otra carpeta").font(metrics.buttonFont.weight(.medium))
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                }
+                .foregroundStyle(Theme.alfalfaLight)
+                .padding(.horizontal, 12).frame(minHeight: 32)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Carpeta")
+    }
+
+    private func shortcuts(_ metrics: NewTaskMetrics) -> some View {
+        WrappingRow(alignment: .center, spacing: metrics.compact ? 12 : 24, lineSpacing: 10) {
+            // Como /import de Codex, pero desde la app de Ollama: trae un chat como contexto.
+            NewTaskButton(title: "Cargar chat de Ollama", symbol: "square.and.arrow.down", metrics: metrics) {
+                importingOllama = true
+            }
+            .disabled(model.folder == nil)
+            .help(model.folder == nil ? "Elige antes una carpeta"
+                  : "Continúa aquí una conversación de la app de Ollama")
+            .sheet(isPresented: $importingOllama) { OllamaImportView().environmentObject(model) }
+            NewTaskButton(title: "Cola de encargos", symbol: "list.number", metrics: metrics) { planningQueue = true }
+                .disabled(model.folder == nil || model.launcher == nil || model.firstRun != nil)
+                .sheet(isPresented: $planningQueue) {
+                    TaskQueueEditor(folder: model.folder ?? "") { tasks, mode, parallelism in
+                        model.startQueue(tasks: tasks, mode: mode, parallelism: parallelism)
+                    }
+                }
+        }
+        .padding(.top, metrics.compact ? 6 : 14).padding(.bottom, 12)
+    }
+
     /// «Proveedores…» abre la misma parte de la ventana de Ajustes.
     private func openProviders() {
         UserDefaults.standard.set(SettingsSection.proveedores.rawValue, forKey: Preferences.Key.section)
         openSettings()
     }
 }
-
-struct ReadOnlyToggleStyle: ToggleStyle {
-    /// Lo que ocupa con su texto.
-    static let fullWidth: CGFloat = 112
-
-    /// Sólo el candado; lo que hace sigue en la ayuda y para VoiceOver.
-    var short = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
-            HStack(spacing: 5) {
-                Image(systemName: configuration.isOn ? "lock.fill" : "lock.open")
-                if !short { configuration.label.lineLimit(1) }
-            }
-            .font(.system(size: 12.5))
-            .foregroundStyle(configuration.isOn ? Theme.alfalfaLight : Theme.secondary)
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(configuration.isOn ? Theme.alfalfa.opacity(0.18) : .clear, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Solo lectura")
-        .accessibilityValue(configuration.isOn ? "activado" : "desactivado")
-        .help("Solo lectura: el agente no puede editar archivos ni ejecutar órdenes")
-    }
-}
-
 
 /// El cuadro de Nuevo encargo. Observa sólo el texto (`DraftText`): escribir no redibuja el resto.
 private struct NewTaskTextField: View {
@@ -313,8 +288,9 @@ private struct NewTaskTextField: View {
     let onChange: (String, String) -> Void
 
     var body: some View {
-        TextField("Describe una tarea o haz una pregunta", text: $draft.text, axis: .vertical)
-            .textFieldStyle(.plain).lineLimit(1...5).focused(focused)
+        TextField("Describe una tarea o haz una pregunta", text: $draft.text,
+                  prompt: Text("Describe una tarea o haz una pregunta").foregroundStyle(Theme.muted), axis: .vertical)
+            .textFieldStyle(.plain).font(.system(size: 16)).lineLimit(1...5).focused(focused)
             // Con el foco aquí, un texto largo pegado se adjunta (PasteGuard) en vez de entrar en el cuadro.
             .onChange(of: focused.wrappedValue) { _, now in model.composer(focusID, focused: now) }
             .onDisappear { model.composer(focusID, focused: false) }

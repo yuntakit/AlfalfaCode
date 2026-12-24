@@ -47,5 +47,6 @@ struct LargeTextSheet: View {
         }
         .padding(16)
         .frame(minWidth: 640, idealWidth: 820, minHeight: 420, idealHeight: 620)
+        .background(Theme.background)
     }
 }

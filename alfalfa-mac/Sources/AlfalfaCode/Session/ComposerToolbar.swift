@@ -1,7 +1,7 @@
 import AlfalfaKit
 import SwiftUI
 
-/// Barra bajo el cuadro de composición: modelo, esfuerzo y modo de la sesión, avisos de
+/// La bandeja del cuadro de composición: modelo, esfuerzo y modo de la sesión, avisos de
 /// subagentes, procesos y compactación, y el estado del turno.
 struct ComposerToolbar: View {
 
@@ -10,20 +10,20 @@ struct ComposerToolbar: View {
     @ObservedObject var session: LiveSession
 
     var body: some View {
-        HStack(spacing: 16) {
+        // Lo que no cabe baja entero a otra línea; los avisos y el estado se quedan con lo que sobra de la suya.
+        WrappingRow(spacing: 8, lineSpacing: 6) {
             modelMenu
             effortMenu
             ModeMenu(mode: session.mode, help: changeHelp("Modo de permisos")) {
                 session.change(mode: $0)
             }
-            .layoutPriority(1)
             if session.readOnly {
                 Label("Solo lectura", systemImage: "lock.fill").foregroundStyle(Theme.alfalfaLight)
-                    .lineLimit(1).layoutPriority(1)
+                    .lineLimit(1).frame(height: 28)
             }
-            FittingWidth(alignment: .trailing) { ending(in: $0) }
+            FittingWidth(minWidth: CGFloat(Self.width(status.text)), alignment: .trailing) { ending(in: $0) }.fillsRow()
         }
-        .font(.system(size: 12.5)).foregroundStyle(Theme.secondary).padding(.horizontal, 6)
+        .foregroundStyle(Theme.secondary)
     }
 
     // MARK: - Propiedades privadas
@@ -38,9 +38,10 @@ struct ComposerToolbar: View {
                 app.choose(name) { session.change(model: $0) }
             }
         } label: {
-            Text(app.label(for: session.model)).font(.system(size: 12.5, design: .monospaced))
+            TrayLabel(text: app.label(for: session.model), filled: true)
         }
-        .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Modelo")
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Modelo")
+        .accessibilityValue(app.label(for: session.model))
         .help(changeHelp("Modelo de la sesión"))
         .disabled(session.runningElsewhere)
     }
@@ -57,9 +58,10 @@ struct ComposerToolbar: View {
                 }
             }
         } label: {
-            Text(Presentation.effortLabel(session.effort)).font(.system(size: 12.5))
+            TrayLabel(text: Presentation.effortLabel(session.effort))
         }
-        .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("Esfuerzo")
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Esfuerzo")
+        .accessibilityValue(Presentation.effortLabel(session.effort))
         .help(changeHelp("Esfuerzo de la sesión"))
         .disabled(session.runningElsewhere)
     }
@@ -183,7 +185,9 @@ struct ComposerToolbar: View {
 
     /// Lo que ocupa un texto del pie en una línea.
     private static func width(_ text: String) -> Double {
-        Double((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12.5)]).width)
+        // Hacia arriba: con el ancho justo, el redondeo al píxel cortaba la última letra.
+        Double((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: Theme.traySize)]).width
+            .rounded(.up)) + 1
     }
 
     /// Con un turno en marcha, el cambio vale desde el siguiente; si no, la ayuda normal.

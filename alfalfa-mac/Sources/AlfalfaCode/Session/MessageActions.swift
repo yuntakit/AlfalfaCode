@@ -31,7 +31,7 @@ struct UserActions: View {
                 // mensaje.
                 TimelineView(HalfMinutes()) { context in
                     Text(Self.relative(Date(timeIntervalSince1970: time), now: context.date))
-                        .font(.system(size: 12.5)).foregroundStyle(Theme.muted)
+                        .font(.system(size: 12.5)).foregroundStyle(Theme.muted).fixedSize()
                 }
                 Text("·").foregroundStyle(Theme.muted)
             }
@@ -123,7 +123,7 @@ struct AgentActions: View {
             .buttonStyle(.plain).help(copied ? "Copiado" : "Copiar respuesta").accessibilityLabel("Copiar respuesta")
             if let time {
                 Text(Self.format(Date(timeIntervalSince1970: time)))
-                    .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                    .font(.system(size: 13)).foregroundStyle(Theme.muted).fixedSize()
             }
         }
     }

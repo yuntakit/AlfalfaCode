@@ -41,7 +41,7 @@ struct KeySheet: View {
                     .keyboardShortcut(.defaultAction).disabled(busy || secret.isEmpty)
             }
         }
-        .padding(20).frame(width: 440)
+        .padding(20).frame(width: 440).background(Theme.background)
     }
 
     /// OpenRouter se conecta en el navegador (OAuth): sin copiar ni pegar la clave.
@@ -67,6 +67,7 @@ struct KeySheet: View {
                 }
             } label: {
                 Label("Conectar con OpenRouter sin pegar la clave", systemImage: "arrow.up.forward.app")
+                    .onAlfalfa()
             }
             .buttonStyle(.borderedProminent).tint(Theme.alfalfa)
         }

@@ -3,7 +3,7 @@ import Foundation
 /// Ancho de la barra lateral izquierda: se cambia arrastrando su borde, como en Claude Code,
 /// sin bajar de lo que necesitan los títulos ni comerse la conversación.
 public enum SidebarWidth {
-    public static let standard: Double = 260
+    public static let standard: Double = 300
     public static let minimum: Double = 200
     public static let maximum: Double = 420
 

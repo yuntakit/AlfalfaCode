@@ -75,7 +75,7 @@ struct WrapUpCard: View {
             HStack(spacing: 8) {
                 Text(option).font(.system(size: 13, weight: .medium))
                 if primary && canReply {
-                    Text("⌘↩").font(.system(size: 11)).foregroundStyle(Theme.dark.opacity(0.55))
+                    Text("⌘↩").font(.system(size: 11)).foregroundStyle(Theme.dark.opacity(0.65))
                 }
             }
             .foregroundStyle(primary ? Theme.dark : Theme.text)

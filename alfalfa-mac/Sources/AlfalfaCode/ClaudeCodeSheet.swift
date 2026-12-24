@@ -86,6 +86,7 @@ struct ClaudeCodeSheet: View {
         }
         .padding(24)
         .frame(width: 570)
+        .background(Theme.background)
     }
 
     private func chooseExecutable() {

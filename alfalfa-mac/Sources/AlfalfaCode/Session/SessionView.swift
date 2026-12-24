@@ -99,14 +99,16 @@ struct SessionView: View {
             .accessibilityLabel("Alfalfa en \(stage), \(context)")
     }
 
-    @ViewBuilder private var dormantHint: some View {
+    /// En una cabecera estrecha, los avisos se quedan en su icono y el que no lo tiene se quita: el título importa más.
+    @ViewBuilder private func dormantHint(narrow: Bool) -> some View {
         if session.runningElsewhere, let wait = session.externalWait {
-            Label(wait.text, systemImage: "hand.raised")
-                .font(.system(size: 12)).foregroundStyle(Theme.warning).lineLimit(1)
+            Label(wait.text, systemImage: "hand.raised").labelStyle(HeaderHintStyle(iconOnly: narrow))
+                .font(.system(size: 12)).foregroundStyle(Theme.warning)
                 .help("Trabaja en otro proceso y espera una respuesta. Contéstala donde la lanzaste "
                       + "(la terminal, Claude Code…): \(wait.text)")
         } else if session.runningElsewhere {
             Label("En marcha en otro proceso", systemImage: "arrow.triangle.2.circlepath")
+                .labelStyle(HeaderHintStyle(iconOnly: narrow))
                 .font(.system(size: 12)).foregroundStyle(Theme.secondary)
                 .help("Un encargo lanzado fuera de la app (la terminal, Claude Code…) trabaja en esta sesión. "
                       + "Se actualiza sola; podrás continuarla aquí cuando termine.")
@@ -115,11 +117,11 @@ struct SessionView: View {
                 Label("Reanudar", systemImage: "arrow.clockwise").font(.system(size: 12.5, weight: .semibold))
                     .padding(.horizontal, 10).frame(minHeight: 26)
                     .background(Theme.light, in: RoundedRectangle(cornerRadius: 7))
-                    .foregroundStyle(Theme.dark)
+                    .foregroundStyle(Theme.dark).fixedSize()
             }
             .buttonStyle(.plain).help("Continuar el encargo donde se quedó")
-        } else {
-            Text("Escribe para continuar la sesión").font(.system(size: 12)).foregroundStyle(Theme.muted)
+        } else if !narrow {
+            Text("Escribe para continuar la sesión").font(.system(size: 12)).foregroundStyle(Theme.muted).fixedSize()
         }
     }
 
@@ -250,6 +252,19 @@ struct SessionView: View {
     }
 
     private func header(_ terminals: SessionTerminals) -> some View {
+        FittingWidth { headerRow(terminals, narrow: $0 < 700) }
+            .padding(.horizontal, 24).frame(minHeight: 48).padding(.top, 4)
+            .overlay(alignment: .bottom) { Divider().overlay(Theme.border) }
+            // Las hojas cuelgan de aquí y no de sus botones: heredarían la línea única de la cabecera.
+            .sheet(isPresented: $planningQueue) {
+                TaskQueueEditor(folder: session.cwd.path) { tasks, mode, parallelism in
+                    session.queue(.prepare, tasks: tasks, mode: mode, parallelism: parallelism)
+                }
+            }
+            .sheet(isPresented: $showingBrowserActivity) { BrowserActivityView(store: activityStore) }
+    }
+
+    private func headerRow(_ terminals: SessionTerminals, narrow: Bool) -> some View {
         HStack(spacing: 10) {
             plant
             Text(session.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
@@ -258,13 +273,8 @@ struct SessionView: View {
                 .help("Preparar una cola de encargos").accessibilityLabel("Cola de encargos")
                 .disabled(!session.canSend || session.timeline.status.isRunning || session.reviewingCode
                     || session.workingQueue || session.timeline.taskQueue.map { !$0.finished } == true)
-                .sheet(isPresented: $planningQueue) {
-                    TaskQueueEditor(folder: session.cwd.path) { tasks, mode, parallelism in
-                        session.queue(.prepare, tasks: tasks, mode: mode, parallelism: parallelism)
-                    }
-                }
             if let notice { Text(notice).font(.system(size: 12)).foregroundStyle(Theme.warning).lineLimit(1) }
-            if session.isDormant { dormantHint }
+            if session.isDormant { dormantHint(narrow: narrow) }
             if session.browserBackend == "cuybrowser" {
                 Label("AlfalfaBrowser", systemImage: "globe").font(.caption).foregroundStyle(Theme.secondary)
                     .help("Chromium se abre en su propia ventana, con un perfil de este proyecto.")
@@ -275,11 +285,8 @@ struct SessionView: View {
             Button("Qué hizo el agente", systemImage: "list.bullet.rectangle") { showingBrowserActivity = true }
                 .labelStyle(.iconOnly)
                 .help("Qué hizo el agente: actividad del navegador en esta sesión")
-                .sheet(isPresented: $showingBrowserActivity) { BrowserActivityView(store: activityStore) }
             folderButton
         }
-        .padding(.horizontal, 24).frame(minHeight: 48).padding(.top, 4)
-        .overlay(alignment: .bottom) { Divider().overlay(Theme.border) }
     }
 
     /// Lo que la fila `index` enseña de la sesión.
