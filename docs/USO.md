@@ -198,6 +198,11 @@ historial se emite `evento` con `rol: "user"`. `texto` debe ser una cadena con
 algún carácter no blanco y como máximo 20 000 caracteres (puntos de código);
 lo contrario produce `error` y la sesión sigue utilizable.
 
+En la app de Mac, el botón redondo del cuadro envía siempre que haya algo escrito o
+adjunto: con el agente trabajando, el mensaje espera así en la cola y no lo detiene. Con
+el cuadro vacío, lo detiene. Mientras escribes, «Detener» queda a su lado, más discreto.
+↩ envía; ⇧↩ y ⌥↩ saltan de línea.
+
 Un mensaje que abriría un turno con imágenes (`imagenes`) para un modelo que no las ve,
 sin visión delegada que las describa, no abre turno: llega `error` con
 `motivo: "sin_vision"`, `rechazado` (`texto` tal como lo escribió el usuario, sin etiquetas

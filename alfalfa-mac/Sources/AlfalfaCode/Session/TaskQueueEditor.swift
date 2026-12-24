@@ -35,7 +35,7 @@ struct TaskQueueEditor: View {
                         HStack(alignment: .top) {
                             Text("\(index + 1).").foregroundStyle(Theme.muted)
                             TextField("Describe este encargo completo", text: $draft.text, axis: .vertical)
-                                .lineLimit(3...6).textFieldStyle(.roundedBorder)
+                                .lineLimit(3...6).textFieldStyle(.roundedBorder).newlineOnShiftReturn()
                                 .accessibilityLabel("Encargo \(index + 1)")
                             VStack {
                                 Button {

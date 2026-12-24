@@ -210,6 +210,7 @@ struct AntigravityView: View {
             TextField("Encargo para Antigravity", text: $draft, axis: .vertical)
                 .lineLimit(1...8)
                 .textFieldStyle(.roundedBorder)
+                .newlineOnShiftReturn()
                 .disabled(session.state == .connecting)
             if session.state == .running {
                 Button("Detener") { session.cancelTurn() }

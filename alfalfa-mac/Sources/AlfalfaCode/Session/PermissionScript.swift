@@ -39,7 +39,7 @@ struct PermissionDenial: View {
                     }
                     .pickerStyle(.segmented).labelsHidden()
                     TextField("Por ejemplo: vuelve a pedirlo con 900 segundos", text: $note, axis: .vertical)
-                        .lineLimit(2...5).frame(width: 340)
+                        .lineLimit(2...5).frame(width: 340).newlineOnShiftReturn()
                     Button("Enviar") {
                         session.deny(request.id, kind: kind, note: clean)
                         open = false

@@ -177,6 +177,7 @@ struct BrainstormSheet: View {
                         .allowsHitTesting(false)
                 }
                 .focused($topicFocused)
+                .newlineOnShiftReturn()
                 .accessibilityLabel("Pregunta")
                 .onChange(of: topic) { old, new in
                     // Con el campo activo, un archivo soltado encima llega como su ruta escrita.

@@ -28,7 +28,8 @@ struct Composer: View {
                 attachButton
                 field
                 if suggestion != nil { tabHint }
-                if session.timeline.status.isRunning { stopButton } else { sendButton }
+                if action.offersStop { quietStop }
+                if action.main == .stop { stopButton } else { sendButton }
             } options: {
                 ComposerToolbar(session: session)
             }
@@ -125,6 +126,7 @@ struct Composer: View {
                 ImagePicker.add(dropped.images, to: &session.draftImages, withImages: allowsImages)
             }
             .onSubmit(submit)
+            .newlineOnShiftReturn()
             .onChange(of: text) { selection = 0 }
             // Para revisar la interfaz sin teclear: ALFALFA_BORRADOR rellena el cuadro al abrir.
             .onAppear {
@@ -167,8 +169,17 @@ struct Composer: View {
             .disabled(!session.canSend)
     }
 
+    private var action: ComposerAction {
+        ComposerAction(text: text, attachments: session.draftImages.count, running: session.timeline.status.isRunning)
+    }
+
     private var stopButton: some View {
-        Button { session.stop() } label: {
+        Button {
+            // Al enviar, el cuadro se vacía y este botón ocupa el sitio del otro: el segundo clic de un doble clic en
+            // «Enviar» cae aquí y no es para detener.
+            if let click = NSApp.currentEvent, click.type == .leftMouseUp, click.clickCount > 1 { return }
+            session.stop()
+        } label: {
             RoundedRectangle(cornerRadius: 2).fill(Theme.dark).frame(width: 10, height: 10)
                 .frame(width: 30, height: 30)
                 .background(Theme.light, in: Circle())
@@ -177,13 +188,24 @@ struct Composer: View {
         .disabled(session.stopping)
     }
 
-    /// Turno terminado: el proceso sigue abierto y se puede mandar otra indicación.
+    /// «Detener» mientras escribes: discreto, al lado del botón redondo, que entonces envía.
+    private var quietStop: some View {
+        Button { session.stop() } label: {
+            RoundedRectangle(cornerRadius: 2).fill(Theme.secondary).frame(width: 10, height: 10)
+                .frame(width: 28, height: 28).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityLabel("Detener").help("Detener")
+        .disabled(session.stopping).opacity(session.stopping ? 0.4 : 1)
+    }
+
+    /// Con el turno terminado, el proceso sigue abierto y se puede mandar otra indicación. Con el agente trabajando, el
+    /// mensaje espera en la cola a su siguiente paso.
     @ViewBuilder private var sendButton: some View {
-        let ready = session.canSend
-            && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !session.draftImages.isEmpty)
+        let ready = session.canSend && action.hasDraft
         Button(action: submit) { SendCircle(ready: ready) }
             .buttonStyle(.plain).disabled(!ready)
-            .accessibilityLabel("Enviar").help("Enviar")
+            .accessibilityLabel("Enviar")
+            .help(action.offersStop ? "Enviar sin detener al agente: lo lee en su siguiente paso" : "Enviar")
     }
 
     /// Los modelos de Ollama y, si no está en la lista, el de la sesión.

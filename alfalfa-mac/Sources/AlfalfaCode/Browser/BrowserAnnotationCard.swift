@@ -27,7 +27,7 @@ struct BrowserAnnotationCard: View {
                     Spacer()
                 }
                 TextField("Por ejemplo: este botón, más grande", text: $comment, axis: .vertical)
-                    .lineLimit(1...4).textFieldStyle(.roundedBorder)
+                    .lineLimit(1...4).textFieldStyle(.roundedBorder).newlineOnShiftReturn()
                     .accessibilityLabel("Comentario sobre el elemento")
                 HStack {
                     Button("Cancelar") { browser.cancelAnnotation() }

@@ -324,5 +324,6 @@ private struct NewTaskTextField: View {
             .accessibilityLabel("Encargo")
             .onChange(of: draft.text) { old, new in onChange(old, new) }
             .onSubmit(onSubmit)
+            .newlineOnShiftReturn()
     }
 }
