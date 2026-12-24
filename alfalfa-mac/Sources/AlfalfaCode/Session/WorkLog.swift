@@ -32,7 +32,8 @@ struct WorkLog: View, Equatable {
         let outline = running ? nil : ToolCalls.outline(of: events)
         VStack(alignment: .leading, spacing: 0) {
             if let outline {
-                summaryRow(title: title(calls: outline.calls, notes: outline.notes), onlyNotes: outline.calls.isEmpty)
+                summaryRow(title: title(calls: outline.calls, notes: outline.notes),
+                           failures: ToolCalls.failures(outline.calls), onlyNotes: outline.calls.isEmpty)
             } else {
                 LiveActivityRow(activity: LiveActivity.of(group: events, waiting: waiting, preparing: preparing,
                                                                  waitingFor: waitingFor), expanded: $expanded)
@@ -49,20 +50,29 @@ struct WorkLog: View, Equatable {
 
     // MARK: - Métodos privados
 
-    /// La fila de un grupo terminado: la hoja quieta, el resumen y lo que duró. Un grupo con
-    /// sólo avisos del sistema no es trabajo del agente: lleva el icono de aviso.
-    private func summaryRow(title: String, onlyNotes: Bool) -> some View {
+    /// La fila de un grupo terminado: la hoja quieta, el resumen, lo que falló y lo que duró. Un grupo con
+    /// sólo avisos del sistema no es trabajo del agente: lleva el icono de aviso. Si falló todo, tampoco lleva la hoja.
+    private func summaryRow(title: String, failures: String?, onlyNotes: Bool) -> some View {
         let total = ToolEvent.duration(of: events)
+        let spoken = [title, failures ?? "", total.map(ElapsedTime.spoken) ?? ""].filter { !$0.isEmpty }
         return Button { withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() } } label: {
             HStack(spacing: 8) {
                 if onlyNotes {
                     Image(systemName: "info.circle").font(.system(size: 12)).foregroundStyle(Theme.muted)
                         .frame(width: 16, height: 16)
+                } else if title.isEmpty {
+                    Image(systemName: "exclamationmark.circle").font(.system(size: 12)).foregroundStyle(Theme.danger)
+                        .frame(width: 16, height: 16)
                 } else {
                     // Un grupo ya terminado lleva la hoja suelta, no la planta de ahora.
                     AlfalfaActivityIcon(phase: .done, size: 16).environment(\.alfalfaGrowth, nil)
                 }
-                Text(title).font(.system(size: 14)).foregroundStyle(Theme.muted).lineLimit(1)
+                if !title.isEmpty {
+                    Text(title).font(.system(size: 14)).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                if let failures {
+                    Text(failures).font(.system(size: 14)).foregroundStyle(Theme.danger).lineLimit(1).layoutPriority(1)
+                }
                 if let total {
                     Text(ElapsedTime.text(total)).font(.system(size: 13)).monospacedDigit()
                         .foregroundStyle(Theme.muted).fixedSize()
@@ -73,7 +83,7 @@ struct WorkLog: View, Equatable {
             .padding(.vertical, 6).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title + (total.map { ", " + ElapsedTime.spoken($0) } ?? ""))
+        .accessibilityLabel(spoken.joined(separator: ", "))
         .accessibilityHint(expanded ? "Plegar las llamadas" : "Ver cada llamada")
     }
 

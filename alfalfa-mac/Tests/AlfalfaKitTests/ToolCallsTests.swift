@@ -27,8 +27,10 @@ final class ToolCallsTests: XCTestCase {
         return ["rol": "tool", "texto": "Inicio \(name) · {}", "hora": 1, "herramienta": tool]
     }
 
-    private func end(_ name: String, _ result: String, code: Int? = nil, disposition: String? = nil) -> [String: Any] {
+    private func end(_ name: String, _ result: String, code: Int? = nil, disposition: String? = nil,
+                     error: Bool = false) -> [String: Any] {
         var tool: [String: Any] = ["nombre": name, "fase": "fin"]
+        if error { tool["error"] = true }
         if let code { tool["codigo"] = code }
         if let disposition { tool["clasificacion"] = ["disposition": disposition, "status": "x"] }
         return ["rol": "tool", "texto": name + "\n" + result, "hora": 2, "herramienta": tool]
@@ -276,6 +278,48 @@ final class ToolCallsTests: XCTestCase {
         XCTAssertEqual(call.output, "línea 1\nlínea \"2\"\néxito\n…")
         XCTAssertEqual(call.exitCode, 2)
         XCTAssertTrue(call.failed)
+    }
+
+    // MARK: - Lo que falló
+
+    func testFailedCallsAreCountedApart() {
+        func call(_ name: String, _ target: String? = nil, failed: Bool = false,
+                  interrupted: Bool = false) -> ToolCall {
+            var call = ToolCall(id: Int.random(in: 1...1_000_000), name: name, kind: ToolKind(tool: name),
+                                description: name, target: target)
+            call.failed = failed
+            call.interrupted = interrupted
+            return call
+        }
+        let edits = [call("edit_file", "a", failed: true), call("edit_file", "b", failed: true),
+                     call("write_file", "c", failed: true)]
+        XCTAssertEqual(ToolCalls.summary(edits), "", "ninguna edición se hizo")
+        XCTAssertEqual(ToolCalls.failures(edits), "3 ediciones fallaron")
+
+        let mixed = [call("edit_file", "a"), call("edit_file", "b", failed: true), call("run_command", failed: true),
+                     call("run_command")]
+        XCTAssertEqual(ToolCalls.summary(mixed), "Editó 1 archivo, ejecutó 2 comandos")
+        XCTAssertEqual(ToolCalls.failures(mixed), "1 edición y 1 comando fallaron")
+        XCTAssertEqual(ToolCalls.failures(mixed + [call("search", failed: true)]), "3 acciones fallaron")
+
+        XCTAssertNil(ToolCalls.failures([call("edit_file", "a"), call("run_command", interrupted: true)]))
+        XCTAssertEqual(ToolCalls.failures([call("run_command", failed: true)]), "1 comando falló")
+    }
+
+    func testTheFoldedGroupKnowsWhatFailed() {
+        var timeline = Timeline()
+        apply(&timeline, [
+            start("edit_file", "Editar a.py", target: "a.py"), end("edit_file", #"{"error": "no está"}"#, error: true),
+            start("run_command", "Buscar un texto", command: "rg x"),
+            end("run_command", #"{"output": "", "exit_code": 1}"#, code: 1, disposition: "pass"),
+            start("run_command", "Pasar las pruebas", command: "pytest"),
+            end("run_command", #"{"output": "", "exit_code": 2}"#, code: 2)
+        ])
+        guard case let .events(_, events) = timeline.items[0] else { return XCTFail("grupo") }
+        let folded = ToolCalls.outline(of: events).calls
+        XCTAssertEqual(folded.map(\.failed), [true, false, true])
+        XCTAssertEqual(folded.map(\.failed), ToolCalls.calls(from: events).map(\.failed))
+        XCTAssertEqual(ToolCalls.failures(folded), "1 edición y 1 comando fallaron")
     }
 
     func testPatchCountsItsFiles() {

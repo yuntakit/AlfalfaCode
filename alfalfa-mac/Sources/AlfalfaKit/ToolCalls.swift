@@ -61,6 +61,12 @@ public struct ToolInfo: Equatable, Sendable {
     /// Lo que vio el servidor de lenguaje tras una edición.
     public var diagnostics: EditDiagnostics?
 
+    /// Si el resultado es un fallo, sin leer su salida. La clasificación del motor manda: un código distinto de 0
+    /// esperado no lo es.
+    var saysItFailed: Bool {
+        failed || (disposition.map { $0 == "failure" } ?? (exitCode ?? 0 != 0))
+    }
+
     public init(name: String, phase: Phase, description: String? = nil, command: String? = nil, cwd: String? = nil,
                 target: String? = nil, targets: [String] = [], exitCode: Int? = nil, failed: Bool = false,
                 disposition: String? = nil, interrupted: Bool = false, diagnostics: EditDiagnostics? = nil) {
@@ -140,6 +146,22 @@ extension ToolKind {
         case .read, .list, .edit, .image: return true
         default: return false
         }
+    }
+
+    /// «2 ediciones», para contar las que fallaron.
+    func counted(_ count: Int) -> String {
+        let names: (one: String, many: String)
+        switch self {
+        case .command: names = ("comando", "comandos")
+        case .read: names = ("lectura", "lecturas")
+        case .search: names = ("búsqueda", "búsquedas")
+        case .edit: names = ("edición", "ediciones")
+        case .web: names = ("consulta web", "consultas web")
+        case .browser: names = ("paso en el navegador", "pasos en el navegador")
+        case .agent: names = ("paso con subagentes", "pasos con subagentes")
+        case .list, .image, .app, .plan, .tools, .other: names = ("acción", "acciones")
+        }
+        return "\(count) " + (count == 1 ? names.one : names.many)
     }
 }
 
@@ -324,8 +346,12 @@ public enum ToolCalls {
             let index = calls.lastIndex { !$0.finished && $0.name == info.name }
             if index == nil, info.interrupted { continue }
             var call = index.map { calls[$0] } ?? orphan(event, info)
-            if !info.interrupted, call.target == nil, call.targets.isEmpty, call.kind.countsTargets {
+            if info.interrupted {
+                call.interrupted = true
+            } else if call.target == nil, call.targets.isEmpty, call.kind.countsTargets {
                 finish(&call, event, info)
+            } else {
+                call.failed = info.saysItFailed
             }
             call.finished = true
             if let index { calls[index] = call } else { calls.append(call) }
@@ -336,20 +362,39 @@ public enum ToolCalls {
     /// Lo que dice una llamada que se quedó sin resultado.
     public static let interruptedText = "El turno terminó antes de que llegara el resultado."
 
-    /// «Ejecutó 3 comandos, leyó 2 archivos, editó 1 archivo», en el orden en que aparecen.
+    /// «Ejecutó 3 comandos, leyó 2 archivos, editó 1 archivo», en el orden en que aparecen. Lo que falló no se cuenta
+    /// como hecho (lo dice `failures`), salvo los comandos: uno que falla también se ejecutó.
     public static func summary(_ calls: [ToolCall]) -> String {
-        var order: [ToolKind] = []
-        var groups: [ToolKind: [ToolCall]] = [:]
-        for call in calls {
-            if groups[call.kind] == nil { order.append(call.kind) }
-            groups[call.kind, default: []].append(call)
-        }
-        let parts = order.map { phrase($0, groups[$0] ?? []) }
-        guard let first = parts.first else { return "" }
-        return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst()).joined(separator: ", ")
+        let groups = grouped(calls.filter { !$0.failed || $0.kind == .command })
+        return sentence(groups.map { phrase($0.kind, $0.calls) }.joined(separator: ", "))
+    }
+
+    /// «1 comando y 2 ediciones fallaron»; nil si no falló nada. Con más de dos clases sólo se cuentan.
+    public static func failures(_ calls: [ToolCall]) -> String? {
+        let failed = calls.filter { $0.failed && !$0.interrupted }
+        guard !failed.isEmpty else { return nil }
+        let groups = grouped(failed)
+        let what = groups.count > 2 ? "\(failed.count) acciones"
+            : groups.map { $0.kind.counted($0.calls.count) }.joined(separator: " y ")
+        return what + (failed.count == 1 ? " falló" : " fallaron")
     }
 
     // MARK: - Privado
+
+    /// Las llamadas de cada clase, en el orden en que aparecen.
+    private static func grouped(_ calls: [ToolCall]) -> [(kind: ToolKind, calls: [ToolCall])] {
+        var groups: [(kind: ToolKind, calls: [ToolCall])] = []
+        for call in calls {
+            if let index = groups.firstIndex(where: { $0.kind == call.kind }) {
+                groups[index].calls.append(call)
+            } else {
+                groups.append((call.kind, [call]))
+            }
+        }
+        return groups
+    }
+
+    private static func sentence(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
     private static func phrase(_ kind: ToolKind, _ calls: [ToolCall]) -> String {
         let count = calls.count
@@ -434,13 +479,8 @@ public enum ToolCalls {
         } else if call.output == nil {
             call.output = clip(raw)
         }
-        if info.failed { call.failed = true }
-        if let disposition = info.disposition {
-            // La clasificación del motor manda: un código distinto de 0 esperado no es un fallo.
-            if disposition == "failure" { call.failed = true }
-        } else if let code = call.exitCode ?? info.exitCode, code != 0 {
-            call.failed = true
-        }
+        if info.saysItFailed { call.failed = true }
+        if info.disposition == nil, let code = call.exitCode, code != 0 { call.failed = true }
         if call.exitCode == nil { call.exitCode = info.exitCode }
         call.diagnostics = info.diagnostics
         if call.kind == .command, call.request != nil, call.command != nil { call.request = nil }
