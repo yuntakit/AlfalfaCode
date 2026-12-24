@@ -16,6 +16,8 @@ struct SidebarRow: Identifiable {
     let tone: Tone
     let route: Route
     let date: Double
+    /// La hora de su último mensaje. En una abierta, `date` es ahora, para que vaya la primera.
+    var last: Double?
     /// Id de la sesión guardada (las vivas lo tienen en cuanto alfalfa lo anuncia).
     var sessionID: String?
     var folder: String?
@@ -991,7 +993,9 @@ final class AppModel: ObservableObject {
             let (label, tone) = Presentation.stored(summary.state, waiting: summary.waiting)
             rows[summary.cwd ?? "Sin carpeta", default: []].append(
                 SidebarRow(id: summary.id, title: summary.displayTitle ?? "Sesión \(summary.id)", status: label,
-                           tone: tone, route: .past(summary.id), date: summary.date, sessionID: summary.id,
+                           tone: tone, route: .past(summary.id), date: summary.date,
+                           last: summary.date > 0 ? summary.date : nil,
+                           sessionID: summary.id,
                            folder: summary.cwd, pinned: summary.pinned, archived: summary.archived,
                            launchedBy: summary.launchedBy, waiting: summary.waiting != nil))
         }
@@ -1027,6 +1031,7 @@ final class AppModel: ObservableObject {
         }
         return SidebarRow(id: session.id.uuidString, title: stored?.title ?? session.title, status: status.label,
                           tone: tone, route: .live(session.id), date: Date().timeIntervalSince1970,
+                          last: session.timeline.lastMessageTime,
                           sessionID: session.sessionID, folder: session.cwd.path, pinned: stored?.pinned ?? false,
                           archived: stored?.archived ?? false, running: status.isRunning,
                           growth: session.timeline.plantGrowth)

@@ -368,6 +368,10 @@ Atajos de la app: ⌘N empieza un encargo y ⌘F busca sesiones (↩ abre la pri
 la anterior y a la siguiente de las que se ven en la barra lateral, y ⌘. detiene al agente. ⌃` abre la terminal y ⇧⌘B, el
 navegador. Al abrir una sesión o un encargo nuevo, el cursor ya está en el cuadro.
 
+En la barra lateral, al pasar el ratón por una sesión salen su título entero, su estado y hace cuánto fue su último
+mensaje. Las que empiezan igual se cortan por el medio, para que se vea también cómo acaban. Las carpetas que pliegues se
+quedan plegadas.
+
 Quién la lanzó: `--sessions --json` añade `lanzada_por` (`launched_by` en PACAI) a una sesión que abrió otro agente,
 como `"Claude Code"` o `"Codex"`. Se reconoce por las variables que cada uno pone en sus órdenes, y lo que escribes en una
 terminal es siempre tuyo. Un guion puede decir su nombre con `ALFALFA_LANZADA_POR="Copia nocturna"`, y un cliente con una

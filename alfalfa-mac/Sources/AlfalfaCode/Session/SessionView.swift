@@ -279,6 +279,7 @@ struct SessionView: View {
         HStack(spacing: 10) {
             plant
             Text(session.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                .help(TextPreview.line(session.title, limit: 400))
             Spacer()
             Button { planningQueue = true } label: { Image(systemName: "list.number") }
                 .help("Preparar una cola de encargos").accessibilityLabel("Cola de encargos")

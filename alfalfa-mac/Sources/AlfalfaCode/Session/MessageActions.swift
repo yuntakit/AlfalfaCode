@@ -94,7 +94,7 @@ struct UserActions: View {
 }
 
 /// Cada medio minuto en punto, igual para todas las vistas que lo usan.
-private struct HalfMinutes: TimelineSchedule {
+struct HalfMinutes: TimelineSchedule {
     func entries(from start: Date, mode: TimelineScheduleMode) -> UnfoldFirstSequence<Date> {
         let current = Date(timeIntervalSinceReferenceDate: (start.timeIntervalSinceReferenceDate / 30).rounded(.down) * 30)
         return sequence(first: current) { $0.addingTimeInterval(30) }

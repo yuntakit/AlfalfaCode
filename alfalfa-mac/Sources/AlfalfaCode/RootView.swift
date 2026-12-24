@@ -92,8 +92,7 @@ struct SidebarView: View {
     @State private var trashing: SidebarRow?
     @State private var removing: SidebarGroup?
     @State private var emptying: SidebarGroup?
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(Preferences.Key.sidebarWidth) private var width = SidebarWidth.standard
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -232,9 +231,13 @@ struct SidebarView: View {
     }
 
     private func rows(of group: SidebarGroup) -> some View {
+        let similar = SimilarTitles.needingEnding(group.rows.map { (id: $0.id, title: $0.title) },
+                                                  fitting: SimilarTitles.fitting(sidebarWidth: width))
         // Las sesiones hijas (propose_session) van debajo de su padre, con sangría.
-        ForEach(model.nested(group.rows), id: \.row.id) { item in
-            sessionRow(item.row).contextMenu { DeferredMenu { menu(for: item.row) } }
+        return ForEach(model.nested(group.rows), id: \.row.id) { item in
+            SessionRow(row: item.row, selected: model.route == item.row.route,
+                       showsEnding: similar.contains(item.row.id), open: { model.route = item.row.route })
+                .contextMenu { DeferredMenu { menu(for: item.row) } }
                 .padding(.leading, CGFloat(item.depth) * 14)
                 .overlay(alignment: .leading) { childMark(item.depth) }
         }
@@ -354,56 +357,6 @@ struct SidebarView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-
-    private func sessionRow(_ row: SidebarRow) -> some View {
-        Button { model.route = row.route } label: {
-            HStack(spacing: 10) {
-                Group {
-                    if row.growth != nil || row.tone == .working {
-                        // Las sesiones abiertas llevan su alfalfa, del color del estado: se mece
-                        // despacio mientras trabaja y crece con el contexto. La que trabaja en otro
-                        // proceso lleva la hoja suelta.
-                        AlfalfaActivityIcon(phase: row.tone == .working ? .thinking : .done, size: 16,
-                                            tint: color(row.tone))
-                            .environment(\.alfalfaGrowth, row.growth)
-                    } else {
-                        // Un punto que late (`symbolEffect`) recolocaba la ventana en cada fotograma: con una
-                        // sesión trabajando en otro proceso, la app gastaba del 8 al 15 % de CPU en reposo.
-                        Circle().fill(color(row.tone)).frame(width: 8, height: 8).accessibilityHidden(true)
-                    }
-                }
-                .frame(width: 16, height: 16)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.title).lineLimit(1).truncationMode(.tail)
-                    if let agent = row.launchedBy {
-                        Text(AgentSessions.caption(folder: row.folder, launchedBy: agent))
-                            .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
-                    }
-                }
-                // Sin un hueco detrás: el título llega hasta el borde de la fila.
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if row.tone.needsText(withoutColor: withoutColor, reduceMotion: reduceMotion) {
-                    StatusTag(status: row.status, tone: row.tone)
-                }
-            }
-            .padding(.leading, 16).padding(.trailing, 8).frame(minHeight: row.launchedBy == nil ? 30 : 42)
-            .background(model.route == row.route ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 9))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(row.status)
-        .accessibilityValue(row.status)
-    }
-
-    private func color(_ tone: SidebarRow.Tone) -> Color {
-        switch tone {
-        case .working: return Theme.alfalfa
-        case .attention: return Theme.warning
-        case .done: return Theme.done
-        case .problem: return Theme.danger
-        case .idle: return Theme.muted
-        }
     }
 }
 
