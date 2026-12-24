@@ -46,6 +46,12 @@ public struct AgentEvent: Equatable, Sendable {
     public var messageID: String? = nil
     var approvalRecord: SavedApproval? = nil
     var sessionNotice: SessionNotice? = nil
+
+    /// Con qué modelo, umbral y topes corre el turno y cuánto ocupa el contexto antes de empezar. El motor lo cuenta
+    /// para quien no tiene ventana; aquí ya está en el cuadro y en el panel, y en cada turno tapaba la respuesta.
+    var isTurnSetup: Bool {
+        sessionNotice == .settings || role == "system" && text.hasPrefix("Contexto inicial estimado:")
+    }
 }
 
 enum SessionNotice: String, Equatable, Sendable {

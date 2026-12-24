@@ -72,4 +72,19 @@ final class EndFollowerTests: XCTestCase {
         XCTAssertFalse(follower.moved(from: at(500, of: 1000), to: at(500, of: 1030), opened: true))
         XCTAssertTrue(follower.isFollowing, "un clic mientras llega una línea no la para")
     }
+
+    // MARK: - Las líneas técnicas
+
+    func testTheTurnSetupStaysOutOfTheConversation() throws {
+        var timeline = Timeline()
+        let rows: [[String: Any]] = [
+            ["rol": "system", "texto": "openai / gpt-6-luna · Esfuerzo medium", "configuracion": ["id": "x"]],
+            ["rol": "system", "texto": "Contexto inicial estimado: sistema 10, instrucciones 2, esquemas 3 tokens."],
+            ["rol": "system", "texto": "AGENTS.md · se recortó", "hora": 2]
+        ]
+        for row in rows { timeline.apply(.event(try XCTUnwrap(AlfalfaMessage.agentEvent(row)))) }
+        XCTAssertEqual(timeline.items.count, 1, "los demás avisos del motor siguen saliendo")
+        guard case let .events(_, events)? = timeline.items.first else { return XCTFail("sin aviso") }
+        XCTAssertEqual(events.map(\.text), ["AGENTS.md · se recortó"])
+    }
 }

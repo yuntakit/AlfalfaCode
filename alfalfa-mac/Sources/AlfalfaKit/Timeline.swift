@@ -810,6 +810,7 @@ public struct Timeline: Equatable, Sendable {
     }
 
     private mutating func apply(_ event: AgentEvent) {
+        if event.isTurnSetup { return }
         if let approval = event.approvalRecord {
             let id = savedApprovals[approval.id] ?? nextID()
             let item = TimelineItem.info(id: id, title: approval.result ?? "Esperando aprobación", rows: approval.rows)
