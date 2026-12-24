@@ -11,7 +11,7 @@ struct ComposerToolbar: View {
 
     var body: some View {
         // Lo que no cabe baja entero a otra línea; los avisos y el estado se quedan con lo que sobra de la suya.
-        WrappingRow(spacing: 8, lineSpacing: 6) {
+        WrappingRow(spacing: 2, lineSpacing: 4) {
             modelMenu
             effortMenu
             ModeMenu(mode: session.mode, help: changeHelp("Modo de permisos")) {
@@ -19,7 +19,7 @@ struct ComposerToolbar: View {
             }
             if session.readOnly {
                 Label("Solo lectura", systemImage: "lock.fill").foregroundStyle(Theme.alfalfaLight)
-                    .lineLimit(1).frame(height: 28)
+                    .lineLimit(1).frame(height: 26)
             }
             FittingWidth(minWidth: CGFloat(Self.width(status.text)), alignment: .trailing) { ending(in: $0) }.fillsRow()
         }

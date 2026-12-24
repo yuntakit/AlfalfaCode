@@ -58,7 +58,7 @@ struct ImportNoticeCard: View {
             Text(title).font(.system(size: 13, weight: .medium))
                 .foregroundStyle(primary ? Theme.dark : Theme.text)
                 .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(primary ? Theme.light : Theme.selection, in: RoundedRectangle(cornerRadius: 8))
+                .background(primary ? Theme.light : Theme.control, in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(title)

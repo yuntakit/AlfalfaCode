@@ -14,6 +14,7 @@ enum Theme {
     static let sidebar = background
     static let border = Color(hex: Palette.border)
     static let selection = Color(hex: Palette.selection)
+    static let control = Color(hex: Palette.control)
     static let card = Color(hex: Palette.card)
     static let cardBorder = Color(hex: Palette.cardBorder)
     static let field = Color(hex: Palette.field)
@@ -30,11 +31,16 @@ enum Theme {
     static let done = Color(hex: Palette.done)
     static let added = Color(hex: Palette.added)
     static let removed = Color(hex: Palette.removed)
+    static let warningTint = Color(hex: Palette.warningTint)
+    static let dangerTint = Color(hex: Palette.dangerTint)
+    static let counter = Color(hex: Palette.counter)
     static let warning = Color(hex: Palette.warning)
     static let danger = Color(hex: Palette.danger)
     static let link = Color(hex: Palette.link)
     static let light = Color(hex: Palette.light)
     static let dark = Color(hex: Palette.dark)
+    // La letra de la interfaz son los estilos de macOS, con sus tamaños: `.largeTitle` 26, `.title` 22, `.title2` 17,
+    // `.body` 13 (la normal), `.callout` 12, `.subheadline` 11 y `.caption` 10.
     static let mono = Font.system(size: 12.5, design: .monospaced)
     // Conversación, con las medidas de la app de Codex: texto de 15 pt con aire entre
     // líneas y una columna centrada que no pasa de 760 pt.
@@ -44,8 +50,10 @@ enum Theme {
     /// El panel de la derecha.
     static let panelWidth: CGFloat = 320
     /// Las opciones de debajo del cuadro de escribir. El tamaño suelto es para medir su texto sin montarlo.
-    static let traySize: CGFloat = 13.5
-    static let trayFont = Font.system(size: traySize)
+    static let trayFont = Font.callout
+    static let traySize = NSFont.preferredFont(forTextStyle: .callout).pointSize
+    /// Lo que se escribe en el cuadro, algo mayor que la interfaz.
+    static let composerFont = Font.system(size: 14)
 }
 
 /// Hoja de alfalfa: los mismos trazos que el icono de la maqueta (rejilla de 24).
@@ -103,6 +111,6 @@ private struct OnAlfalfa: ViewModifier {
 }
 
 extension View {
-    /// Para la etiqueta de un botón relleno de verde: en el blanco del sistema no se leería (1,9:1).
+    /// Para la etiqueta de un botón relleno de verde: en el blanco del sistema no se leería (2,1:1).
     func onAlfalfa() -> some View { modifier(OnAlfalfa()) }
 }

@@ -64,10 +64,10 @@ struct WrappingRow: Layout {
     }
 
     private func spacing(_ rows: [Range<Int>], _ sizes: [CGSize], _ available: CGFloat?) -> CGFloat {
-        guard let maxSpacing, rows.count == 1 else { return spacing }
-        return CGFloat(RowWrapping.spacing(between: sizes.map { Double($0.width) },
-                                           available: Double(available ?? .infinity), from: Double(spacing),
-                                           upTo: Double(maxSpacing)))
+        // Al preguntar por su tamaño ideal no hay ancho que repartir.
+        guard let maxSpacing, rows.count == 1, let available, available.isFinite else { return spacing }
+        return CGFloat(RowWrapping.spacing(between: sizes.map { Double($0.width) }, available: Double(available),
+                                           from: Double(spacing), upTo: Double(maxSpacing)))
     }
 
     private func width(of row: Range<Int>, _ sizes: [CGSize], _ space: CGFloat) -> CGFloat {

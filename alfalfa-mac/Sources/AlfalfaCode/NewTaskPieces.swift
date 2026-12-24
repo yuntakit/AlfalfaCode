@@ -1,53 +1,36 @@
 import SwiftUI
 
-/// Las medidas de «Nuevo encargo». Con sitio son las de la maqueta; en la ventana con la que se abre la app encogen lo
-/// justo para que las cinco carpetas quepan en una fila, y en una estrecha o baja se recogen más. También la primera
-/// vez, para que la tarjeta «Empieza gratis» se vea entera.
+/// Las medidas de «Nuevo encargo». En una ventana baja, y la primera vez para que la tarjeta «Empieza gratis» se vea
+/// entera, se recogen los dibujos y los huecos; la letra apenas cambia.
 struct NewTaskMetrics {
-
-    // MARK: - Tipos
-
-    private enum Fit { case wide, medium, compact }
 
     // MARK: - Propiedades
 
-    var compact: Bool { fit == .compact }
+    let compact: Bool
 
-    var headerFont: Font { .system(size: pick(30, 28, 20)) }
-    var headerHeight: CGFloat { pick(84, 76, 52) }
-    var leaf: CGFloat { pick(92, 84, 60) }
-    var questionFont: Font { .system(size: pick(42, 38, 28)) }
-    var hintFont: Font { .system(size: pick(17, 16, 14.5)) }
-    var cardFont: Font { .system(size: pick(18, 16.5, 15)) }
-    var cardHeight: CGFloat { pick(94, 90, 74) }
-    var cardWidth: ClosedRange<CGFloat> { pick(120, 104, 100)...210 }
-    var cardPadding: CGFloat { pick(20, 16, 14) }
-    var cardGap: CGFloat { pick(17, 12, 10) }
-    var buttonWidth: CGFloat { pick(290, 270, 205) }
-    var buttonFont: Font { .system(size: pick(15.5, 15.5, 14)) }
-
-    // MARK: - Propiedades privadas
-
-    private let fit: Fit
+    var headerHeight: CGFloat { compact ? 60 : 78 }
+    var leaf: CGFloat { compact ? 52 : 68 }
+    var questionFont: Font { compact ? .title : .largeTitle }
+    var controlHeight: CGFloat { compact ? 36 : 40 }
+    var buttonWidth: CGFloat { compact ? 200 : 236 }
 
     // MARK: - Inicializadores
 
     init(area: CGSize, firstRun: Bool) {
-        if firstRun || area.width < 600 || area.height < 620 {
-            fit = .compact
-        } else {
-            fit = area.width < 760 ? .medium : .wide
-        }
+        compact = firstRun || area.height < 560
     }
+}
 
-    // MARK: - Métodos privados
+/// El título de la pantalla, con su raya verde.
+struct NewTaskHeader: View {
+    let height: CGFloat
 
-    private func pick(_ wide: CGFloat, _ medium: CGFloat, _ compact: CGFloat) -> CGFloat {
-        switch fit {
-        case .wide: return wide
-        case .medium: return medium
-        case .compact: return compact
+    var body: some View {
+        VStack(spacing: 9) {
+            Text("Nuevo encargo").font(.title.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            Capsule().fill(Theme.alfalfa).frame(width: 48, height: 2.5).accessibilityHidden(true)
         }
+        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .bottom)
     }
 }
 
@@ -58,66 +41,63 @@ struct FolderCard: View {
 
     let path: String
     let selected: Bool
-    let metrics: NewTaskMetrics
+    let height: CGFloat
     let choose: () -> Void
 
     var body: some View {
         Button(action: choose) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "folder").font(.system(size: metrics.compact ? 17 : 20))
-                        .foregroundStyle(selected ? Theme.alfalfa : Theme.text)
-                    Spacer(minLength: 0)
-                    if selected { mark }
-                }
-                Spacer(minLength: 4)
-                Text(name).font(metrics.cardFont).lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 9) {
+                Image(systemName: "folder").font(.system(size: 14))
+                    .foregroundStyle(selected ? Theme.alfalfa : Theme.text)
+                Text(Self.name(path)).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                if selected { mark }
             }
-            .padding(.horizontal, metrics.cardPadding).padding(.vertical, metrics.compact ? 12 : 17)
-            .frame(minWidth: metrics.cardWidth.lowerBound, maxWidth: metrics.cardWidth.upperBound)
-            .frame(height: metrics.cardHeight)
+            .padding(.leading, 13).padding(.trailing, selected ? 9 : 14)
+            .frame(maxWidth: 210).frame(height: height)
             .background(selected ? Theme.alfalfaTint : Theme.card, in: shape)
             .overlay(shape.strokeBorder(selected ? Theme.alfalfa : Theme.cardBorder, lineWidth: selected ? 1.5 : 1))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
         .help(path)
-        .accessibilityLabel(name)
+        .accessibilityLabel(Self.name(path))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: - Propiedades privadas
 
-    private var name: String { URL(fileURLWithPath: path).lastPathComponent }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 13) }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 11) }
 
     private var mark: some View {
-        Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Theme.dark)
-            .frame(width: 21, height: 21).background(Theme.alfalfa, in: Circle())
-            // Más cerca de la esquina que el texto, como en la maqueta.
-            .padding(.trailing, -metrics.cardPadding / 2).padding(.top, -4)
+        Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.dark)
+            .frame(width: 18, height: 18).background(Theme.alfalfa, in: Circle())
+            .padding(.leading, 4)
     }
+
+    // MARK: - Métodos públicos
+
+    /// La carpeta, sin la ruta.
+    static func name(_ path: String) -> String { URL(fileURLWithPath: path).lastPathComponent }
 }
 
 /// Los dos botones grandes de debajo de las carpetas.
-struct NewTaskButton: View {
+struct NewTaskButton<Icon: View>: View {
 
     // MARK: - Propiedades
 
     let title: String
-    let symbol: String
     let metrics: NewTaskMetrics
     let action: () -> Void
+    @ViewBuilder let icon: Icon
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: metrics.compact ? 9 : 14) {
-                Image(systemName: symbol).font(.system(size: metrics.compact ? 14 : 17))
-                Text(title).font(metrics.buttonFont).lineLimit(1)
+            HStack(spacing: 11) {
+                icon
+                Text(title).font(.body.weight(.medium)).lineLimit(1)
             }
-            .foregroundStyle(isEnabled ? Theme.text : Theme.muted)
-            .frame(width: metrics.buttonWidth, height: metrics.compact ? 40 : 46)
+            .foregroundStyle(Theme.text)
+            .frame(width: metrics.buttonWidth, height: metrics.controlHeight)
             .background(Theme.card, in: shape)
             .overlay(shape.strokeBorder(Theme.cardBorder))
             .contentShape(shape)
@@ -127,7 +107,38 @@ struct NewTaskButton: View {
 
     // MARK: - Propiedades privadas
 
-    @Environment(\.isEnabled) private var isEnabled
-
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 11) }
+}
+
+/// El robot de «Cargar chat de Ollama», en la misma rejilla de 24 que la hoja.
+struct RobotShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = min(rect.width, rect.height) / 24
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * unit, y: rect.minY + y * unit) }
+        func box(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, _ radius: CGFloat) -> Path {
+            Path(roundedRect: CGRect(origin: p(x, y), size: CGSize(width: width * unit, height: height * unit)),
+                 cornerRadius: radius * unit)
+        }
+        var path = box(4, 7.5, 16, 12.5, 3.5)
+        path.addPath(box(11, 2.5, 2, 2, 1))
+        let antenna = (p(12, 4.5), p(12, 7.5)), mouth = (p(9.4, 16.4), p(14.6, 16.4))
+        let ears = [(p(1.8, 12.2), p(1.8, 15.4)), (p(22.2, 12.2), p(22.2, 15.4))]
+        let eyes = [(p(8.8, 11.6), p(8.8, 12.8)), (p(15.2, 11.6), p(15.2, 12.8))]
+        for (from, to) in ears + eyes + [antenna, mouth] {
+            path.move(to: from)
+            path.addLine(to: to)
+        }
+        return path
+    }
+}
+
+struct RobotIcon: View {
+    var size: CGFloat = 18
+
+    var body: some View {
+        RobotShape()
+            .stroke(Theme.alfalfa, style: StrokeStyle(lineWidth: size / 12, lineCap: .round, lineJoin: .round))
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
 }

@@ -18,13 +18,13 @@ struct SidebarFooter: View {
             accountMenu
             if busy { ProgressView().controlSize(.small).help("Buscando actualización de AlfalfaCode") }
             Button { open(.general) } label: {
-                Image(systemName: "gearshape").font(.system(size: 17)).foregroundStyle(Theme.text)
+                Image(systemName: "gearshape").font(.system(size: 15)).foregroundStyle(Theme.text)
                     .frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help("Ajustes (⌘,)")
             .accessibilityLabel("Ajustes")
         }
-        .padding(.leading, 14).padding(.trailing, 12).padding(.vertical, 13)
+        .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 14)
         .overlay(alignment: .top) { Divider().overlay(Theme.border) }
         .sheet(isPresented: $reporting) { ReportView().environmentObject(model) }
     }
@@ -64,15 +64,16 @@ struct SidebarFooter: View {
     }
 
     private var label: some View {
-        HStack(spacing: 9) {
-            // La inicial, en oscuro: en blanco sobre este verde no se leería (3:1).
-            Text(Preferences.initial(of: name))
-                .font(.system(size: 13, weight: .semibold))
-                .frame(width: 28, height: 28)
-                .background(Theme.done, in: Circle()).foregroundStyle(Theme.dark)
-            (Text(name) + Text(" · \(model.currentProviderName)").foregroundColor(Theme.muted))
-                .font(.system(size: 14.5)).lineLimit(1)
-            Image(systemName: "chevron.down").font(.system(size: 10.5, weight: .semibold))
+        HStack(spacing: 11) {
+            Text(Preferences.initial(of: name)).font(.headline)
+                .frame(width: 32, height: 32)
+                .background(Theme.alfalfa, in: Circle()).foregroundStyle(Theme.dark)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.body.weight(.medium)).foregroundStyle(Theme.text)
+                Text(model.currentProviderName).font(.subheadline).foregroundStyle(Theme.secondary)
+            }
+            .lineLimit(1)
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
                 .foregroundStyle(Theme.secondary)
         }
         .contentShape(Rectangle())

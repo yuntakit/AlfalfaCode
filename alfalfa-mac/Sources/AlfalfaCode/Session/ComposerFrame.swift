@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// El cuadro de escribir, el mismo en Nuevo encargo y en una sesión: el texto en su recuadro y, asomando por debajo,
-/// la bandeja con las opciones.
+/// El cuadro de escribir, el mismo en Nuevo encargo y en una sesión: el texto en su recuadro y, saliendo por debajo, la
+/// bandeja con las opciones.
 struct ComposerFrame<Field: View, Options: View>: View {
 
     // MARK: - Propiedades
@@ -11,19 +11,19 @@ struct ComposerFrame<Field: View, Options: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) { field }
-                .padding(.leading, 18).padding(.trailing, 12).padding(.vertical, 12)
+            HStack(spacing: 10) { field }
+                .padding(.leading, 15).padding(.trailing, 9).padding(.vertical, 9)
                 .background(Theme.composer, in: box)
                 .overlay(box.strokeBorder(Theme.cardBorder))
                 // Por encima de la bandeja, que empieza detrás de sus esquinas.
                 .zIndex(1)
             options
                 .font(Theme.trayFont).foregroundStyle(Theme.text)
-                .padding(.horizontal, 10).padding(.top, 10 + overlap).padding(.bottom, 10)
+                .padding(.horizontal, 10).padding(.top, 7 + overlap).padding(.bottom, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.tray, in: trayShape)
                 .overlay(trayShape.strokeBorder(Theme.border))
-                .padding(.horizontal, 8).padding(.top, -overlap)
+                .padding(.top, -overlap)
         }
     }
 
@@ -52,12 +52,12 @@ struct TrayLabel: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if let symbol { Image(systemName: symbol).font(.system(size: 12.5)) }
+            if let symbol { Image(systemName: symbol).font(.system(size: 12)) }
             Text(text).lineLimit(1).truncationMode(.middle)
-            Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .semibold))
+            Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold))
         }
         .font(Theme.trayFont).foregroundStyle(color)
-        .padding(.horizontal, filled ? 12 : 5).frame(height: 28)
+        .padding(.horizontal, filled ? 11 : 5).frame(height: 26)
         .background(filled ? Theme.bubble : .clear, in: Capsule())
         .contentShape(Capsule())
     }
@@ -69,17 +69,17 @@ struct ReadOnlyToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
             HStack(spacing: 8) {
-                Image(systemName: configuration.isOn ? "lock.fill" : "lock.open").font(.system(size: 12.5))
+                Image(systemName: configuration.isOn ? "lock.fill" : "lock.open").font(.system(size: 12))
                 configuration.label.lineLimit(1)
-                Capsule().fill(configuration.isOn ? Theme.alfalfa : Theme.switchOff).frame(width: 34, height: 20)
+                Capsule().fill(configuration.isOn ? Theme.alfalfa : Theme.switchOff).frame(width: 30, height: 18)
                     .overlay(alignment: configuration.isOn ? .trailing : .leading) {
                         Circle().fill(configuration.isOn ? Theme.dark : Theme.light)
-                            .frame(width: 14, height: 14).padding(3)
+                            .frame(width: 13, height: 13).padding(2.5)
                     }
             }
             .font(Theme.trayFont)
             .foregroundStyle(configuration.isOn ? Theme.alfalfaLight : Theme.text)
-            .padding(.horizontal, 5).frame(height: 28)
+            .padding(.horizontal, 5).frame(height: 26)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -89,13 +89,15 @@ struct ReadOnlyToggleStyle: ToggleStyle {
     }
 }
 
-/// El botón redondo de enviar: verde cuando hay algo que mandar.
+/// El botón redondo de enviar: verde, y apagado mientras no haya nada que mandar.
 struct SendCircle: View {
     let ready: Bool
 
     var body: some View {
-        Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.dark)
-            .frame(width: 34, height: 34)
-            .background(ready ? Theme.alfalfa : Theme.muted.opacity(0.5), in: Circle())
+        // El avión pesa hacia arriba a la derecha: centrado a la vista queda un punto más abajo.
+        Image(systemName: "paperplane").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.dark)
+            .offset(x: -1, y: 1)
+            .frame(width: 30, height: 30)
+            .background(ready ? Theme.alfalfa : Theme.alfalfa.opacity(0.75), in: Circle())
     }
 }

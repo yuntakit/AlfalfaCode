@@ -76,7 +76,7 @@ struct NewTaskView: View {
             ImageNoticeLine(notice: model.newImageNotice)
             ComposerFrame {
                 Button { ImagePicker.choose(into: &model.draftImages, withImages: allowsImages) } label: {
-                    Image(systemName: "plus").font(.system(size: 16)).foregroundStyle(Theme.text)
+                    Image(systemName: "plus").font(.system(size: 15)).foregroundStyle(Theme.text)
                         .frame(width: 22, height: 22).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -114,18 +114,14 @@ struct NewTaskView: View {
                                                 alternatives: model.imageAlternatives(to: model.model)))
             }
         }
-        .frame(maxWidth: 800)
+        .frame(maxWidth: Theme.column)
         .padding(.horizontal, 16).padding(.bottom, 24)
     }
 
     /// Lo que no cabe en una línea baja entero a otra.
     private var options: some View {
-        WrappingRow(spacing: 2, maxSpacing: 34, lineSpacing: 6) {
-            Label(model.folder.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "Sin carpeta",
-                  systemImage: "folder")
-                .lineLimit(1).truncationMode(.middle)
-                .padding(.horizontal, 5).frame(maxWidth: 200).frame(height: 28)
-                .help(model.folder ?? "")
+        WrappingRow(spacing: 2, maxSpacing: .infinity, lineSpacing: 4) {
+            folderMenu
             modelMenu
             effortMenu
             ModeMenu(mode: model.mode, help: "Permisos o Lluvia de ideas",
@@ -152,6 +148,29 @@ struct NewTaskView: View {
     private var canStart: Bool {
         model.launcher != nil && model.folder != nil
             && (model.draftHasText || !model.draftImages.isEmpty)
+    }
+
+    /// Las mismas carpetas de las tarjetas, a mano también cuando se está escribiendo.
+    private var folderMenu: some View {
+        let name = model.folder.map(FolderCard.name) ?? "Sin carpeta"
+        return Menu {
+            ForEach(model.folderChoices, id: \.self) { path in
+                Button { model.select(folder: path) } label: {
+                    if path == model.folder {
+                        Label(FolderCard.name(path), systemImage: "checkmark")
+                    } else {
+                        Text(FolderCard.name(path))
+                    }
+                }
+            }
+            Divider()
+            Button("Abrir otra carpeta…") { model.chooseFolder() }
+        } label: {
+            TrayLabel(text: name, symbol: "folder")
+        }
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).frame(maxWidth: 200)
+        .accessibilityLabel("Carpeta").accessibilityValue(name)
+        .help(model.folder ?? "Elige una carpeta")
     }
 
     private var modelMenu: some View {
@@ -189,23 +208,22 @@ extension NewTaskView {
     /// El título y, debajo, qué encargar. En una ventana baja se desplaza en vez de recortarse.
     private func welcome(_ metrics: NewTaskMetrics, height: CGFloat) -> some View {
         VStack(spacing: 0) {
-            Text("Nuevo encargo").font(metrics.headerFont)
-                .frame(maxWidth: .infinity, minHeight: metrics.headerHeight, maxHeight: metrics.headerHeight,
-                       alignment: metrics.compact ? .center : .bottom)
-                .accessibilityAddTraits(.isHeader)
+            NewTaskHeader(height: metrics.headerHeight)
             ScrollView {
                 // Un hueco arriba y tres abajo: el conjunto queda algo por encima del centro.
                 VStack(spacing: 0) {
                     Spacer(minLength: 12)
                     question(metrics)
                     folders(metrics)
+                    Divider().overlay(Theme.border).frame(maxWidth: 600)
+                        .padding(.top, metrics.compact ? 6 : 10).padding(.bottom, metrics.compact ? 12 : 18)
                     shortcuts(metrics)
                     resumeList
                     Spacer(minLength: 12)
                     Spacer(minLength: 0)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 20)
                 .frame(maxWidth: .infinity, minHeight: max(0, height - metrics.headerHeight))
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -213,32 +231,33 @@ extension NewTaskView {
     }
 
     private func question(_ metrics: NewTaskMetrics) -> some View {
-        VStack(spacing: metrics.compact ? 6 : 10) {
-            LeafBadge(size: metrics.leaf)
-            Text("¿Qué quieres encargar?").font(metrics.questionFont).accessibilityAddTraits(.isHeader)
+        VStack(spacing: metrics.compact ? 6 : 8) {
+            LeafBadge(size: metrics.leaf).padding(.bottom, metrics.compact ? 2 : 8)
+            (Text("¿Qué quieres ") + Text("encargar?").foregroundColor(Theme.alfalfa))
+                .font(metrics.questionFont.weight(.semibold)).accessibilityAddTraits(.isHeader)
             Text("Elige un espacio de trabajo, describe la tarea y yo me encargo del resto.")
-                .font(metrics.hintFont).foregroundStyle(Theme.secondary)
+                .foregroundStyle(Theme.secondary)
             if let firstRun = model.firstRun {
                 FirstRunCard(firstRun: firstRun, openProviders: openProviders).padding(.top, 12)
             }
         }
         .multilineTextAlignment(.center)
-        .padding(.bottom, metrics.compact ? 18 : 40)
+        .padding(.bottom, metrics.compact ? 18 : 28)
     }
 
     private func folders(_ metrics: NewTaskMetrics) -> some View {
-        VStack(spacing: metrics.compact ? 6 : 18) {
-            WrappingRow(alignment: .center, spacing: metrics.cardGap) {
+        VStack(spacing: metrics.compact ? 4 : 10) {
+            WrappingRow(alignment: .center, spacing: 10) {
                 ForEach(model.folderChoices, id: \.self) { path in
-                    FolderCard(path: path, selected: model.folder == path, metrics: metrics) {
+                    FolderCard(path: path, selected: model.folder == path, height: metrics.controlHeight) {
                         model.select(folder: path)
                     }
                 }
             }
             Button { model.chooseFolder() } label: {
-                HStack(spacing: 8) {
-                    Text("Abrir otra carpeta").font(metrics.buttonFont.weight(.medium))
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                HStack(spacing: 7) {
+                    Text("Abrir otra carpeta").font(.body.weight(.medium))
+                    Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .semibold))
                 }
                 .foregroundStyle(Theme.alfalfaLight)
                 .padding(.horizontal, 12).frame(minHeight: 32)
@@ -251,16 +270,18 @@ extension NewTaskView {
     }
 
     private func shortcuts(_ metrics: NewTaskMetrics) -> some View {
-        WrappingRow(alignment: .center, spacing: metrics.compact ? 12 : 24, lineSpacing: 10) {
+        WrappingRow(alignment: .center, spacing: metrics.compact ? 12 : 18, lineSpacing: 10) {
             // Como /import de Codex, pero desde la app de Ollama: trae un chat como contexto.
-            NewTaskButton(title: "Cargar chat de Ollama", symbol: "square.and.arrow.down", metrics: metrics) {
-                importingOllama = true
+            NewTaskButton(title: "Cargar chat de Ollama", metrics: metrics) { importingOllama = true } icon: {
+                RobotIcon()
             }
             .disabled(model.folder == nil)
             .help(model.folder == nil ? "Elige antes una carpeta"
                   : "Continúa aquí una conversación de la app de Ollama")
             .sheet(isPresented: $importingOllama) { OllamaImportView().environmentObject(model) }
-            NewTaskButton(title: "Cola de encargos", symbol: "list.number", metrics: metrics) { planningQueue = true }
+            NewTaskButton(title: "Cola de encargos", metrics: metrics) { planningQueue = true } icon: {
+                Image(systemName: "list.number").font(.system(size: 14))
+            }
                 .disabled(model.folder == nil || model.launcher == nil || model.firstRun != nil)
                 .sheet(isPresented: $planningQueue) {
                     TaskQueueEditor(folder: model.folder ?? "") { tasks, mode, parallelism in
@@ -268,7 +289,7 @@ extension NewTaskView {
                     }
                 }
         }
-        .padding(.top, metrics.compact ? 6 : 14).padding(.bottom, 12)
+        .padding(.bottom, 12)
     }
 
     /// «Proveedores…» abre la misma parte de la ventana de Ajustes.
@@ -290,7 +311,7 @@ private struct NewTaskTextField: View {
     var body: some View {
         TextField("Describe una tarea o haz una pregunta", text: $draft.text,
                   prompt: Text("Describe una tarea o haz una pregunta").foregroundStyle(Theme.muted), axis: .vertical)
-            .textFieldStyle(.plain).font(.system(size: 16)).lineLimit(1...5).focused(focused)
+            .textFieldStyle(.plain).font(Theme.composerFont).lineLimit(1...5).focused(focused)
             // Con el foco aquí, un texto largo pegado se adjunta (PasteGuard) en vez de entrar en el cuadro.
             .onChange(of: focused.wrappedValue) { _, now in model.composer(focusID, focused: now) }
             .onDisappear { model.composer(focusID, focused: false) }

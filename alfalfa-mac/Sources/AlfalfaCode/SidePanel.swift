@@ -82,7 +82,7 @@ struct SidePanel: View {
                 separator
                 PanelSection(title: "Cambios", open: $changesOpen, trailing: { changeTotals }) { changes }
             }
-            .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 16)
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -107,10 +107,10 @@ struct SidePanel: View {
         return VStack(alignment: .leading, spacing: 12) {
             if limit > 0 {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(Int((timeline.contextFraction * 100).rounded()))% usado").font(.system(size: 15, weight: .medium))
+                    Text("\(Int((timeline.contextFraction * 100).rounded()))% usado").font(.body.weight(.semibold))
                     Spacer()
                     Text("\(compact(timeline.contextUsed)) / \(compact(limit))")
-                        .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                        .font(.callout).foregroundStyle(Theme.muted)
                 }
                 ContextBar(parts: parts.bar, limit: limit).frame(height: 6)
                 VStack(alignment: .leading, spacing: 7) {
@@ -131,11 +131,11 @@ struct SidePanel: View {
                 lists(timeline)
                 if parts.estimated {
                     Text("Reparto estimado por tamaño; el total lo mide \(providerName).")
-                        .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                        .font(.subheadline).foregroundStyle(Theme.muted)
                 }
             } else {
                 Text("Aún sin medir: se mide en la primera respuesta del modelo.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                    .font(.callout).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             compactFooter(timeline)
             if let tier = timeline.priceTier {
@@ -209,15 +209,15 @@ struct SidePanel: View {
                         Text("Resume la conversación para liberar contexto")
                     }
                 }
-                .font(.system(size: 12.5)).foregroundStyle(Theme.muted).lineLimit(3)
+                .font(.callout).foregroundStyle(Theme.muted).lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 Button(action: onCompact) {
                     // El botón nunca se corta («Compactar se…»): es el texto de al lado el que baja de línea.
-                    Text("Compactar sesión").font(.system(size: 12.5, weight: .medium))
+                    Text("Compactar sesión").font(.callout.weight(.medium))
                         .lineLimit(1).fixedSize()
                         .padding(.horizontal, 10).frame(height: 28)
-                        .background(Theme.selection, in: RoundedRectangle(cornerRadius: 7))
+                        .background(Theme.control, in: RoundedRectangle(cornerRadius: 7))
                         .foregroundStyle(canCompact ? Theme.text : Theme.muted)
                 }
                 .buttonStyle(.plain).disabled(!canCompact)
@@ -237,7 +237,7 @@ struct SidePanel: View {
             Text(limit > 0 ? percent(tokens, of: limit) : "—").foregroundStyle(Theme.muted).monospacedDigit()
                 .frame(width: 48, alignment: .trailing)
         }
-        .font(.system(size: 13))
+        .font(.callout)
         .help(help ?? "")
         .accessibilityElement(children: .combine)
     }
@@ -248,7 +248,7 @@ struct SidePanel: View {
     }
 
     private func stat(_ name: String, _ value: String) -> some View {
-        HStack { Text(name); Spacer(); Text(value).monospacedDigit() }.font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
+        HStack { Text(name); Spacer(); Text(value).monospacedDigit() }.font(.callout).foregroundStyle(Theme.secondary)
     }
 
     private func compact(_ value: Int) -> String { ContextFormat.tokens(value) }
@@ -258,7 +258,7 @@ struct SidePanel: View {
     @ViewBuilder private func subagentCount(_ timeline: Timeline) -> some View {
         let working = timeline.workingSubagents.count
         if working > 0 {
-            Text("\(working) trabajando").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.alfalfa)
+            Text("\(working) trabajando").font(.callout.weight(.semibold)).foregroundStyle(Theme.alfalfa)
         }
     }
 
@@ -274,15 +274,15 @@ struct SidePanel: View {
                                              : item.state == "terminado" ? Theme.muted : Theme.danger)
                         Text(item.name).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.tail).help(item.name)
                     }
-                    .font(.system(size: 12.5, weight: .medium))
+                    .font(.callout.weight(.medium))
                     // El reloj, sólo mientras trabaja: uno ya terminado no vuelve a pintar el panel cada segundo.
                     SecondTicker(since: item.since > 0 ? item.since : nil, active: item.working) { now in
                         Text(Self.subagentText(item, now: now.timeIntervalSince1970))
                     }
-                    .font(.system(size: 12)).foregroundStyle(Theme.muted)
+                    .font(.callout).foregroundStyle(Theme.muted)
                     let detail = item.working ? item.activity : (item.report.isEmpty ? item.error : item.report)
                     if !detail.isEmpty {
-                        Text(detail).font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+                        Text(detail).font(.subheadline).foregroundStyle(Theme.secondary)
                             .lineLimit(item.working ? 2 : 4).textSelection(.enabled)
                     }
                     let steps = timeline.subagentSteps[item.id] ?? []
@@ -290,13 +290,13 @@ struct SidePanel: View {
                         DisclosureGroup("Pasos (\(steps.count))") {
                             VStack(alignment: .leading, spacing: 3) {
                                 ForEach(Array(steps.suffix(40).enumerated()), id: \.offset) { _, step in
-                                    Text(Self.stepText(step)).font(.system(size: 11, design: .monospaced))
+                                    Text(Self.stepText(step)).font(.system(.subheadline, design: .monospaced))
                                         .foregroundStyle(Theme.secondary).lineLimit(3).textSelection(.enabled)
                                 }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                        .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                        .font(.subheadline).foregroundStyle(Theme.muted)
                     }
                 }
             }
@@ -323,7 +323,7 @@ struct SidePanel: View {
     @ViewBuilder private func processCount(_ timeline: Timeline) -> some View {
         let live = timeline.liveProcesses.count
         if live > 0 {
-            Text("\(live) abierto\(live == 1 ? "" : "s")").font(.system(size: 12, weight: .semibold))
+            Text("\(live) abierto\(live == 1 ? "" : "s")").font(.callout.weight(.semibold))
                 .foregroundStyle(Theme.alfalfa)
         }
     }
@@ -336,17 +336,17 @@ struct SidePanel: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Image(systemName: "circle.fill").font(.system(size: 7))
                             .foregroundStyle(item.alive ? Theme.alfalfa : Theme.muted)
-                        Text(item.command).font(Theme.mono).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+                        Text(item.command).font(.system(.callout, design: .monospaced)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
                             .help(item.command)
                         Spacer(minLength: 4)
                         if item.alive, let onStopProcess {
                             Button("Detener") { onStopProcess(item.id) }
-                                .buttonStyle(.plain).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.danger)
+                                .buttonStyle(.plain).font(.callout.weight(.medium)).foregroundStyle(Theme.danger)
                         }
                     }
-                    processState(item).font(.system(size: 12)).foregroundStyle(Theme.muted)
+                    processState(item).font(.callout).foregroundStyle(Theme.muted)
                     if !item.lastLines.isEmpty {
-                        Text(item.lastLines.joined(separator: "\n")).font(.system(size: 11, design: .monospaced))
+                        Text(item.lastLines.joined(separator: "\n")).font(.system(.subheadline, design: .monospaced))
                             .foregroundStyle(Theme.secondary).lineLimit(3).textSelection(.enabled)
                     }
                 }
@@ -376,7 +376,7 @@ struct SidePanel: View {
     // MARK: - Entorno
 
     private var environment: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 9) {
             Label(folder.map(Presentation.abbreviate) ?? "Sin carpeta", systemImage: "folder")
                 .lineLimit(2).truncationMode(.middle)
             Label {
@@ -395,12 +395,15 @@ struct SidePanel: View {
                 .accessibilityLabel("Vista enriquecida: pantallas del agente en el chat")
             }
             if providerID == "ollama" {
-                HStack(spacing: 8) {
+                Label {
+                    HStack(spacing: 8) {
+                        Text("Ollama")
+                        Text(ollama == true ? "conectado" : (ollama == false ? "sin conexión" : "comprobando"))
+                            .foregroundStyle(Theme.secondary)
+                    }
+                } icon: {
                     Image(systemName: "circle.fill").font(.system(size: 9))
                         .foregroundStyle(ollama == true ? Theme.done : (ollama == false ? Theme.danger : Theme.muted))
-                    Text("Ollama")
-                    Text(ollama == true ? "conectado" : (ollama == false ? "sin conexión" : "comprobando"))
-                        .foregroundStyle(Theme.secondary)
                 }
             } else {
                 // Con OpenAI, Anthropic u otro proveedor en la nube, el estado de Ollama no importa.
@@ -414,7 +417,7 @@ struct SidePanel: View {
                 }
             }
         }
-        .font(.system(size: 14)).foregroundStyle(Theme.text)
+        .labelStyle(PanelRowStyle()).font(.callout).foregroundStyle(Theme.text)
     }
 
     private var branchText: String {
@@ -432,7 +435,7 @@ struct SidePanel: View {
                 Text("+\(snapshot.added)").foregroundStyle(Theme.alfalfa)
                 Text("−\(snapshot.removed)").foregroundStyle(Theme.danger)
             }
-            .font(.system(size: 13.5, weight: .semibold)).monospacedDigit()
+            .font(.body.weight(.semibold)).monospacedDigit()
         }
     }
 
@@ -447,14 +450,15 @@ struct SidePanel: View {
                 }
                 if snapshot.files.count > Self.shownFiles {
                     Text("y \(snapshot.files.count - Self.shownFiles) archivos más")
-                        .font(.system(size: 12)).foregroundStyle(Theme.muted)
+                        .font(.callout).foregroundStyle(Theme.muted)
                 }
-                Text("Sin commit: tú decides en git.").font(.system(size: 13)).foregroundStyle(Theme.secondary)
-                    .padding(.top, 6)
+                Divider().overlay(Theme.border).padding(.top, 8)
+                Text("Sin commit: tú decides en git.").font(.callout).foregroundStyle(Theme.secondary)
+                    .padding(.top, 2)
             }
         } else {
             Text(snapshot == nil ? "Sin datos" : "Sin cambios en el árbol de trabajo")
-                .font(.system(size: 13)).foregroundStyle(Theme.muted)
+                .font(.callout).foregroundStyle(Theme.muted)
         }
     }
 }
@@ -478,8 +482,8 @@ struct PanelSection<Content: View, Trailing: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             Button { withAnimation(.easeOut(duration: 0.15)) { open.toggle() } } label: {
                 HStack(spacing: 8) {
-                    Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.text)
-                    Image(systemName: "chevron.down").font(.system(size: 10.5, weight: .semibold))
+                    Text(title).font(.headline).foregroundStyle(Theme.text)
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(Theme.secondary).rotationEffect(.degrees(open ? 0 : -90))
                     Spacer()
                     trailing()
@@ -574,7 +578,7 @@ struct ContextList: View {
                     Spacer()
                     Text("\(entries.count)").foregroundStyle(Theme.muted).monospacedDigit()
                 }
-                .font(.system(size: 13)).contentShape(Rectangle())
+                .font(.callout).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(title).accessibilityValue("\(entries.count), " + (open ? "abierta" : "plegada"))
@@ -586,7 +590,7 @@ struct ContextList: View {
                             Spacer(minLength: 6)
                             Text(ContextFormat.tokens(entry.tokens)).monospacedDigit()
                         }
-                        .font(.system(size: 12)).foregroundStyle(Theme.muted)
+                        .font(.callout).foregroundStyle(Theme.muted)
                         .help(entry.name)
                     }
                 }
@@ -637,58 +641,24 @@ struct FileDiff: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 6) {
             Button { open.toggle() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .semibold))
+                HStack(spacing: 7) {
+                    Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(Theme.secondary).rotationEffect(.degrees(open ? 0 : -90))
-                    Text(file.path).font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    Text(file.path).font(.callout.weight(.semibold))
                         .foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             if open {
-                Text(lines)
-                    .font(.system(size: 12, design: .monospaced))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
+                DiffBlocks(lines: Array(file.lines.prefix(Self.shownLines)))
                 if file.lines.count > Self.shownLines {
                     Text("… y \(file.lines.count - Self.shownLines) líneas más")
-                        .font(.system(size: 11.5)).foregroundStyle(Theme.muted)
+                        .font(.subheadline).foregroundStyle(Theme.muted)
                 }
             }
-        }
-    }
-
-    // MARK: - Propiedades privadas
-
-    private var lines: AttributedString {
-        var text = AttributedString()
-        for (index, line) in file.lines.prefix(Self.shownLines).enumerated() {
-            let raw = line.text.isEmpty ? " " : String(line.text.prefix(Self.lineLength))
-            var part = AttributedString(raw + (index + 1 < min(file.lines.count, Self.shownLines) ? "\n" : ""))
-            part.foregroundColor = color(line.kind)
-            if line.kind == .added || line.kind == .removed { part.backgroundColor = background(line.kind) }
-            text.append(part)
-        }
-        return text
-    }
-
-    private func color(_ kind: DiffLine.Kind) -> Color {
-        switch kind {
-        case .added: return Theme.alfalfaLight
-        case .removed: return Theme.danger
-        case .meta: return Theme.secondary
-        case .context: return Theme.text
-        }
-    }
-
-    private func background(_ kind: DiffLine.Kind) -> Color {
-        switch kind {
-        case .added: return Theme.added
-        case .removed: return Theme.removed
-        default: return .clear
         }
     }
 }

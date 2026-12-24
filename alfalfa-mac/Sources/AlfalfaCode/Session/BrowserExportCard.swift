@@ -42,7 +42,7 @@ struct BrowserExportCard: View {
         }
         .font(.system(size: 12)).foregroundStyle(Theme.text)
         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.selection, in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.control, in: RoundedRectangle(cornerRadius: 8))
     }
 
     // MARK: - Inicializadores

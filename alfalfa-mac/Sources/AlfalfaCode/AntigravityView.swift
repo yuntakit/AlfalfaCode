@@ -140,7 +140,7 @@ struct AntigravityView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
-                        .background(entry.kind == .user ? Theme.selection : Theme.card,
+                        .background(entry.kind == .user ? Theme.bubble : Theme.card,
                                     in: RoundedRectangle(cornerRadius: 8))
                     }
                     if session.state == .connecting {

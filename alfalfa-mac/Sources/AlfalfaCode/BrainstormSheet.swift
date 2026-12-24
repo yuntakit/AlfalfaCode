@@ -203,7 +203,7 @@ struct BrainstormSheet: View {
                     }
                     .font(.callout)
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 6))
+                    .background(Theme.control, in: RoundedRectangle(cornerRadius: 6))
                     .help(reference.lastPathComponent)
                 }
             }
@@ -262,7 +262,7 @@ struct BrainstormSheet: View {
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
                 .padding(.horizontal, 4).frame(height: 26)
-                .background(Theme.selection, in: RoundedRectangle(cornerRadius: 6))
+                .background(Theme.control, in: RoundedRectangle(cornerRadius: 6))
             }
             Text("Mínimo de \(participants.count + 1) intervenciones, con un primer turno por participante y la síntesis del moderador.")
                 .font(.callout).foregroundStyle(Theme.secondary)
@@ -327,7 +327,7 @@ struct BrainstormSheet: View {
                 Label("Suelta el archivo para adjuntarlo", systemImage: "paperclip")
                     .font(.headline)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Theme.selection, in: Capsule())
+                    .background(Theme.control, in: Capsule())
             }
             .padding(8)
             .allowsHitTesting(false)

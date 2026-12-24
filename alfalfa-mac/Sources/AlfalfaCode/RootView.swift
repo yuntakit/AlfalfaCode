@@ -104,6 +104,7 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            SidebarBrand().padding(.horizontal, 12).padding(.top, 36)
             VStack(alignment: .leading, spacing: 3) {
                 sidebarButton("plus", "Nuevo encargo", selected: model.route == .new) { model.route = .new }
                 sidebarButton("terminal", "Antigravity", selected: model.route == .antigravity) {
@@ -119,7 +120,7 @@ struct SidebarView: View {
                 // Sólo si la carpeta en la que se trabaja trae algo sin autorizar: abre «Revisar y autorizar…».
                 if let pending = model.pendingImports, let title = ImportReview.shortcutTitle(pending.items) {
                     sidebarButton("puzzlepiece.extension", title, selected: model.importReview != nil,
-                                  tint: Theme.warning) { model.reviewImports() }
+                                  tint: Theme.warning, count: pending.items.count) { model.reviewImports() }
                         .help(ImportReview.headline(pending.items) + " en " + pending.folder.lastPathComponent
                               + ". Revisar y autorizar (⇧⌘I)")
                         .accessibilityLabel(ImportReview.headline(pending.items) + ". Revisar y autorizar")
@@ -127,24 +128,23 @@ struct SidebarView: View {
                 if searching {
                     TextField("Buscar sesiones", text: $model.search)
                         .textFieldStyle(.plain)
-                        .font(.system(size: 14))
-                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .padding(.horizontal, 10).padding(.vertical, 7)
                         .background(Theme.card, in: RoundedRectangle(cornerRadius: 9))
                         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.cardBorder))
                         .padding(.top, 4)
                     Toggle("Mostrar archivadas", isOn: $model.showArchived)
-                        .toggleStyle(.checkbox).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                        .toggleStyle(.checkbox).font(.callout).foregroundStyle(Theme.secondary)
                         .padding(.horizontal, 10).padding(.top, 5)
                 }
             }
-            .padding(.horizontal, 12).padding(.top, 46).padding(.bottom, 14)
+            .padding(.horizontal, 12).padding(.top, 11).padding(.bottom, 12)
             Divider().overlay(Theme.border)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
                     if searching { ContentSearchResults() }
                     if !model.groups.isEmpty {
-                        Text("Encargos").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                        Text("Encargos").font(.callout).foregroundStyle(Theme.secondary)
                             .padding(.horizontal, 10).padding(.top, 12)
                             .accessibilityAddTraits(.isHeader)
                     }
@@ -334,20 +334,21 @@ struct SidebarView: View {
                 .rotationEffect(.degrees(isCollapsed(group) ? -90 : 0))
                 .accessibilityHidden(true)
         }
-        .font(.system(size: 13)).foregroundStyle(Theme.secondary)
-        .padding(.leading, 16).padding(.trailing, 10).padding(.top, 10).padding(.bottom, 3)
+        .font(.callout).foregroundStyle(Theme.secondary)
+        .padding(.leading, 16).padding(.trailing, 10).padding(.top, 9).padding(.bottom, 2)
         .contentShape(Rectangle())
     }
 
     private func sidebarButton(_ symbol: String, _ title: String, selected: Bool, tint: Color? = nil,
-                               action: @escaping () -> Void) -> some View {
+                               count: Int? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: symbol).font(.system(size: 15)).frame(width: 20).foregroundStyle(tint ?? Theme.text)
-                Text(title).font(.system(size: 15)).lineLimit(1)
+            HStack(spacing: 11) {
+                Image(systemName: symbol).font(.system(size: 14)).frame(width: 20).foregroundStyle(tint ?? Theme.text)
+                Text(title).lineLimit(1)
                 Spacer(minLength: 0)
+                if let count { CountBadge(count: count) }
             }
-            .padding(.horizontal, 10).frame(minHeight: 36)
+            .padding(.horizontal, 10).frame(minHeight: 32)
             .background(selected ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
         }
@@ -368,28 +369,24 @@ struct SidebarView: View {
                     } else {
                         // Un punto que late (`symbolEffect`) recolocaba la ventana en cada fotograma: con una
                         // sesión trabajando en otro proceso, la app gastaba del 8 al 15 % de CPU en reposo.
-                        Circle().fill(color(row.tone)).frame(width: 9, height: 9).accessibilityHidden(true)
+                        Circle().fill(color(row.tone)).frame(width: 8, height: 8).accessibilityHidden(true)
                     }
                 }
                 .frame(width: 16, height: 16)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(row.title).font(.system(size: 14)).lineLimit(1).truncationMode(.tail)
+                    Text(row.title).lineLimit(1).truncationMode(.tail)
                     if let agent = row.launchedBy {
                         Text(AgentSessions.caption(folder: row.folder, launchedBy: agent))
-                            .font(.system(size: 11.5)).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
+                            .font(.subheadline).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
                     }
                 }
                 // Sin un hueco detrás: el título llega hasta el borde de la fila.
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if row.tone.needsText(withoutColor: withoutColor, reduceMotion: reduceMotion) {
-                    Text(row.status == "Interrumpida · se puede reanudar" ? "interrumpida" : row.status)
-                        .font(.system(size: 11.5)).lineLimit(1).fixedSize()
-                        // El verde del punto, como letra, no se lee en la fila elegida (3,8:1).
-                        .foregroundStyle(row.tone == .done ? Theme.alfalfa : color(row.tone))
-                        .accessibilityHidden(true)
+                    StatusTag(status: row.status, tone: row.tone)
                 }
             }
-            .padding(.leading, 16).padding(.trailing, 10).frame(minHeight: row.launchedBy == nil ? 32 : 44)
+            .padding(.leading, 16).padding(.trailing, 8).frame(minHeight: row.launchedBy == nil ? 30 : 42)
             .background(model.route == row.route ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
         }

@@ -62,7 +62,7 @@ struct SessionProposalCard: View {
             Button { session.reply(SessionProposal.doItHere(proposal)) } label: {
                 Text("Hacerlo aquí").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.text)
                     .padding(.horizontal, 12).padding(.vertical, 7)
-                    .background(Theme.selection, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.control, in: RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain).disabled(!canReply).opacity(canReply ? 1 : 0.5)
             .help("Pide a esta sesión que lo haga ella")

@@ -75,7 +75,7 @@ struct Composer: View {
 
     private var attachButton: some View {
         Button { ImagePicker.choose(into: &session.draftImages, withImages: allowsImages) } label: {
-            Image(systemName: "plus").font(.system(size: 16)).foregroundStyle(Theme.text)
+            Image(systemName: "plus").font(.system(size: 15)).foregroundStyle(Theme.text)
                 .frame(width: 22, height: 22).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -99,7 +99,7 @@ struct Composer: View {
     private var field: some View {
         TextField(suggestion ?? "Añade una indicación", text: $text,
                   prompt: Text(suggestion ?? "Añade una indicación").foregroundStyle(Theme.muted), axis: .vertical)
-            .textFieldStyle(.plain).lineLimit(1...8).font(.system(size: 16))
+            .textFieldStyle(.plain).lineLimit(1...8).font(Theme.composerFont)
             .focused($focused)
             // Con el foco aquí, un texto largo pegado se adjunta (PasteGuard) en vez de entrar en el cuadro.
             .onChange(of: focused) { _, now in app.composer(focusID, focused: now) }
@@ -169,8 +169,8 @@ struct Composer: View {
 
     private var stopButton: some View {
         Button { session.stop() } label: {
-            RoundedRectangle(cornerRadius: 2).fill(Theme.dark).frame(width: 11, height: 11)
-                .frame(width: 34, height: 34)
+            RoundedRectangle(cornerRadius: 2).fill(Theme.dark).frame(width: 10, height: 10)
+                .frame(width: 30, height: 30)
                 .background(Theme.light, in: Circle())
         }
         .buttonStyle(.plain).accessibilityLabel("Detener").help("Detener")

@@ -47,7 +47,7 @@ struct CommandPopup: View {
                 }
                 .padding(6)
             }
-            .frame(height: min(CGFloat(suggestions.count) * 36 + 12, 8 * 36 + 12))
+            .frame(height: min(CGFloat(suggestions.count) * 32 + 12, 8 * 32 + 12))
             .onChange(of: selection) { _, now in
                 if let option = suggestions[safe: now] { proxy.scrollTo(option.id) }
             }
@@ -62,15 +62,15 @@ struct CommandPopup: View {
     private func row(_ option: CommandSuggestion, selected: Bool) -> some View {
         Button { choose(option) } label: {
             HStack(spacing: 12) {
-                Image(systemName: option.symbol).font(.system(size: 14))
+                Image(systemName: option.symbol)
                     .foregroundStyle(Theme.secondary).frame(width: 20)
-                Text(option.title).font(.system(size: 14, weight: .medium))
+                Text(option.title).fontWeight(.medium)
                     .foregroundStyle(option.enabled ? Theme.text : Theme.muted)
-                Text(option.detail).font(.system(size: 13.5)).foregroundStyle(Theme.muted)
+                Text(option.detail).font(.callout).foregroundStyle(Theme.muted)
                     .lineLimit(1).truncationMode(.tail)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 12).frame(height: 34)
+            .padding(.horizontal, 12).frame(height: 30)
             .background(selected ? Theme.selection : .clear, in: RoundedRectangle(cornerRadius: 10))
             .contentShape(Rectangle())
         }

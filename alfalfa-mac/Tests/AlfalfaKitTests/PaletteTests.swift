@@ -19,7 +19,13 @@ final class PaletteTests: XCTestCase {
         }
     }
 
-    /// Sobre el verde brillante el texto blanco no se lee (1,9:1): va siempre en oscuro.
+    func testTheTagsReadInWhite() {
+        for tag in Palette.tags {
+            XCTAssertGreaterThanOrEqual(Palette.contrast(Palette.text, tag), 4.5, String(format: "%06X", tag))
+        }
+    }
+
+    /// Sobre el verde el texto blanco no se lee (2,1:1): va siempre en oscuro.
     func testTheTextOnFilledButtonsIsDark() {
         for fill in [Palette.alfalfa, Palette.alfalfaLight, Palette.light, Palette.done] {
             XCTAssertGreaterThanOrEqual(Palette.contrast(Palette.dark, fill), 4.5, String(format: "%06X", fill))
