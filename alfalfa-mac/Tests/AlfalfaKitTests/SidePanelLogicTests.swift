@@ -72,26 +72,38 @@ final class SidePanelLogicTests: XCTestCase {
     }
 
     func testTheSidebarWidthStaysWithinItsLimitsAndIsRemembered() {
-        XCTAssertEqual(SidebarWidth.clamp(100), SidebarWidth.minimum)
-        XCTAssertEqual(SidebarWidth.clamp(900), SidebarWidth.maximum)
-        XCTAssertEqual(SidebarWidth.clamp(301.4), 301)
-        XCTAssertEqual(SidebarWidth.clamp(.nan), SidebarWidth.standard)
-        XCTAssertEqual(SidebarWidth.dragged(from: 260, by: 60), 320)
-        XCTAssertEqual(SidebarWidth.dragged(from: 260, by: -200), 200)
-        XCTAssertEqual(SidebarWidth.dragged(from: 400, by: 80), 420)
+        let sidebar = ColumnWidth.sidebar
+        XCTAssertEqual(sidebar.clamp(100), sidebar.minimum)
+        XCTAssertEqual(sidebar.clamp(900), sidebar.maximum)
+        XCTAssertEqual(sidebar.clamp(301.4), 301)
+        XCTAssertEqual(sidebar.clamp(.nan), sidebar.standard)
+        XCTAssertEqual(sidebar.dragged(from: 260, by: 60), 320)
+        XCTAssertEqual(sidebar.dragged(from: 260, by: -200), 200)
+        XCTAssertEqual(sidebar.dragged(from: 400, by: 80), 420)
 
         let preferences = Preferences(defaults: defaults)
-        XCTAssertEqual(preferences.sidebarWidth, SidebarWidth.standard)
+        XCTAssertEqual(preferences.sidebarWidth, sidebar.standard)
         preferences.sidebarWidth = 333
         XCTAssertEqual(Preferences(defaults: defaults).sidebarWidth, 333)
         preferences.sidebarWidth = 1000
-        XCTAssertEqual(Preferences(defaults: defaults).sidebarWidth, SidebarWidth.maximum)
+        XCTAssertEqual(Preferences(defaults: defaults).sidebarWidth, sidebar.maximum)
         defaults.set(50, forKey: Preferences.Key.sidebarWidth)
-        XCTAssertEqual(Preferences(defaults: defaults).sidebarWidth, SidebarWidth.minimum)
+        XCTAssertEqual(Preferences(defaults: defaults).sidebarWidth, sidebar.minimum)
     }
 
-    func testCollapsedFoldersAreRemembered() {
+    func testThePanelGrowsWhenItsEdgeIsDraggedToTheLeft() {
+        let panel = ColumnWidth.panel
+        XCTAssertEqual(panel.dragged(from: 320, by: -100), 420)
+        XCTAssertEqual(panel.dragged(from: 320, by: 30), 290)
+        XCTAssertEqual(panel.dragged(from: 320, by: 500), panel.minimum)
+        XCTAssertEqual(panel.dragged(from: 320, by: -5_000), panel.maximum)
+    }
+
+    func testWhatIsHiddenOrCollapsedIsRemembered() {
         let preferences = Preferences(defaults: defaults)
+        XCTAssertFalse(preferences.panelHidden)
+        preferences.panelHidden = true
+        XCTAssertTrue(Preferences(defaults: defaults).panelHidden)
         XCTAssertEqual(preferences.collapsedFolders, [])
         preferences.collapsedFolders = ["/r/tienda", "/r/app"]
         XCTAssertEqual(Preferences(defaults: defaults).collapsedFolders, ["/r/app", "/r/tienda"])

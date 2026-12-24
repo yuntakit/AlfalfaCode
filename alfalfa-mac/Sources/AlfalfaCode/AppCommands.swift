@@ -27,6 +27,11 @@ struct AppCommands: Commands {
             Button("Buscar sesiones…") { model.openSearch() }
                 .keyboardShortcut("f")
         }
+        CommandGroup(after: .sidebar) {
+            Button("Mostrar u ocultar el panel") { model.toggleDetails() }
+                .keyboardShortcut("i", modifiers: [.command, .option])
+                .disabled(model.route == .antigravity)
+        }
         CommandMenu("Sesión") {
             Button("Detener") { model.stopShown() }
                 .keyboardShortcut(".")

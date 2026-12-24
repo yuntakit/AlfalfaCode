@@ -26,6 +26,7 @@ struct TerminalPane: View {
             }
         }
         .frame(width: CGFloat(width))
+        .overlay(alignment: .leading) { PaneEdge() }
         .overlay(alignment: .leading) { resizeHandle }
         .background(Theme.sidebar)
         .accessibilityElement(children: .contain)
@@ -153,7 +154,7 @@ struct SessionSidePane<Details: View>: View {
         if terminals.isOpen {
             TerminalPane(terminals: terminals)
         } else {
-            details().frame(width: Theme.panelWidth)
+            DetailsPane(content: details)
         }
     }
 }

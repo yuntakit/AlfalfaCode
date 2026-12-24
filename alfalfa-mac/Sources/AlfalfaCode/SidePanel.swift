@@ -1,13 +1,11 @@
 import AlfalfaKit
 import SwiftUI
 
-/// Panel derecho: Contexto, Entorno y Cambios, cada uno plegable como en Claude Code.
+/// Panel derecho: Cambios, Contexto y Entorno, cada uno plegable como en Claude Code.
 /// Lo plegado se recuerda entre sesiones.
 struct SidePanel: View {
     /// Archivos cambiados que se pintan en «Cambios»; el resto se cuenta.
     static let shownFiles = 60
-    /// Hasta cuántos archivos cambiados se enseñan abiertos.
-    static let openFiles = 8
     let folder: String?
     let snapshot: GitSnapshot?
     let ollama: Bool?
@@ -48,42 +46,56 @@ struct SidePanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let timeline {
-                    PanelSection(title: "Contexto", open: $contextOpen) { context(timeline) }
+                    // Lo primero, el código que cambió, que es lo que se viene a mirar. El contexto y el sitio, detrás.
+                    changesSection
                     separator
-                    let notices = timeline.mcpNotices
-                    if !notices.isEmpty {
-                        PanelSection(title: "Avisos de MCP", open: $mcpNoticesOpen) {
-                            ForEach(notices) { notice in
-                                Text(notice.text.dropFirst("MCP · ".count))
-                                    .font(.caption).foregroundStyle(Theme.secondary)
-                                    .textSelection(.enabled)
-                            }
-                        }
-                        separator
-                    }
-                    if !timeline.subagents.isEmpty {
-                        PanelSection(title: "Subagentes", open: $subagentsOpen, trailing: { subagentCount(timeline) }) {
-                            subagents(timeline)
-                        }
-                        separator
-                    }
-                    if !timeline.processes.isEmpty {
-                        PanelSection(title: "Procesos", open: $processesOpen, trailing: { processCount(timeline) }) {
-                            processes(timeline)
-                        }
-                        separator
-                    }
+                    running(timeline)
+                    PanelSection(title: "Contexto", open: $contextOpen, trailing: { contextUsed(timeline) },
+                                 content: { context(timeline) })
+                    separator
+                    mcpNotices(timeline)
+                    PanelSection(title: "Entorno", open: $environmentOpen) { environment }
+                } else {
+                    PanelSection(title: "Entorno", open: $environmentOpen) { environment }
+                    separator
+                    changesSection
                 }
-                if let store = appControlPreviewStore {
-                    AppControlPreviewView(store: store, running: timeline?.status.isRunning == true)
-                        .id(store)
-                }
-                PanelSection(title: "Entorno", open: $environmentOpen) { environment }
-                separator
-                PanelSection(title: "Cambios", open: $changesOpen, trailing: { changeTotals }) { changes }
             }
             .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Lo que está en marcha en la sesión: sus subagentes, lo que dejó abierto y la app que controla.
+    @ViewBuilder private func running(_ timeline: Timeline) -> some View {
+        if !timeline.subagents.isEmpty {
+            PanelSection(title: "Subagentes", open: $subagentsOpen, trailing: { subagentCount(timeline) }) {
+                subagents(timeline)
+            }
+            separator
+        }
+        if !timeline.processes.isEmpty {
+            PanelSection(title: "Procesos", open: $processesOpen, trailing: { processCount(timeline) }) {
+                processes(timeline)
+            }
+            separator
+        }
+        if let store = appControlPreviewStore {
+            AppControlPreviewView(store: store, running: timeline.status.isRunning).id(store)
+        }
+    }
+
+    @ViewBuilder private func mcpNotices(_ timeline: Timeline) -> some View {
+        let notices = timeline.mcpNotices
+        if !notices.isEmpty {
+            PanelSection(title: "Avisos de MCP", open: $mcpNoticesOpen) {
+                ForEach(notices) { notice in
+                    Text(notice.text.dropFirst("MCP · ".count))
+                        .font(.caption).foregroundStyle(Theme.secondary)
+                        .textSelection(.enabled)
+                }
+            }
+            separator
         }
     }
 
@@ -92,6 +104,14 @@ struct SidePanel: View {
     }
 
     // MARK: - Contexto
+
+    /// Con la sección plegada, lo que importa de ella.
+    @ViewBuilder private func contextUsed(_ timeline: Timeline) -> some View {
+        if !contextOpen, timeline.contextLimit > 0 {
+            Text("\(Int((timeline.contextFraction * 100).rounded())) %")
+                .font(.callout).foregroundStyle(Theme.secondary).monospacedDigit()
+        }
+    }
 
     /// Como el panel de Claude Code: % usado, la barra por partes, cada parte con sus tokens,
     /// lo que no ocupa contexto (herramientas diferidas), las listas plegables y, al pie,
@@ -424,10 +444,15 @@ struct SidePanel: View {
         if snapshot?.gitAvailable == false { return "git no está en este Mac" }
         guard let snapshot, let branch = snapshot.branch else { return "sin repositorio git" }
         let count = snapshot.files.count
-        return "\(branch) · " + (count == 0 ? "sin cambios" : "\(count) archivo\(count == 1 ? "" : "s") modificado\(count == 1 ? "" : "s")")
+        return "\(branch) · " + (count == 0 ? "sin cambios" : count == 1 ? "1 archivo cambiado"
+            : "\(count) archivos cambiados")
     }
 
     // MARK: - Cambios
+
+    private var changesSection: some View {
+        PanelSection(title: "Cambios", open: $changesOpen, trailing: { changeTotals }, content: { changes })
+    }
 
     @ViewBuilder private var changeTotals: some View {
         if let snapshot, !snapshot.files.isEmpty {
@@ -441,12 +466,12 @@ struct SidePanel: View {
 
     @ViewBuilder private var changes: some View {
         if let snapshot, !snapshot.files.isEmpty {
+            let startsOpen = DiffFile.startOpen(snapshot.files)
             VStack(alignment: .leading, spacing: 6) {
                 // Miles de archivos cambiados (un borrado masivo) colgaban el panel: se enseñan los
                 // primeros y cuántos faltan; los totales siguen siendo los de todos.
-                // Con muchos archivos, plegados: se abre el que interese.
                 ForEach(snapshot.files.prefix(Self.shownFiles)) { file in
-                    FileDiff(file: file, startsOpen: snapshot.files.count <= Self.openFiles)
+                    FileDiff(file: file, startsOpen: startsOpen)
                 }
                 if snapshot.files.count > Self.shownFiles {
                     Text("y \(snapshot.files.count - Self.shownFiles) archivos más")
@@ -457,9 +482,16 @@ struct SidePanel: View {
                     .padding(.top, 2)
             }
         } else {
-            Text(snapshot == nil ? "Sin datos" : "Sin cambios en el árbol de trabajo")
-                .font(.callout).foregroundStyle(Theme.muted)
+            Text(nothingChanged).font(.callout).foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var nothingChanged: String {
+        guard let snapshot else { return "Sin datos" }
+        if !snapshot.gitAvailable { return "Para ver los cambios hace falta git, que no está en este Mac." }
+        return snapshot.branch == nil ? "La carpeta no tiene repositorio git: no hay con qué comparar."
+            : "Nada ha cambiado desde el último commit."
     }
 }
 
@@ -646,12 +678,19 @@ struct FileDiff: View {
                 HStack(spacing: 7) {
                     Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(Theme.secondary).rotationEffect(.degrees(open ? 0 : -90))
+                    // Si no cabe, se corta por delante: el nombre del archivo es lo del final.
                     Text(file.path).font(.callout.weight(.semibold))
-                        .foregroundStyle(Theme.text).lineLimit(1).truncationMode(.middle)
+                        .foregroundStyle(Theme.text).lineLimit(1).truncationMode(.head)
+                    Spacer(minLength: 6)
+                    counts
                 }
+                .frame(minHeight: 24)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .help(file.path)
+            .accessibilityLabel(file.path + (file.isNew ? ", nuevo" : ""))
+            .accessibilityValue("\(file.added) añadidas, \(file.removed) quitadas, \(open ? "abierto" : "plegado")")
             if open {
                 DiffBlocks(lines: Array(file.lines.prefix(Self.shownLines)))
                 if file.lines.count > Self.shownLines {
@@ -660,5 +699,17 @@ struct FileDiff: View {
                 }
             }
         }
+    }
+
+    // MARK: - Propiedades privadas
+
+    /// «nuevo», +5 −2: qué le pasó al archivo sin tener que abrirlo.
+    private var counts: some View {
+        HStack(spacing: 6) {
+            if file.isNew { Text("nuevo").foregroundStyle(Theme.secondary) }
+            if file.added > 0 { Text("+\(file.added)").foregroundStyle(Theme.alfalfa) }
+            if file.removed > 0 { Text("−\(file.removed)").foregroundStyle(Theme.danger) }
+        }
+        .font(.callout).monospacedDigit().fixedSize()
     }
 }

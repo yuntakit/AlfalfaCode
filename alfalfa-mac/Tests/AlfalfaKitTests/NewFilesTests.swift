@@ -137,4 +137,13 @@ final class NewFilesTests: XCTestCase {
         XCTAssertEqual(files[0].removed, 1)
         XCTAssertEqual(files[0].lines.map(\.text), ["@@ -1,2 +1,2 @@", " uno", "-dos", "+tres"])
     }
+
+    func testOnlyASmallChangeStartsOpen() {
+        func file(_ name: String, lines: Int) -> DiffFile {
+            DiffFile(path: name, lines: (0..<lines).map { DiffLine(id: $0, kind: .added, text: "+a") })
+        }
+        XCTAssertTrue(DiffFile.startOpen([file("a", lines: 12), file("b", lines: 20)]))
+        XCTAssertFalse(DiffFile.startOpen([file("a", lines: 41)]))
+        XCTAssertFalse(DiffFile.startOpen((0..<9).map { file("\($0)", lines: 1) }), "de muchos, primero la lista")
+    }
 }

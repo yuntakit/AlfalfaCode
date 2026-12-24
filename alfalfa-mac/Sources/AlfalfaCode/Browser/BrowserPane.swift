@@ -56,6 +56,7 @@ struct BrowserPane: View {
             }
         }
         .frame(width: CGFloat(width))
+        .overlay(alignment: .leading) { PaneEdge() }
         .overlay(alignment: .leading) { resizeHandle }
         .background(Theme.sidebar)
         .onChange(of: browser.url) { _, url in if !editing { address = url?.absoluteString ?? "" } }

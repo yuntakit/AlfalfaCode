@@ -23,7 +23,7 @@ struct SessionView: View {
 
     var body: some View {
         let terminals = TerminalHub.shared.terminals(for: session)
-        HStack(spacing: 0) {
+        ConversationWithPane {
             VStack(spacing: 0) {
                 header(terminals)
                 FillingSpace { conversation }
@@ -36,7 +36,6 @@ struct SessionView: View {
             // La alfalfa de la cabecera y de la fila viva crece con el contexto de esta sesión.
             .environment(\.alfalfaGrowth, session.timeline.plantGrowth)
             .frame(maxWidth: .infinity)
-            Divider().overlay(Theme.border)
             SessionBrowserSlot(browser: session.browser, terminals: terminals) {
                 SessionSidePane(terminals: terminals) {
                     let provider = app.modelIndex.provider(of: session.model)
@@ -82,17 +81,6 @@ struct SessionView: View {
     private var appControlPreviewStore: AppControlPreviewStore? {
         guard let id = session.sessionID else { return nil }
         return AppControlPreviewStore(home: SessionsWatcher.directory().deletingLastPathComponent(), sessionID: id)
-    }
-
-    /// Abre en Finder la carpeta del proyecto, no la del historial de la sesión.
-    private var folderButton: some View {
-        Button { NSWorkspace.shared.open(session.cwd) } label: {
-            Image(systemName: "folder").foregroundStyle(Theme.secondary)
-                .frame(width: 26, height: 26).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("Abrir la carpeta del proyecto en Finder (\(Presentation.abbreviate(session.cwd.path)))")
-        .accessibilityLabel("Abrir la carpeta del proyecto en Finder")
     }
 
     /// La alfalfa de la cabecera, quieta: crece con el contexto y rebrota al compactar.
@@ -286,10 +274,11 @@ struct SessionView: View {
     }
 
     @ViewBuilder private func headerButtons(_ terminals: SessionTerminals, narrow: Bool) -> some View {
-        Button { planningQueue = true } label: { Image(systemName: "list.number") }
+        let canQueue = session.canSend && !session.timeline.status.isRunning && !session.reviewingCode
+            && !session.workingQueue && session.timeline.taskQueue?.finished != false
+        headerButton("list.number") { planningQueue = true }
             .help("Preparar una cola de encargos").accessibilityLabel("Cola de encargos")
-            .disabled(!session.canSend || session.timeline.status.isRunning || session.reviewingCode
-                || session.workingQueue || session.timeline.taskQueue.map { !$0.finished } == true)
+            .disabled(!canQueue).opacity(canQueue ? 1 : 0.4)
         if let notice { Text(notice).font(.system(size: 12)).foregroundStyle(Theme.warning).lineLimit(1) }
         if session.isDormant { dormantHint(narrow: narrow) }
         if session.browserBackend == "cuybrowser" {
@@ -299,10 +288,23 @@ struct SessionView: View {
             BrowserToggle(browser: session.browser, terminals: terminals) { session.openBrowser() }
         }
         TerminalToggle(terminals: terminals)
-        Button("Qué hizo el agente", systemImage: "list.bullet.rectangle") { showingBrowserActivity = true }
-            .labelStyle(.iconOnly)
+        headerButton("list.bullet.rectangle") { showingBrowserActivity = true }
             .help("Qué hizo el agente: actividad del navegador en esta sesión")
-        folderButton
+            .accessibilityLabel("Qué hizo el agente")
+        // La carpeta del proyecto, no la del historial de la sesión.
+        headerButton("folder") { NSWorkspace.shared.open(session.cwd) }
+            .help("Abrir la carpeta del proyecto en Finder (\(Presentation.abbreviate(session.cwd.path)))")
+            .accessibilityLabel("Abrir la carpeta del proyecto en Finder")
+        DetailsToggle(browser: session.browser, terminals: terminals)
+    }
+
+    /// Un icono de la cabecera, igual que el globo, la terminal y el del panel.
+    private func headerButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).foregroundStyle(Theme.secondary)
+                .frame(width: 26, height: 26).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// Lo que la fila `index` enseña de la sesión.

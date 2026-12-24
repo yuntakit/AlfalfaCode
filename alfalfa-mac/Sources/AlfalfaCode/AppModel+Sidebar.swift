@@ -94,6 +94,20 @@ extension AppModel {
         }
     }
 
+    /// Esconde o enseña el panel de la derecha. Si la terminal o el navegador ocupan su sitio, los cierra y lo enseña.
+    func toggleDetails() {
+        guard route != .antigravity else { return }
+        let session = shownSession(at: route)
+        let terminals = session.map { TerminalHub.shared.terminals(for: $0) }
+        if terminals?.isOpen == true || session?.browser?.isPanelOpen == true {
+            terminals?.close()
+            session?.browser?.isPanelOpen = false
+            preferences.panelHidden = false
+        } else {
+            preferences.panelHidden.toggle()
+        }
+    }
+
     /// Lo mismo que el botón de detener de lo que se está viendo.
     func stopShown() {
         if route == .antigravity { antigravity.cancelTurn() } else { shownSession(at: route)?.stop() }

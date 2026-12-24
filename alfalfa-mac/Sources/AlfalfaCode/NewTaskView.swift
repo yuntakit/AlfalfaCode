@@ -15,7 +15,7 @@ struct NewTaskView: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        HStack(spacing: 0) {
+        ConversationWithPane {
             VStack(spacing: 0) {
                 GeometryReader { area in
                     welcome(NewTaskMetrics(area: area.size, firstRun: model.firstRun != nil), height: area.size.height)
@@ -29,11 +29,15 @@ struct NewTaskView: View {
             // panel enseñaba los del arranque de la app (una rama que ya no existía).
             .task { await model.refreshNewPanel() }
             .frame(maxWidth: .infinity)
-            Divider().overlay(Theme.border)
-            SidePanel(folder: model.folder, snapshot: model.newSnapshot, ollama: model.newOllama, timeline: nil,
-                      providerID: model.modelIndex.provider(of: model.model),
-                      providerName: model.currentProviderName)
-                .frame(width: Theme.panelWidth)
+            // A la altura del de la cabecera de una sesión.
+            .overlay(alignment: .topTrailing) {
+                DetailsButton().inTitleBar().padding(.top, 15).padding(.trailing, 24)
+            }
+            DetailsPane {
+                SidePanel(folder: model.folder, snapshot: model.newSnapshot, ollama: model.newOllama, timeline: nil,
+                          providerID: model.modelIndex.provider(of: model.model),
+                          providerName: model.currentProviderName)
+            }
         }
         .sheet(isPresented: $brainstorming) {
             BrainstormSheet(model: model.model, effort: model.effort, start: model.startBrainstorm)

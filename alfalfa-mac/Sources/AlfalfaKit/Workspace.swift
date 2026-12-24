@@ -17,6 +17,17 @@ public struct DiffFile: Equatable, Identifiable, Sendable {
     public var id: String { path }
 }
 
+extension DiffFile {
+    static let openFiles = 8
+    static let openLines = 40
+
+    /// Un cambio pequeño se enseña abierto. De uno mayor, la lista de archivos, y se abre el que interese: entero
+    /// taparía lo demás del panel.
+    public static func startOpen(_ files: [DiffFile]) -> Bool {
+        files.count <= openFiles && files.reduce(0) { $0 + $1.lines.count } <= openLines
+    }
+}
+
 public enum DiffParser {
     private static let renamed = "rename to "
 

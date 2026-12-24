@@ -26,6 +26,9 @@ public struct Preferences {
         public static let sidebarWidth = "barra.ancho"
         public static let collapsedFolders = "barra.plegadas"
         public static let agentsOpen = "barra.agentes.abierto"
+        /// El panel de la derecha: su ancho y si está escondido.
+        public static let panelWidth = "panel.ancho"
+        public static let panelHidden = "panel.oculto"
         public static let diagnostics = "ajustes.diagnosticos"
         public static let swiftDiagnostics = "ajustes.diagnosticosSwift"
         public static let commitSignature = "ajustes.firmaCommits"
@@ -89,8 +92,11 @@ public struct Preferences {
 
     /// Ancho de la barra lateral, siempre dentro de los límites; el de siempre si nunca se tocó.
     public var sidebarWidth: Double {
-        get { SidebarWidth.clamp((defaults.object(forKey: Key.sidebarWidth) as? NSNumber)?.doubleValue ?? SidebarWidth.standard) }
-        nonmutating set { defaults.set(SidebarWidth.clamp(newValue), forKey: Key.sidebarWidth) }
+        get {
+            let stored = (defaults.object(forKey: Key.sidebarWidth) as? NSNumber)?.doubleValue
+            return ColumnWidth.sidebar.clamp(stored ?? ColumnWidth.sidebar.standard)
+        }
+        nonmutating set { defaults.set(ColumnWidth.sidebar.clamp(newValue), forKey: Key.sidebarWidth) }
     }
 
     /// Las carpetas plegadas de la barra lateral.
@@ -103,6 +109,12 @@ public struct Preferences {
     public var agentsOpen: Bool {
         get { defaults.bool(forKey: Key.agentsOpen) }
         nonmutating set { defaults.set(newValue, forKey: Key.agentsOpen) }
+    }
+
+    /// El panel de la derecha, escondido. A la vista si nunca se tocó.
+    public var panelHidden: Bool {
+        get { defaults.bool(forKey: Key.panelHidden) }
+        nonmutating set { defaults.set(newValue, forKey: Key.panelHidden) }
     }
 
     /// Ver los errores al editar: tras cada edición del agente, el servidor de lenguaje y el linter

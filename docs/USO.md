@@ -365,12 +365,14 @@ Aviso al terminar: si estás en otra app, una notificación de macOS dice que un
 que lo mires. Al pulsarla se abre su sesión. Sólo lleva el título, y se apaga en Ajustes ▸ General ▸ Avisos.
 
 Atajos de la app: ⌘N empieza un encargo y ⌘F busca sesiones (↩ abre la primera, Esc cierra la búsqueda). ⌥⌘↑ y ⌥⌘↓ pasan a
-la anterior y a la siguiente de las que se ven en la barra lateral, y ⌘. detiene al agente. ⌃` abre la terminal y ⇧⌘B, el
-navegador. Al abrir una sesión o un encargo nuevo, el cursor ya está en el cuadro.
+la anterior y a la siguiente de las que se ven en la barra lateral, y ⌘. detiene al agente. ⌥⌘I esconde o enseña el panel
+derecho, ⌃` abre la terminal y ⇧⌘B, el navegador. Al abrir una sesión o un encargo nuevo, el cursor ya está en el cuadro.
 
 En la barra lateral, al pasar el ratón por una sesión salen su título entero, su estado y hace cuánto fue su último
 mensaje. Las que empiezan igual se cortan por el medio, para que se vea también cómo acaban. Las carpetas que pliegues se
 quedan plegadas.
+
+El panel derecho empieza por «Cambios». Se ensancha arrastrando su borde, y un doble clic en él vuelve al ancho de siempre.
 
 Quién la lanzó: `--sessions --json` añade `lanzada_por` (`launched_by` en PACAI) a una sesión que abrió otro agente,
 como `"Claude Code"` o `"Codex"`. Se reconoce por las variables que cada uno pone en sus órdenes, y lo que escribes en una

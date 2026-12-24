@@ -47,8 +47,6 @@ enum Theme {
     static let body = Font.system(size: 15)
     static let bodyLineSpacing: CGFloat = 5
     static let column: CGFloat = 760
-    /// El panel de la derecha.
-    static let panelWidth: CGFloat = 320
     /// Las opciones de debajo del cuadro de escribir. El tamaño suelto es para medir su texto sin montarlo.
     static let trayFont = Font.callout
     static let traySize = NSFont.preferredFont(forTextStyle: .callout).pointSize

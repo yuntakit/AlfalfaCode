@@ -82,8 +82,8 @@ final class SimilarTitlesTests: XCTestCase {
     }
 
     func testMoreLettersFitInAWiderSidebar() {
-        XCTAssertEqual(SimilarTitles.fitting(sidebarWidth: SidebarWidth.standard), 35)
-        XCTAssertGreaterThan(SimilarTitles.fitting(sidebarWidth: SidebarWidth.maximum), 45)
+        XCTAssertEqual(SimilarTitles.fitting(sidebarWidth: ColumnWidth.sidebar.standard), 35)
+        XCTAssertGreaterThan(SimilarTitles.fitting(sidebarWidth: ColumnWidth.sidebar.maximum), 45)
         XCTAssertGreaterThanOrEqual(SimilarTitles.fitting(sidebarWidth: 10), 12)
     }
 }
