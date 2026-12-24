@@ -309,6 +309,8 @@ struct SessionView: View {
                                waitingFor: diagnostics ? "los diagnósticos de Swift" : nil)
         case .permission:
             facts.isFirstPending = firstPending.map { isPermission(items[index], $0) } ?? false
+        case let .failure(id, _):
+            if case .failed = timeline.status { facts.canRetry = session.canSend && id == timeline.lastFailureID }
         default: break
         }
         return facts

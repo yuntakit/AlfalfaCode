@@ -371,6 +371,11 @@ persona delante, `ALFALFA_LANZADA_POR=persona`. Si continúas la sesión, el dat
 **De otros agentes**, plegado, en vez de abrir una carpeta por encargo. Las sesiones de antes no guardaban este dato: las
 que están en una carpeta temporal salen como `otro programa`.
 
+Un turno que falla (clave rechazada, sin conexión…) deja la sesión en `failed`, y `--historial ID --json` da entonces
+`estado` y `resumen`, con el motivo. La app lo dice en rojo al final de la conversación, también al reabrirla, con
+«Reintentar»: el agente sigue con tu último mensaje. Si es cosa de la clave o de la cuenta, delante va «Abrir
+Proveedores…».
+
 Tokens: `uso_sesion`, `--sessions --json`, `turno_terminado` y cada subagente llevan `tokens_desglose` con
 `entrada_nueva`, `cache_leidos`, `cache_escritos` y `salida`, más `sin_desglose` (respuestas sin métricas); juntos
 suman el total. Un cubo que el proveedor no mide no aparece y va en `sin_medir`: no es un cero, y sus

@@ -41,12 +41,16 @@ public enum SessionStatus: Equatable, Sendable {
         }
     }
 
-    public var isActive: Bool {
+    /// Sin turno en marcha y lista para otro: el proceso puede seguir abierto. Un turno que falló también deja la
+    /// sesión así; se reintenta o se escribe otra cosa.
+    public var isParked: Bool {
         switch self {
-        case .starting, .working, .waitingPermission, .idle, .blocked: return true
+        case .idle, .blocked, .failed: return true
         default: return false
         }
     }
+
+    public var isActive: Bool { isRunning || isParked }
 }
 
 public struct ToolEvent: Equatable, Identifiable, Sendable {
@@ -106,6 +110,8 @@ public enum TimelineItem: Equatable, Identifiable, Sendable {
     case events(id: Int, [ToolEvent])
     case permission(id: Int, request: PermissionRequest, state: PermissionState)
     case notice(id: Int, text: String)
+    /// El turno falló. `text` es el motivo, vacío si ya se lee justo encima.
+    case failure(id: Int, text: String)
     /// Cierre del turno; `answered` cuando ya no se puede contestar (llegó otro mensaje).
     case wrapUp(id: Int, WrapUp, answered: Bool)
     /// Información local de la app (p. ej. `/estado`); no es del agente ni un aviso.
@@ -128,7 +134,7 @@ public enum TimelineItem: Equatable, Identifiable, Sendable {
     public var id: Int {
         switch self {
         case let .user(id, _, _), let .agent(id, _), let .events(id, _), let .permission(id, _, _), let .notice(id, _),
-             let .wrapUp(id, _, _), let .info(id, _, _), let .compaction(id, _),
+             let .failure(id, _), let .wrapUp(id, _, _), let .info(id, _, _), let .compaction(id, _),
              let .priceWarning(id, _, _), let .undo(id, _, _), let .learning(id, _, _),
              let .importNotice(id, _, _), let .screen(id, _, _): return id
         }
@@ -306,9 +312,9 @@ public struct Timeline: Equatable, Sendable {
     /// Conversación de una sesión guardada, lista para seguirla: queda «lista» y el cierre
     /// del último turno conserva sus botones.
     /// `running`: la sesión trabaja en otro proceso, así que lo que aún no tiene resultado sigue abierto (sus pasos
-    /// llegan después con `appendSaved`).
+    /// llegan después con `appendSaved`). `failure`: por qué falló su último turno, si falló.
     public init(history events: [AgentEvent], wrapUp: WrapUp?, context: SavedContext? = nil, tokens: Int = 0,
-                cost: Double? = nil, running: Bool = false) {
+                cost: Double? = nil, running: Bool = false, failure: String? = nil) {
         for event in events { apply(event) }
         // Un aviso de tarifa guardado ya no espera respuesta: el modo se cambia en el panel o con /contexto.
         answerPriceWarnings()
@@ -325,6 +331,7 @@ public struct Timeline: Equatable, Sendable {
         if !running { closeOpenCalls() }
         if let wrapUp { appendWrapUp(wrapUp) }
         status = .idle
+        if let failure, !running { fail(failure) }
         compacting = false
     }
 
@@ -539,6 +546,12 @@ public struct Timeline: Equatable, Sendable {
         items.append(.info(id: nextID(), title: title, rows: rows))
     }
 
+    /// El último fallo de la conversación.
+    public var lastFailureID: Int? {
+        for item in items.reversed() { if case let .failure(id, _) = item { return id } }
+        return nil
+    }
+
     /// Texto de la última respuesta del agente, para `/copiar`.
     public var lastAgentText: String? {
         for item in items.reversed() { if case let .agent(_, text) = item { return text } }
@@ -553,6 +566,7 @@ public struct Timeline: Equatable, Sendable {
             case let .user(_, text, _): parts.append("## Tú\n\n" + text)
             case let .agent(_, text): parts.append("## Agente\n\n" + text)
             case let .notice(_, text): parts.append("> " + text)
+            case let .failure(_, text): parts.append("> **El encargo falló.**" + (text.isEmpty ? "" : " " + text))
             case let .wrapUp(_, wrapUp, _): parts.append("> **Siguiente paso:** " + wrapUp.recap)
             case let .compaction(_, compaction):
                 parts.append("---\n\n*Conversación compactada.* Resumen para el modelo:\n\n" + compaction.summary)
@@ -659,12 +673,15 @@ public struct Timeline: Equatable, Sendable {
                 status = .interrupted
             } else if outcome.state == "blocked" {
                 status = .blocked
+            } else if outcome.state == "failed" {
+                fail(outcome.summary)
             } else {
                 status = .idle
             }
             // El resumen suele llegar ya como texto del agente: no se repite.
             let showedPause = pausedTurn != nil && pausedTurn == outcome.turn
-            if !showedPause && !outcome.summary.isEmpty && outcome.exitCode != 0 && !showsAgentText(outcome.summary) {
+            if outcome.state != "failed", !showedPause, !outcome.summary.isEmpty, outcome.exitCode != 0,
+               !showsAgentText(outcome.summary) {
                 items.append(.notice(id: nextID(), text: BlockedSummary.readable(outcome.summary)))
             }
             if let wrapUp = outcome.wrapUp { appendWrapUp(wrapUp) }
@@ -756,7 +773,7 @@ public struct Timeline: Equatable, Sendable {
         drawing.created += ScreenTimeline.apply(partial.screens, to: &items, live: &liveScreens, counter: &counter,
                                                 touched: &drawing.touched)
         partials[partial.id] = drawing
-        if status == .idle || status == .blocked || status == .starting { status = .working }
+        if status.isParked || status == .starting { status = .working }
     }
 
     /// La respuesta final: el texto completo y la foto de cada pantalla, sin repetir lo que ya se ve.
@@ -767,7 +784,7 @@ public struct Timeline: Equatable, Sendable {
                                                 touched: &drawing.touched)
         drawing.finished = true
         partials[key] = drawing
-        if status == .idle || status == .blocked || status == .starting { status = .working }
+        if status.isParked || status == .starting { status = .working }
     }
 
     private mutating func setPartialText(_ text: String, in drawing: inout PartialDrawing, time: Double?) {
@@ -864,7 +881,7 @@ public struct Timeline: Equatable, Sendable {
             }
             if event.time > 0 { userTimes[id] = event.time }
             if let turn = event.turn { userTurns[id] = turn }
-            if status == .idle || status == .blocked { status = .working }
+            if status.isParked { status = .working }
         case "agent", "assistant":
             // La respuesta final de una que salió a trozos: sustituye lo que se pintó, en su sitio.
             if let key = event.messageID, partials[key] != nil {
@@ -881,7 +898,7 @@ public struct Timeline: Equatable, Sendable {
                 if event.time > 0 { agentTimes[id] = event.time }
             }
             ScreenTimeline.apply(event.screens, to: &items, live: &liveScreens, counter: &counter)
-            if status == .idle || status == .blocked || status == .starting { status = .working }
+            if status.isParked || status == .starting { status = .working }
         default:
             // El resultado de una herramienta (no su «Inicio») cierra la orden en marcha.
             if event.role == "tool", !event.text.hasPrefix("Inicio ") { runningPermission = nil }
@@ -906,8 +923,8 @@ public struct Timeline: Equatable, Sendable {
             }
             // Un aviso del sistema entre turnos (el juego en segundo plano terminó) no es trabajo:
             // la sesión sigue lista y sin botón de detener.
-            if event.role == "system" && (status == .idle || status == .blocked) { return }
-            if status == .idle || status == .blocked || status == .starting { status = .working }
+            if event.role == "system" && status.isParked { return }
+            if status.isParked || status == .starting { status = .working }
         }
     }
 
@@ -926,7 +943,7 @@ public struct Timeline: Equatable, Sendable {
         guard let name else { return nil }
         for index in items.indices.reversed() {
             switch items[index] {
-            case .permission, .notice: continue
+            case .permission, .notice, .failure: continue
             case let .events(_, events):
                 if let open = ToolCalls.running(in: events), name.isEmpty || open.name == name { return index }
                 if !ToolCalls.hasCalls(in: events) { continue }
@@ -984,7 +1001,23 @@ public struct Timeline: Equatable, Sendable {
             // Bloqueada (operación sin resolver, verificación pendiente) no es un fallo: se sigue.
             status = .blocked
         } else {
-            status = .failed(outcome.summary)
+            fail(outcome.summary)
+        }
+    }
+
+    /// El último turno falló: se dice en la conversación, en rojo, con el motivo. Si ya se lee justo encima (lo dijo
+    /// el agente, un aviso o el propio fallo del turno, antes de cerrarse el proceso) no se repite.
+    private mutating func fail(_ summary: String) {
+        status = .failed(summary)
+        let reason = showsAgentText(summary) ? ""
+            : BlockedSummary.readable(summary).trimmingCharacters(in: .whitespacesAndNewlines)
+        switch items.last {
+        case let .failure(id, text)?:
+            if !reason.isEmpty, reason != text { items[items.count - 1] = .failure(id: id, text: reason) }
+        case let .notice(id, text)? where text == reason:
+            items[items.count - 1] = .failure(id: id, text: text)
+        default:
+            items.append(.failure(id: nextID(), text: reason))
         }
     }
 

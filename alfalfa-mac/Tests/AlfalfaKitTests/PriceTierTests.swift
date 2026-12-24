@@ -86,7 +86,7 @@ final class PriceTierTests: XCTestCase {
     /// (tests/test_compactar_por_tarifa.py comprueba que sigue teniendo su forma).
     func testHistoryKeepsTheWarning() throws {
         let line = try XCTUnwrap(fixtureLines("historial_tarifa").first)
-        guard case let .history(_, events, _, context, _, _)? = decode(line) else { return XCTFail("sin historial") }
+        guard case let .history(_, events, _, context, _, _, _)? = decode(line) else { return XCTFail("sin historial") }
         let warning = try XCTUnwrap(events.compactMap(\.priceWarning).first)
         XCTAssertEqual(warning.tier.from, 100_000)
         XCTAssertEqual(warning.mode, .saving)

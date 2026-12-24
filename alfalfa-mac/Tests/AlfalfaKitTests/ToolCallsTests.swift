@@ -189,7 +189,7 @@ final class ToolCallsTests: XCTestCase {
                              "orden": "git diff"]],
         ]]
         let text = String(data: try! JSONSerialization.data(withJSONObject: row), encoding: .utf8)!
-        guard case let .history(_, events, _, _, _, _)? = AlfalfaMessage.decode(line: text) else {
+        guard case let .history(_, events, _, _, _, _, _)? = AlfalfaMessage.decode(line: text) else {
             return XCTFail("historial")
         }
         let timeline = Timeline(history: events, wrapUp: nil)

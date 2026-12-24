@@ -776,12 +776,12 @@ final class AppModel: ObservableObject {
         do {
             let messages = try await AlfalfaProcess.query(launcher: launcher, arguments: ["--historial", id, "--json"],
                                                           directory: home)
-            for case let .history(_, events, wrapUp, context, tokens, cost) in messages {
+            for case let .history(_, events, wrapUp, context, tokens, cost, failure) in messages {
                 if running, session.runningElsewhere {
                     session.externalLog = SessionLogTail(url: log, offset: start, after: events.map(\.time).max() ?? 0)
                 }
                 var timeline = Timeline(history: events, wrapUp: wrapUp, context: context, tokens: tokens, cost: cost,
-                                        running: running)
+                                        running: running, failure: failure)
                 for case var .taskQueue(queue) in messages {
                     queue.recover()
                     timeline.taskQueue = queue

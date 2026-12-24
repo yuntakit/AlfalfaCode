@@ -802,8 +802,9 @@ public enum AlfalfaMessage: Equatable, Sendable {
     case finished(Outcome)
     case sessions([SessionSummary])
     /// `alfalfa --historial ID --json`: la conversación guardada y el cierre de su último turno.
+    /// `failure`: por qué falló su último turno (el resumen de una sesión en `failed`); nil si no falló.
     case history(id: String, events: [AgentEvent], wrapUp: WrapUp?, context: SavedContext? = nil, tokens: Int = 0,
-                 cost: Double? = nil)
+                 cost: Double? = nil, failure: String? = nil)
     case models([ModelInfo])
     /// `--proveedores --json` y las órdenes que los cambian: el proveedor por defecto y el estado de cada uno.
     case providers(defaultProvider: String, providers: [ProviderStatus])
@@ -958,8 +959,10 @@ public enum AlfalfaMessage: Equatable, Sendable {
                 saved = SavedContext(tokens: tokens, limit: limit, breakdown: breakdown(context["desglose"]),
                                      details: details(context))
             }
+            let failed = object["estado"] as? String == "failed"
             return .history(id: id, events: events, wrapUp: wrapUp(object["cierre"]), context: saved,
-                            tokens: object["tokens"] as? Int ?? 0, cost: amount(object["coste"]))
+                            tokens: object["tokens"] as? Int ?? 0, cost: amount(object["coste"]),
+                            failure: failed ? object["resumen"] as? String ?? "" : nil)
         case "sesiones":
             guard let rows = object["sesiones"] as? [[String: Any]] else { return nil }
             return .sessions(rows.compactMap(summary))

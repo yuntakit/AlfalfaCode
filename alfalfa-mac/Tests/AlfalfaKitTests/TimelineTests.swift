@@ -147,7 +147,7 @@ final class RealSessionTests: XCTestCase {
         }
         let shown = timeline.items.filter { item in
             switch item {
-            case let .agent(_, text), let .notice(_, text): return text == outcome.summary
+            case let .agent(_, text), let .notice(_, text), let .failure(_, text): return text == outcome.summary
             default: return false
             }
         }
@@ -226,7 +226,7 @@ final class MarkdownTextTests: XCTestCase {
 
     func testRestoredHistoryIsReadyToContinue() {
         let line = #"{"version":2,"tipo":"historial","sesion":"abc","eventos":[{"rol":"user","texto":"Hola","hora":1},{"rol":"agent","texto":"Listo","hora":2}],"cierre":{"resumen":"Hecho.","pregunta":"¿Sigo?","opciones":["Sí"]}}"#
-        guard case let .history("abc", events, wrapUp, _, _, _)? = AlfalfaMessage.decode(line: line) else {
+        guard case let .history("abc", events, wrapUp, _, _, _, _)? = AlfalfaMessage.decode(line: line) else {
             return XCTFail("no decodifica")
         }
         var timeline = Timeline(history: events, wrapUp: wrapUp)

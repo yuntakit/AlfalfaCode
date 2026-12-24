@@ -3,6 +3,12 @@ import SwiftUI
 
 /// Lo que una fila de la conversación enseña de la sesión, además de su propio elemento.
 struct ItemFacts: Equatable {
+    struct Work: Equatable {
+        var waiting = false
+        var preparing: String?
+        var waitingFor: String?
+    }
+
     /// Es el permiso que responde a ⌘↩.
     var isFirstPending = false
     /// Una respuesta a la que no le sigue más trabajo.
@@ -13,14 +19,10 @@ struct ItemFacts: Equatable {
     var time: Double?
     /// Se puede volver a este mensaje o bifurcar desde él.
     var canBranch = false
+    /// El fallo con el que acabó la conversación: se puede reintentar desde él.
+    var canRetry = false
     /// El grupo de llamadas en marcha; nil en los terminados.
     var work: Work?
-
-    struct Work: Equatable {
-        var waiting = false
-        var preparing: String?
-        var waitingFor: String?
-    }
 }
 
 /// Un elemento de la conversación: mensaje, respuesta, registro de trabajo, permiso, aviso,
@@ -62,6 +64,8 @@ struct ItemView: View, Equatable {
         case let .notice(_, text):
             Text(text).font(.system(size: 13)).foregroundStyle(Theme.warning)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        case let .failure(_, text):
+            FailureCard(text: text, canRetry: facts.canRetry, session: session)
         case let .wrapUp(id, wrapUp, answered):
             WrapUpCard(wrapUp: wrapUp, answered: answered, session: session) { session.dismissWrapUp(id) }
         case let .info(_, title, rows):

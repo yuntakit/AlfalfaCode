@@ -68,7 +68,7 @@ final class UndoTests: XCTestCase {
             + #"{"rol":"system","texto":"Deshecho: 1 archivo vuelve a antes del mensaje.","hora":2,"turno":"t1","#
             + #""deshacer":{"id":"u1","paso":"deshacer","turno":"t1","de":null,"restaurados":["a.py"],"#
             + #""conservados":["b.py"],"fallos":[{"ruta":"c.py","error":"x"}],"irreversibles":[],"grandes":[]}}]}"#
-        guard case let .history(_, events, _, _, _, _)? = AlfalfaMessage.decode(line: line) else {
+        guard case let .history(_, events, _, _, _, _, _)? = AlfalfaMessage.decode(line: line) else {
             return XCTFail("historial")
         }
         let timeline = Timeline(history: events, wrapUp: nil)

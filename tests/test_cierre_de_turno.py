@@ -96,6 +96,23 @@ def test_historial_de_una_sesion_guardada(tmp_path, monkeypatch):
         history('../fuera')
 
 
+@pytest.mark.parametrize('estado, dice', [('failed', {'estado': 'failed', 'resumen': 'Sin conexión.'}),
+                                          ('completed', {}), ('interrupted', {})])
+def test_el_historial_dice_por_que_fallo_la_sesion(tmp_path, monkeypatch, estado, dice):
+    import json
+
+    from alfalfa.stdio import history
+    monkeypatch.setenv('ALFALFA_HOME', str(tmp_path))
+    carpeta = tmp_path / 'sesiones' / 'abc'
+    carpeta.mkdir(parents=True)
+    task = {'id': 'abc', 'objective': 'Arregla suma.py', 'status': estado, 'summary': 'Sin conexión.'}
+    turno = registro.abrir_turno(task, 'Arregla suma.py', 0)
+    registro.cerrar_turno(task, turno['id'], estado, 1)
+    (carpeta / 'task.json').write_text(json.dumps(task))
+    h = history('abc')
+    assert {k: h[k] for k in ('estado', 'resumen') if k in h} == dice
+
+
 def test_ajustes_para_el_proximo_turno():
     import io
 

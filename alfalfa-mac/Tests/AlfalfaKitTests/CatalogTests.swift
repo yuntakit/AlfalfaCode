@@ -80,7 +80,7 @@ final class CatalogTests: XCTestCase {
 
     func testHistoryAndSessionsCarryTheCost() {
         let history = #"{"version":2,"tipo":"historial","sesion":"s","eventos":[],"tokens":9,"coste":1.5}"#
-        guard case let .history(_, _, _, _, tokens, cost)? = AlfalfaMessage.decode(line: history) else {
+        guard case let .history(_, _, _, _, tokens, cost, _)? = AlfalfaMessage.decode(line: history) else {
             return XCTFail("historial")
         }
         XCTAssertEqual(Timeline(history: [], wrapUp: nil, tokens: tokens, cost: cost).totalCost, 1.5)

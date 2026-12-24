@@ -61,7 +61,7 @@ final class SuggestionTests: XCTestCase {
 
     func testARestoredSessionKeepsIt() {
         let line = #"{"version":2,"tipo":"historial","sesion":"abc","eventos":[{"rol":"user","texto":"Hola","hora":1},{"rol":"agent","texto":"Listo","hora":2}],"cierre":{"resumen":"Hecho.","sugerencia":"Añade la resta."}}"#
-        guard case let .history("abc", events, wrapUp, _, _, _)? = AlfalfaMessage.decode(line: line) else {
+        guard case let .history("abc", events, wrapUp, _, _, _, _)? = AlfalfaMessage.decode(line: line) else {
             return XCTFail("no decodifica")
         }
         XCTAssertEqual(Timeline(history: events, wrapUp: wrapUp).suggestion, "Añade la resta.")

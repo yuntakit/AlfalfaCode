@@ -1509,6 +1509,9 @@ def history(ident):
     if isinstance(task.get('context_tokens'), int) and isinstance(task.get('context_limit'), int):
         from .terminal import desglose_de
         extra['contexto'] = dict(tokens=task['context_tokens'], limite=task['context_limit'], **desglose_de(task))
+    if task.get('status') == 'failed':
+        # Por qué falló: la app lo dice al reabrirla y ofrece reintentar.
+        extra.update(estado='failed', resumen=str(task.get('summary') or ''))
     ultimo = turnos[-1] if turnos else None
     return dict(eventos=eventos[-MAX_HISTORIAL:], recortado=len(eventos) > MAX_HISTORIAL,
                 tokens=task.get('total_tokens') or 0, **gasto(task, ultimo), **extra)

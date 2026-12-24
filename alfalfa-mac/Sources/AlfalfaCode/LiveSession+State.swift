@@ -1,3 +1,4 @@
+import AlfalfaKit
 import Foundation
 
 extension LiveSession {
@@ -8,4 +9,7 @@ extension LiveSession {
     var canSend: Bool { timeline.status.isActive || (isDormant && !runningElsewhere) }
 
     static func newQueueID() -> String { UUID().uuidString.lowercased() }
+
+    /// «Reintentar» tras un fallo, con el proceso abierto o ya cerrado.
+    func retry() { reply(FailureReason.retryMessage) }
 }
