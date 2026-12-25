@@ -218,9 +218,9 @@ class Aprendizaje:
     def expandir(self, prompt):
         """`/aprender X`: la plantilla para el modelo, o None si no es esa orden."""
         encontrado = ORDEN_APRENDER.match(prompt or '')
-        self.turno_aprender = False
         if not encontrado:
             return None
+        self.turno_aprender = False
         que = (encontrado.group('que') or '').strip()
         if not que:
             return ('El usuario escribió /aprender sin decir qué. Explícale que se usa así: /aprender seguido de '

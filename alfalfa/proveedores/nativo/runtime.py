@@ -1406,6 +1406,11 @@ class NativeRuntime:
         texto = linea()
         return texto if isinstance(texto, str) else ''
 
+    def leyo_el_mensaje(self):
+        """¿Entró el mensaje de este turno en la conversación? No, si el proveedor falló antes de abrirla."""
+        desde = self.attempt_start_index
+        return desde is not None and any(m.get('role') == 'user' for m in self.state['messages'][desde:])
+
     def user_message(self, text):
         """Añade un mensaje real del usuario; con compactación Codex queda marcado.
 

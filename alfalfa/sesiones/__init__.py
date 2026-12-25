@@ -115,8 +115,9 @@ def gasto_del_turno(task, tokens_antes, coste_antes, desglose_antes=None):
     return gasto
 
 
-def cerrar_turno(task, ident, estado, hasta, cierre=None, gasto=None):
-    """Por id: la limpieza de secretos del transporte sustituye los dicts de task."""
+def cerrar_turno(task, ident, estado, hasta, cierre=None, gasto=None, sin_leer=False):
+    """Por id: la limpieza de secretos del transporte sustituye los dicts de task.
+    `sin_leer`: el turno falló antes de que su mensaje entrara en la conversación."""
     for turno in task.get('turnos', []):
         if isinstance(turno, dict) and turno.get('id') == ident:
             turno.update(fin=time.time(), estado=estado, hasta=hasta)
@@ -124,7 +125,20 @@ def cerrar_turno(task, ident, estado, hasta, cierre=None, gasto=None):
                 turno['cierre'] = cierre
             if gasto:
                 turno.update(gasto)
+            if sin_leer:
+                turno['sin_leer'] = True
     task.pop('turno_actual', None)
+
+
+def sin_leer(task):
+    """Ids de los últimos turnos, seguidos, cuyo mensaje no leyó ningún modelo. El primero que sí lo leyó corta: ya
+    llevaba los de antes. Al bifurcar o volver atrás se quitan turnos, y con ellos lo que quedaba por leer."""
+    ids = []
+    for turno in reversed(task.get('turnos', [])):
+        if not isinstance(turno, dict) or not turno.get('sin_leer'):
+            break
+        ids.append(turno['id'])
+    return ids
 
 
 def turnos(task):

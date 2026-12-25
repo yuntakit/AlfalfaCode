@@ -215,6 +215,17 @@ MODELO_POR_DEFECTO = 'deepseek-v4.1-flash:cloud'
 EN_MARCHA = ('running', 'waiting', 'starting')
 
 
+# Lo que la persona escribió y ningún modelo llegó a leer, delante de su mensaje de ahora.
+SIN_LEER = ('Antes escribí esto, pero no te llegó porque falló el proveedor:\n\n{antes}\n\n'
+            'Y mi mensaje de ahora:\n\n{ahora}')
+
+
+class MensajeJunto(str):
+    """Un mensaje con los que quedaron sin leer. `vista`: la pantalla (PACAI) con la que llegó el de ahora."""
+
+    vista = None
+
+
 class SinProveedorPorDefecto(ValueError):
     """El proveedor por defecto que elegiste no se puede usar: la sesión no se abre con otro."""
 
@@ -1358,6 +1369,22 @@ class TerminalManager:
         except Exception:  # noqa: BLE001 — sin instantánea el turno sigue (ya quedó apuntado el error).
             pass
 
+    def _con_lo_no_leido(self, ids, prompt, mensaje, expandir):
+        """`mensaje` precedido de lo que la persona escribió en los turnos `ids` y ningún modelo leyó, porque su
+        proveedor falló antes. Sin esto, al reintentar o al cambiar de modelo sólo llegaba «sigue con mi último
+        mensaje» y el encargo se perdía. Van en un solo mensaje: pasan por los hooks y llevan sus adjuntos."""
+        try:
+            filas = self.transcript(self.task['id']) if ids else []
+        except (OSError, ValueError):
+            filas = []
+        previos = dict.fromkeys(f['text'] for f in filas if f.get('role') == 'user' and f.get('turno') in ids)
+        previos.pop(prompt, None)  # lo volvió a mandar tal cual
+        if not previos:
+            return mensaje
+        junto = MensajeJunto(SIN_LEER.format(antes='\n\n'.join(expandir(p) or p for p in previos), ahora=mensaje))
+        junto.vista = getattr(prompt, 'vista', None)
+        return junto
+
     async def _run(self, prompt, eco=False):
         if self.transport is None and not getattr(self, '_equipo_anunciado', False):
             self.anunciar_equipo()
@@ -1386,6 +1413,8 @@ class TerminalManager:
         # Cada mensaje que abre un turno le da un id y marca su tramo del historial.
         # El cierre (wrap_up) es de cada turno: el del anterior ya no vale.
         self.task.pop('cierre', None)
+        self.aprendizaje.turno_aprender = False
+        por_leer, sin_leer = registro.sin_leer(self.task), False
         turno = registro.abrir_turno(self.task, prompt, len(rt.state.get('messages', [])))
         if self.exportacion_navegador is not None:
             self.exportacion_navegador.empezar()
@@ -1419,15 +1448,19 @@ class TerminalManager:
             rt.antes_de_cambiar = antes_de_cambiar
         try:
             self.pruebas_interfaz.empezar(rt, turno['id'])
-            # «/comando» autorizado de OpenCode o Claude Code: el modelo recibe su plantilla, marcada.
-            expandido = (None if self.task.get('lluvia_limite') or self.task.get('prototipo') else
-                         self.aprendizaje.expandir(prompt) or self.importadas.expandir(prompt))
+
+            def expandir(texto):
+                # «/comando» autorizado de OpenCode o Claude Code: el modelo recibe su plantilla, marcada.
+                return (None if self.task.get('lluvia_limite') or self.task.get('prototipo') else
+                        self.aprendizaje.expandir(texto) or self.importadas.expandir(texto))
+
+            expandido = expandir(prompt)
             pendiente = None if expandido else self.importadas.sin_autorizar(prompt)
             if pendiente is not None:
                 self.event(self.task, 'system', 'La orden /' + pendiente.nombre + ' del proyecto ('
                            + pendiente.herramienta + ') no está autorizada: se manda tal cual. Autorízala en '
                            'Ajustes ▸ Importar o con alfalfa --import.')
-            await rt.run(expandido or prompt)
+            await rt.run(self._con_lo_no_leido(por_leer, prompt, expandido or prompt, expandir))
             if self.task['status'] == 'running' and not rt._cierre_bloquea():
                 # Con respuesta del modelo el turno está hecho: lo pendiente ya se avisó al cerrar
                 # (`_avisar_pendiente`), y un permiso negado lo decidió la persona.
@@ -1459,10 +1492,12 @@ class TerminalManager:
         except PresupuestoAgotado as exc:
             # Un corte limpio, no un fallo: la sesión sigue lista para cuando suba el tope.
             self.task.update(status='blocked', summary=str(exc))
+            sin_leer = not rt.leyo_el_mensaje()
             self._pausa_presupuesto(exc, rt)
             return 1
         except (ValueError, OSError, httpx.HTTPError) as exc:
             self.task.update(status='failed', summary=str(exc))
+            sin_leer = not rt.leyo_el_mensaje()
             return 1
         finally:
             # Un segundo Detener (o Ctrl-C) mientras el turno se cierra caía en uno de estos `await` y
@@ -1489,7 +1524,7 @@ class TerminalManager:
                     self.exportacion_navegador.terminar()
                 registro.cerrar_turno(self.task, turno['id'], self.task['status'], len(rt.state.get('messages', [])),
                                       cierre=self.task.get('cierre'),
-                                      gasto=registro.gasto_del_turno(self.task, *antes))
+                                      gasto=registro.gasto_del_turno(self.task, *antes), sin_leer=sin_leer)
                 # Y al terminar: lo que deja el agente, para no pisar al deshacer lo que cambies después.
                 # En otro hilo: no para el bucle de --stdio (puede tocar limpiar el almacén).
                 if turno.get('instantanea', {}).get('antes'):
