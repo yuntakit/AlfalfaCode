@@ -7,8 +7,8 @@ extension Color {
     }
 }
 
-/// Colores y medidas de la maqueta del dueño: casi negra, con acento verde alfalfa. Los valores están en `Palette`,
-/// donde una prueba comprueba que el texto se lee.
+/// Colores y medidas de la app: siempre oscura, con acento verde alfalfa. Los valores están en `Palette`, donde una
+/// prueba comprueba que el texto se lee.
 enum Theme {
     static let background = Color(hex: Palette.background)
     static let sidebar = background
