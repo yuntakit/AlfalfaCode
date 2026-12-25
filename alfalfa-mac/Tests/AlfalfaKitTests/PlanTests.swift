@@ -26,6 +26,16 @@ final class PlanTests: XCTestCase {
         XCTAssertFalse(timeline.planIsFromBeforeLastMessage)
     }
 
+    /// Con más de un paso, la miga de pan ya dice cuáles van y cuántos quedan.
+    func testThePlanIsNotShownTwice() {
+        var work = RecordedWork()
+        work.plan("[>] Leer", "[ ] Arreglar")
+        var timeline = work.timeline
+        timeline.apply(.plan(Plan(steps: [PlanStep("Leer", .inProgress), PlanStep("Arreglar", .pending)])))
+        XCTAssertTrue(timeline.path.isWorthShowing)
+        XCTAssertNil(timeline.visiblePlan)
+    }
+
     func testAFinishedPlanGoesAwayWhenTheTurnEnds() {
         var timeline = Timeline()
         timeline.apply(.event(AgentEvent(role: "user", text: "Hazlo", time: 1)))

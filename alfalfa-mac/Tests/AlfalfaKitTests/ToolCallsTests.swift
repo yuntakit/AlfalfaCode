@@ -322,6 +322,20 @@ final class ToolCallsTests: XCTestCase {
         XCTAssertEqual(ToolCalls.failures(folded), "1 edición y 1 comando fallaron")
     }
 
+    /// Lo que cambió en el plan ya se ve en la miga de pan y encima del grupo.
+    func testThePlanIsOnlyNamedWhenThereIsNothingElse() {
+        var work = RecordedWork()
+        work.plan("[>] Leer", "[ ] Arreglar")
+        func summary() -> String? {
+            guard case let .events(_, events)? = work.timeline.items.last else { return nil }
+            return ToolCalls.summary(ToolCalls.calls(from: events))
+        }
+        XCTAssertEqual(summary(), "Actualizó el plan")
+        work.call("read_file", target: "a.py")
+        work.plan("[>] Leer", "[ ] Arreglar", saying: "Falta uno.")
+        XCTAssertEqual(summary(), "Leyó 1 archivo")
+    }
+
     func testPatchCountsItsFiles() {
         var timeline = Timeline()
         var patch = start("apply_patch", "Editar 2 archivos")

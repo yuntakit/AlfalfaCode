@@ -108,6 +108,29 @@ extension AppModel {
         }
     }
 
+    /// Enseña el panel de la derecha si no se ve: escondido, o con la terminal o el navegador en su sitio.
+    func showDetails() {
+        let session = shownSession(at: route)
+        session.map { TerminalHub.shared.terminals(for: $0) }?.close()
+        session?.browser?.isPanelOpen = false
+        preferences.panelHidden = false
+    }
+
+    /// La sesión que se ve tiene más de un paso que enseñar.
+    var canShowPath: Bool { route != .antigravity && shownSession(at: route)?.timeline.path.isWorthShowing == true }
+
+    func togglePath() {
+        guard canShowPath else { return }
+        shownSession(at: route)?.board.isOpen.toggle()
+    }
+
+    /// ⌥⌘R en la ventana principal. No se deja al menú, como ⌘.: seguía apagado aunque la sesión ya tuviera pasos.
+    func togglePath(from window: NSWindow?) -> Bool {
+        guard canShowPath, let window, MainWindow.isMain(window), window.attachedSheet == nil else { return false }
+        togglePath()
+        return true
+    }
+
     /// Lo mismo que el botón de detener de lo que se está viendo.
     func stopShown() {
         if route == .antigravity { antigravity.cancelTurn() } else { shownSession(at: route)?.stop() }

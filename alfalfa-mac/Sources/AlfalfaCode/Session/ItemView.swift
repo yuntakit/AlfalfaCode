@@ -23,6 +23,37 @@ struct ItemFacts: Equatable {
     var canRetry = false
     /// El grupo de llamadas en marcha; nil en los terminados.
     var work: Work?
+    /// El paso del plan que empieza en este grupo.
+    var step: Step?
+
+    struct Step: Equatable {
+        var title: String
+        var state: PathStepState
+        /// Se acaba de llegar a él desde la miga de pan o el canvas.
+        var isArrival = false
+    }
+}
+
+/// Dónde empieza en la conversación un paso del plan: ahí lleva la miga de pan.
+private struct StepHeading: View {
+    let step: ItemFacts.Step
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 11) {
+            StepDot(state: step.state).padding(.leading, 3).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
+            Text(step.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        // Por fuera de su sitio, para que al iluminarse no se mueva nada.
+        .background {
+            if step.isArrival { RoundedRectangle(cornerRadius: 7).fill(Theme.selection).padding(.horizontal, -7).padding(.vertical, -4) }
+        }
+        // Algo de aire: al ir a él queda arriba del todo.
+        .padding(.top, 8)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Paso: \(step.title), \(step.state.spoken)")
+        .accessibilityAddTraits(.isHeader)
+    }
 }
 
 /// Un elemento de la conversación: mensaje, respuesta, registro de trabajo, permiso, aviso,
@@ -54,11 +85,14 @@ struct ItemView: View, Equatable {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case let .events(_, events):
-            WorkLog(events: events, running: facts.work != nil, waiting: facts.work?.waiting ?? false,
-                    preparing: facts.work?.preparing, waitingFor: facts.work?.waitingFor, expanded: $expanded)
-                // Sólo se vuelve a pintar si cambia su grupo: abrirlo o cerrarlo no vuelve a medir las
-                // llamadas desplegadas (colgaba la app con salidas largas).
-                .equatable()
+            VStack(alignment: .leading, spacing: 2) {
+                if let step = facts.step { StepHeading(step: step) }
+                WorkLog(events: events, running: facts.work != nil, waiting: facts.work?.waiting ?? false,
+                        preparing: facts.work?.preparing, waitingFor: facts.work?.waitingFor, expanded: $expanded)
+                    // Sólo se vuelve a pintar si cambia su grupo: abrirlo o cerrarlo no vuelve a medir las
+                    // llamadas desplegadas (colgaba la app con salidas largas).
+                    .equatable()
+            }
         case let .permission(_, request, state):
             PermissionCard(request: request, state: state, session: session, isFirstPending: facts.isFirstPending)
         case let .notice(_, text):
@@ -70,6 +104,11 @@ struct ItemView: View, Equatable {
             WrapUpCard(wrapUp: wrapUp, answered: answered, session: session) { session.dismissWrapUp(id) }
         case let .info(_, title, rows):
             info(title: title, rows: rows)
+        case let .conclusion(_, text):
+            // Pegada al grupo de encima y a su altura: es cómo acabó.
+            Text(MarkdownText.inline(text)).font(Theme.body).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 23).padding(.top, -14)
         case let .compaction(_, compaction):
             CompactionMarker(compaction: compaction)
         case let .priceWarning(_, warning, answered):

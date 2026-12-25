@@ -366,7 +366,12 @@ que lo mires. Al pulsarla se abre su sesión. Sólo lleva el título, y se apaga
 
 Atajos de la app: ⌘N empieza un encargo y ⌘F busca sesiones (↩ abre la primera, Esc cierra la búsqueda). ⌥⌘↑ y ⌥⌘↓ pasan a
 la anterior y a la siguiente de las que se ven en la barra lateral, y ⌘. detiene al agente. ⌥⌘I esconde o enseña el panel
-derecho, ⌃` abre la terminal y ⇧⌘B, el navegador. Al abrir una sesión o un encargo nuevo, el cursor ya está en el cuadro.
+derecho, ⌥⌘R cambia la conversación por el canvas de su recorrido, ⌃` abre la terminal y ⇧⌘B, el navegador. Al abrir una
+sesión o un encargo nuevo, el cursor ya está en el cuadro.
+
+Recorrido: encima de la conversación, una miga de pan enseña los pasos del plan que ha dado el agente y dónde está. Al
+pulsar uno, la conversación va a donde empieza. En el canvas, cada paso es una tarjeta con lo que hizo, a qué paso volvió y
+cuáles añadió; su detalle sale a la derecha. [Cómo se lee](guia/plan.md).
 
 En la barra lateral, al pasar el ratón por una sesión salen su título entero, su estado y hace cuánto fue su último
 mensaje. Las que empiezan igual se cortan por el medio, para que se vea también cómo acaban. Las carpetas que pliegues se
@@ -803,12 +808,14 @@ La configuración del turno aparece antes de la inferencia; la app de Mac no la
 pinta en la conversación, porque el modelo está en el cuadro y el contexto y los
 topes, en el panel. Mientras estés abajo, la app baja sola con la respuesta. Si
 subes a leer se queda quieta, y «Ir al final» vuelve a seguirla. Los hitos usan los
-pasos completados en `update_plan`: la explicación puede indicar cómo se
-verificó y el plan señala qué sigue. Una pausa por presupuesto o tokens queda
-en la conversación con el uso, el tope, la estimación si la hay y el paso
-pendiente. La compactación conserva su propio registro y umbral.
+pasos completados en `update_plan`: la app de Mac pinta la explicación debajo de lo
+que hizo el paso. Una pausa por presupuesto o tokens queda en la conversación con el
+uso, el tope, la estimación si la hay y el paso pendiente. La compactación conserva
+su propio registro y umbral.
 
-En `--historial --json`, estos datos aparecen en `aprobacion_historial`, `pausa`,
+`--historial ID --json` da la conversación desde su primer mensaje. En una sesión
+enorme (más de 4000 eventos o de doce millones de letras) da lo último que cabe, con
+`"recortado": true`. Los datos de arriba aparecen en `aprobacion_historial`, `pausa`,
 `hito` y `configuracion` dentro de los eventos. En `alfalfa.notice` viajan
 `pause`, `milestone` y `configuration`. El cliente PACAI que abre la ejecución
 sigue respondiendo al `approval_request` del núcleo.

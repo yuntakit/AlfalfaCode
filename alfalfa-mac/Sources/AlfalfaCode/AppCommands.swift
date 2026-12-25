@@ -37,6 +37,10 @@ struct AppCommands: Commands {
                 .keyboardShortcut(".")
                 .disabled(!model.canStop)
             Divider()
+            Button("Ver u ocultar el canvas del recorrido") { model.togglePath() }
+                .keyboardShortcut("r", modifiers: [.command, .option])
+                .disabled(!model.canShowPath)
+            Divider()
             Button("Sesión anterior") { model.openNeighbor(-1) }
                 .keyboardShortcut(.upArrow, modifiers: [.command, .option])
             Button("Sesión siguiente") { model.openNeighbor(1) }

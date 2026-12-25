@@ -60,6 +60,8 @@ public struct ToolInfo: Equatable, Sendable {
     public var interrupted: Bool
     /// Lo que vio el servidor de lenguaje tras una edición.
     public var diagnostics: EditDiagnostics?
+    /// Lo gastado en la sesión hasta aquí (`totales`): sólo va con cada plan. nil en motores anteriores.
+    public var spent: SpentTotals?
 
     /// Si el resultado es un fallo, sin leer su salida. La clasificación del motor manda: un código distinto de 0
     /// esperado no lo es.
@@ -91,6 +93,7 @@ public struct ToolInfo: Equatable, Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines), !ongoing.isEmpty {
             info.ongoing = TextPreview.line(ongoing)
         }
+        info.spent = SpentTotals.parse((value as? [String: Any])?["totales"])
         return info
     }
 
@@ -193,6 +196,16 @@ public struct ToolCall: Equatable, Identifiable, Sendable {
     public var interrupted = false
     /// Errores y avisos nuevos tras una edición, según el servidor de lenguaje.
     public var diagnostics: EditDiagnostics?
+    /// La orden en segundo plano de la que habla: la que pasó a serlo o la que mira `command_status`.
+    public var process: ProcessReport?
+}
+
+/// Cómo iba una orden en segundo plano al preguntar por ella.
+public struct ProcessReport: Equatable, Sendable {
+    public var id: String
+    public var isAlive: Bool
+    /// Lo que había escrito desde la última vez que se miró.
+    public var output: String
 }
 
 /// Una fila del grupo: una llamada o un aviso del sistema entre llamadas.
@@ -351,7 +364,7 @@ public enum ToolCalls {
             } else if call.target == nil, call.targets.isEmpty, call.kind.countsTargets {
                 finish(&call, event, info)
             } else {
-                call.failed = info.saysItFailed
+                call.failed = didFail(info, command: call.command, result: event.text)
             }
             call.finished = true
             if let index { calls[index] = call } else { calls.append(call) }
@@ -363,9 +376,11 @@ public enum ToolCalls {
     public static let interruptedText = "El turno terminó antes de que llegara el resultado."
 
     /// «Ejecutó 3 comandos, leyó 2 archivos, editó 1 archivo», en el orden en que aparecen. Lo que falló no se cuenta
-    /// como hecho (lo dice `failures`), salvo los comandos: uno que falla también se ejecutó.
+    /// como hecho (lo dice `failures`), salvo los comandos: uno que falla también se ejecutó. Poner al día el plan sólo se
+    /// dice si no hizo nada más: lo que cambió en él ya se ve en la miga de pan y encima del grupo.
     public static func summary(_ calls: [ToolCall]) -> String {
-        let groups = grouped(calls.filter { !$0.failed || $0.kind == .command })
+        let done = grouped(calls.filter { !$0.failed || $0.kind == .command })
+        let groups = done.count > 1 ? done.filter { $0.kind != .plan } : done
         return sentence(groups.map { phrase($0.kind, $0.calls) }.joined(separator: ", "))
     }
 
@@ -380,6 +395,18 @@ public enum ToolCalls {
     }
 
     // MARK: - Privado
+
+    /// Salir con 1 es la respuesta de estos programas: `grep` no encontró nada, `diff` vio diferencias.
+    private static let answering: Set<String> = ["grep", "egrep", "fgrep", "rg", "diff", "cmp", "lsof", "pgrep"]
+
+    /// Si el resultado es un fallo para quien lo lee. El motor da por fallida cualquier orden que no salga con 0, y
+    /// así salen también la que contesta que no y la que el propio agente detuvo.
+    private static func didFail(_ info: ToolInfo, command: String?, result: String) -> Bool {
+        guard info.saysItFailed, !info.failed else { return info.failed }
+        let program = command?.split(separator: " ").first.map { (String($0) as NSString).lastPathComponent }
+        if info.exitCode == 1, let program, answering.contains(program) { return false }
+        return !(info.name == "command_status" && result.contains("\"detenido\": true"))
+    }
 
     /// Las llamadas de cada clase, en el orden en que aparecen.
     private static func grouped(_ calls: [ToolCall]) -> [(kind: ToolKind, calls: [ToolCall])] {
@@ -466,6 +493,10 @@ public enum ToolCalls {
             }
             if call.target == nil, let path = object["path"] as? String { call.target = path }
             call.exitCode = info.exitCode ?? object["exit_code"] as? Int
+            if let id = object["proceso"] as? String {
+                call.process = ProcessReport(id: id, isAlive: object["vivo"] as? Bool ?? (object["exit_code"] is NSNull),
+                                             output: clip(object["salida_nueva"] as? String ?? ""))
+            }
             if let error = object["error"] as? String {
                 call.failed = true
                 call.output = clip(error)
@@ -479,9 +510,10 @@ public enum ToolCalls {
         } else if call.output == nil {
             call.output = clip(raw)
         }
-        if info.saysItFailed { call.failed = true }
-        if info.disposition == nil, let code = call.exitCode, code != 0 { call.failed = true }
         if call.exitCode == nil { call.exitCode = info.exitCode }
+        var result = info
+        result.exitCode = call.exitCode
+        if didFail(result, command: call.command, result: raw) { call.failed = true }
         call.diagnostics = info.diagnostics
         if call.kind == .command, call.request != nil, call.command != nil { call.request = nil }
         // Lo que se escribió en un campo de contraseña no se enseña, aunque un motor antiguo lo mandara.

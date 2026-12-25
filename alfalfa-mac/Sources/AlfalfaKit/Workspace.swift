@@ -254,7 +254,7 @@ public enum Workspace {
         }
         files = (files + (await new)).sorted { $0.path < $1.path }
         for index in files.indices where PrivateFile.matches(files[index].path) {
-            files[index].lines = [DiffLine(id: 0, kind: .meta, text: "No se enseña: puede llevar claves.")]
+            files[index].lines = [DiffLine(id: 0, kind: .meta, text: PrivateFile.notice)]
         }
         return GitSnapshot(branch: place.branch, files: files)
     }

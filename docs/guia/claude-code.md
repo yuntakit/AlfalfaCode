@@ -37,6 +37,11 @@ Cada orden y cada edición pasa por AlfalfaCode, aunque los ajustes de Claude Co
 
 El sandbox de Claude Code puede dejar una carpeta `.claude/.cc-writes` vacía en el proyecto.
 
+## Su lista de tareas
+
+Las tareas que Claude Code se apunta son el plan de la sesión: salen en la [miga de pan y en el canvas](plan.md), como los
+pasos de cualquier otro modelo.
+
 ## Como subagente de otro modelo
 
 En una sesión con GPT, GLM u otro modelo puedes pedir «encárgale a Claude Code que revise los permisos». El principal

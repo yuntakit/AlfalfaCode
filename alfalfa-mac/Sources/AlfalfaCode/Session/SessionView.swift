@@ -26,7 +26,11 @@ struct SessionView: View {
         ConversationWithPane {
             VStack(spacing: 0) {
                 header(terminals)
-                FillingSpace { conversation }
+                let path = session.timeline.path
+                if path.isWorthShowing {
+                    PathBar(path: PathCrumbs(path, isWorking: isWorking), board: session.board, choose: choose).equatable()
+                }
+                PathSpace(session: session, board: session.board, isWorking: isWorking) { FillingSpace { conversation } }
                     .environment(\.runInTerminal, RunInTerminal(terminals: terminals))
                     .environment(\.openURL, session.openLink)
                     .environment(\.agentFiles, session.agentFiles)
@@ -39,17 +43,19 @@ struct SessionView: View {
             SessionBrowserSlot(browser: session.browser, terminals: terminals) {
                 SessionSidePane(terminals: terminals) {
                     let provider = app.modelIndex.provider(of: session.model)
-                    SidePanel(folder: session.cwd.path, snapshot: session.snapshot, ollama: session.ollama,
-                              timeline: session.timeline, providerID: provider, providerName: app.providerName(provider),
-                              canCompact: session.canCompact,
-                              onCompact: { session.compact() }, onStopProcess: { session.stopProcess($0) },
-                              onContextMode: { session.setContextMode($0) },
-                              sessionCap: session.sessionCap,
-                              onSessionCap: session.sessionID == nil ? nil : { session.setSessionCap($0) },
-                              onRemovePermission: { session.removeJobPermission($0) },
-                              richView: session.richViewAvailable && session.sessionID != nil ? session.richView : nil,
-                              onRichView: { session.setRichView($0) },
-                              appControlPreviewStore: appControlPreviewStore)
+                    PathSidePanel(session: session, board: session.board, isWorking: isWorking) {
+                        SidePanel(folder: session.cwd.path, snapshot: session.snapshot, ollama: session.ollama,
+                                  timeline: session.timeline, providerID: provider, providerName: app.providerName(provider),
+                                  canCompact: session.canCompact,
+                                  onCompact: { session.compact() }, onStopProcess: { session.stopProcess($0) },
+                                  onContextMode: { session.setContextMode($0) },
+                                  sessionCap: session.sessionCap,
+                                  onSessionCap: session.sessionID == nil ? nil : { session.setSessionCap($0) },
+                                  onRemovePermission: { session.removeJobPermission($0) },
+                                  richView: session.richViewAvailable && session.sessionID != nil ? session.richView : nil,
+                                  onRichView: { session.setRichView($0) },
+                                  appControlPreviewStore: appControlPreviewStore)
+                    }
                 }
             }
         }
@@ -65,6 +71,9 @@ struct SessionView: View {
     }
 
     // MARK: - Propiedades privadas
+
+    /// Hay un turno en marcha, aquí o en otro proceso.
+    private var isWorking: Bool { session.timeline.status.isRunning || session.runningElsewhere }
 
     private var prototypeParticipants: [(name: String, selection: BrainstormParticipant)] {
         (session.brainstorm?.participants ?? []).enumerated().compactMap { index, participant in
@@ -123,6 +132,8 @@ struct SessionView: View {
 
     @State private var atBottom = true
     @State private var follow = ConversationFollow()
+    /// El paso al que se acaba de llegar, con su título iluminado.
+    @State private var arrived: Int?
 
     private var conversation: some View {
         let firstPending = session.timeline.pendingPermissions.first?.id
@@ -209,6 +220,11 @@ struct SessionView: View {
                 }
             }
             .onChange(of: session.searchAnchor) { _ = scrollToSearch(proxy) }
+            .onReceive(session.board.$destination) {
+                guard let id = $0 else { return }
+                go(to: id, proxy)
+                highlight(id)
+            }
             // Al volver a una sesión ya cargada no cambia `items`: hay que llevarla al final aquí.
             .onAppear { if !scrollToSearch(proxy) { proxy.scrollTo(Self.bottomID, anchor: .bottom) } }
             .onChange(of: session.timeline.compacting) { _, compacting in
@@ -221,16 +237,41 @@ struct SessionView: View {
 
     // MARK: - Métodos privados
 
+    /// Un paso de la miga de pan: con el canvas, lo enseña; sin él, lleva la conversación a donde empieza.
+    private func choose(_ step: Int) {
+        guard session.board.isOpen else { return session.board.destination = session.timeline.path.item(of: step) }
+        session.board.selected = step
+        app.showDetails()
+    }
+
     /// Lleva la conversación al mensaje de un resultado de búsqueda. Si la conversación ya está
     /// pintada y no lo tiene (un resultado de una herramienta), se olvida y se queda donde estaba.
     private func scrollToSearch(_ proxy: ScrollViewProxy) -> Bool {
         guard let anchor = session.searchAnchor, !session.timeline.items.isEmpty else { return false }
         session.searchAnchor = nil
         guard let id = session.timeline.itemID(matching: anchor) else { return false }
+        go(to: id, proxy)
+        return true
+    }
+
+    /// Lleva la conversación a un elemento, aunque esté en la parte que no se había pintado, y se queda en él.
+    private func go(to id: Int, _ proxy: ScrollViewProxy) {
         follow.stop()
         session.reveal(id)
-        DispatchQueue.main.async { withAnimation { proxy.scrollTo(id, anchor: .top) } }
-        return true
+        DispatchQueue.main.async {
+            withAnimation { proxy.scrollTo(id, anchor: .top) }
+            if session.board.destination != nil { session.board.destination = nil }
+        }
+    }
+
+    /// Ilumina un momento el título de un paso. Cerca del final la conversación ya no puede subir más, y sin esto parecía
+    /// que pulsarlo no hacía nada.
+    private func highlight(_ id: Int) {
+        arrived = id
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            if arrived == id { arrived = nil }
+        }
     }
 
     /// Lo de antes de una conversación larga, a un clic. Lo que se estaba viendo se queda en su sitio.
@@ -320,7 +361,11 @@ struct SessionView: View {
             facts.closesRun = closesRun(items, index)
             facts.time = facts.closesRun ? timeline.agentTimes[id] : nil
             facts.writing = writing
-        case .events where liveWork:
+        case let .events(id, _):
+            facts.step = timeline.path.step(openedAt: id).map {
+                ItemFacts.Step(title: $0.title, state: timeline.path.state(of: $0, isWorking: isWorking), isArrival: id == arrived)
+            }
+            guard liveWork else { break }
             // La edición ya está hecha: lo que espera es el permiso de los diagnósticos, no el del agente.
             let diagnostics = timeline.pendingPermissions.first?.reasons.contains(.swiftDiagnostics) == true
             facts.work = .init(waiting: timeline.status == .waitingPermission, preparing: timeline.preparingUndo,
@@ -339,7 +384,7 @@ struct SessionView: View {
         guard case .agent = items[index] else { return false }
         guard index + 1 < items.count else { return !session.timeline.status.isRunning }
         switch items[index + 1] {
-        case .events, .agent, .permission: return false
+        case .events, .agent, .permission, .conclusion: return false
         default: return true
         }
     }

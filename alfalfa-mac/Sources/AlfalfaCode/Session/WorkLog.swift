@@ -189,7 +189,7 @@ struct ToolCallRow: View, Equatable {
             .buttonStyle(.plain)
             .help(call.command.map { "$ " + $0 } ?? call.description)
             .accessibilityLabel(spokenLabel)
-            if open { detail.padding(.leading, 22).padding(.bottom, 6) }
+            if open { ToolCallDetail(call: call).padding(.leading, 22).padding(.bottom, 6) }
         }
     }
 
@@ -236,9 +236,35 @@ struct ToolCallRow: View, Equatable {
         }
     }
 
-    /// Siempre acotado (TextPreview): un parche de miles de líneas colgaba la app al medirse.
-    /// Lo entero se ve con «Ver todo», en un NSTextView.
-    @ViewBuilder private var detail: some View {
+    private var icon: String {
+        switch call.kind {
+        case .command: return "terminal"
+        case .read, .list: return "doc.text"
+        case .search: return "magnifyingglass"
+        case .edit: return "pencil"
+        case .web: return "globe"
+        case .image: return "photo"
+        case .app: return "macwindow"
+        case .browser: return "safari"
+        case .agent: return "person.2"
+        case .plan: return "checklist"
+        case .tools: return "wrench.and.screwdriver"
+        case .other: return call.name == "wrap_up" ? "checkmark.circle" : "circle"
+        }
+    }
+}
+
+/// El comando y la salida de una llamada, o el cambio de una edición.
+///
+/// Siempre acotado (TextPreview): un parche de miles de líneas colgaba la app al medirse. Lo entero se ve con «Ver todo»,
+/// en un NSTextView.
+struct ToolCallDetail: View {
+
+    // MARK: - Propiedades
+
+    let call: ToolCall
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let edit = EditText.of(call) {
                 let preview = TextPreview(edit)
@@ -271,6 +297,8 @@ struct ToolCallRow: View, Equatable {
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border))
     }
 
+    // MARK: - Propiedades privadas
+
     @State private var fullText: FullText?
 
     private struct FullText: Identifiable {
@@ -278,6 +306,14 @@ struct ToolCallRow: View, Equatable {
         let title: String
         let text: String
     }
+
+    /// `$ git status` en las órdenes; en lo demás, la llamada tal como la pidió el modelo.
+    private var header: String {
+        if let command = call.command { return "$ " + command }
+        return call.request ?? call.name
+    }
+
+    // MARK: - Métodos privados
 
     private func seeAll(_ preview: TextPreview, title: String, text: String) -> some View {
         Button {
@@ -289,29 +325,6 @@ struct ToolCallRow: View, Equatable {
         }
         .buttonStyle(.plain)
         .sheet(item: $fullText) { item in LargeTextSheet(title: item.title, text: item.text) }
-    }
-
-    /// `$ git status` en las órdenes; en lo demás, la llamada tal como la pidió el modelo.
-    private var header: String {
-        if let command = call.command { return "$ " + command }
-        return call.request ?? call.name
-    }
-
-    private var icon: String {
-        switch call.kind {
-        case .command: return "terminal"
-        case .read, .list: return "doc.text"
-        case .search: return "magnifyingglass"
-        case .edit: return "pencil"
-        case .web: return "globe"
-        case .image: return "photo"
-        case .app: return "macwindow"
-        case .browser: return "safari"
-        case .agent: return "person.2"
-        case .plan: return "checklist"
-        case .tools: return "wrench.and.screwdriver"
-        case .other: return call.name == "wrap_up" ? "checkmark.circle" : "circle"
-        }
     }
 }
 
@@ -351,7 +364,7 @@ private struct NoteText: View {
 }
 
 /// La orden tal cual, pequeña y en monoespaciada, debajo de su descripción.
-private struct CommandText: View {
+struct CommandText: View {
     let command: String
 
     var body: some View {

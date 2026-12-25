@@ -46,6 +46,8 @@ public struct AgentEvent: Equatable, Sendable {
     public var messageID: String? = nil
     var approvalRecord: SavedApproval? = nil
     var sessionNotice: SessionNotice? = nil
+    /// A qué llegó el paso del plan que acaba de terminar (`hito`), si lo contó.
+    var conclusion: String? = nil
 
     /// Con qué modelo, umbral y topes corre el turno y cuánto ocupa el contexto antes de empezar. El motor lo cuenta
     /// para quien no tiene ventana; aquí ya está en el cuadro y en el panel, y en cada turno tapaba la respuesta.
@@ -54,10 +56,14 @@ public struct AgentEvent: Equatable, Sendable {
     }
 }
 
-enum SessionNotice: String, Equatable, Sendable {
-    case pause = "Sesión en pausa"
-    case milestone = "Hito completado"
-    case settings = "Configuración del turno"
+/// Los avisos del motor que no son una línea más del registro de trabajo.
+enum SessionNotice: Equatable, Sendable {
+    /// Se llegó a un tope, y la sesión espera.
+    case pause
+    /// Terminó un paso del plan.
+    case milestone
+    /// Con qué corre el turno.
+    case settings
 }
 
 struct SavedApproval: Equatable, Sendable {
@@ -1158,7 +1164,7 @@ public enum AlfalfaMessage: Equatable, Sendable {
                           importNotice: role == "system" ? ImportNotice.parse(row["importadas"], text: text) : nil,
                           screens: ScreenUpdate.list(row["pantallas"]), messageID: Self.text(row["id_mensaje"]),
                           approvalRecord: SavedApproval(row["aprobacion_historial"], purpose: text),
-                          sessionNotice: notice)
+                          sessionNotice: notice, conclusion: Self.text((row["hito"] as? [String: Any])?["explicacion"]))
     }
 
     /// Sólo los booleanos JSON: NSNumber también convertiría 0 y 1.

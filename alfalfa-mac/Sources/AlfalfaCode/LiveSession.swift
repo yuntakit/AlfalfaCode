@@ -40,6 +40,8 @@ final class LiveSession: ObservableObject, Identifiable {
     }
     private var lengthening = false
     let writing = WritingText()
+    /// El canvas del recorrido: sigue como estaba al cambiar de sesión y volver.
+    let board = PathBoard()
     /// Desde dónde se pinta la conversación.
     @Published private(set) var window = ConversationWindow()
     /// Lo que se estaba escribiendo en el cuadro al cambiar de sesión: sigue ahí al volver.

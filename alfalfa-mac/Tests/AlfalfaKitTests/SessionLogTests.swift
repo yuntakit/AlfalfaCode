@@ -112,7 +112,8 @@ final class SessionLogTests: XCTestCase {
 
     func testThePauseAndMilestoneStayVisibleOutsideTheToolLog() throws {
         let milestone = try XCTUnwrap(SessionLog.event(fromLine: line([
-            "text": "Mapa verificado", "time": 1, "hito": ["paso": "Mapa"]
+            "text": "Mapa\nVerificado en el visor.\nSiguiente paso: Sonido", "time": 1,
+            "hito": ["paso": "Mapa", "explicacion": "Verificado en el visor.", "pendiente": "Sonido"]
         ])))
         let pause = try XCTUnwrap(SessionLog.event(fromLine: line([
             "text": "900 de 1.000 tokens. Siguiente petición: 150.",
@@ -120,7 +121,7 @@ final class SessionLogTests: XCTestCase {
         ])))
         let timeline = Timeline(history: [milestone, pause], wrapUp: nil)
         XCTAssertEqual(timeline.items, [
-            .info(id: 1, title: "Hito completado", rows: [InfoRow("", milestone.text)]),
+            .conclusion(id: 1, text: "Verificado en el visor."),
             .info(id: 2, title: "Sesión en pausa", rows: [InfoRow("", pause.text)]),
         ])
         var live = Timeline()

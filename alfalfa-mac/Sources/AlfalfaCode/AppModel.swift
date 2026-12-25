@@ -193,6 +193,7 @@ final class AppModel: ObservableObject {
                 switch event.charactersIgnoringModifiers?.lowercased() {
                 case "v": return self.pasteImage()
                 case "." where flags == .command: return self.stop(from: event.window)
+                case "r" where flags == [.command, .option]: return self.togglePath(from: event.window)
                 default: return false
                 }
             }

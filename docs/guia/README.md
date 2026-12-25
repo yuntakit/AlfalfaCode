@@ -21,7 +21,7 @@ Cada tema está en su archivo. La página de cada uno da nombre a su sección de
 - [Adjuntar archivos](archivos.md): PDF, texto, código, Word y Excel.
 - [Sesiones y búsqueda](sesiones.md): sesiones desde la app y buscar en sesiones anteriores.
 - [Contexto y compactación](contexto.md): modelo y esfuerzo, compactar, modelos que cobran más por contexto largo.
-- [Plan del agente](plan.md): la lista de tareas con `update_plan`.
+- [Plan del agente y recorrido](plan.md): sus pasos, la miga de pan y el canvas.
 - [Volver a un mensaje y deshacer el código](deshacer.md): instantáneas por turno, deshacer y rehacer.
 - [Cierre de cada turno](cierre.md): el resumen con siguiente paso y las sesiones propuestas.
 

@@ -116,6 +116,8 @@ public enum TimelineItem: Equatable, Identifiable, Sendable {
     case wrapUp(id: Int, WrapUp, answered: Bool)
     /// Información local de la app (p. ej. `/estado`); no es del agente ni un aviso.
     case info(id: Int, title: String, rows: [InfoRow])
+    /// A qué llegó el paso del plan que acaba de terminar, debajo de lo que hizo en él.
+    case conclusion(id: Int, text: String)
     /// «Conversación compactada»: lo anterior quedó resumido para el modelo.
     case compaction(id: Int, Compaction)
     /// Aviso de tarifa por contexto largo; `answered` cuando ya se eligió (o se compactó).
@@ -134,7 +136,7 @@ public enum TimelineItem: Equatable, Identifiable, Sendable {
     public var id: Int {
         switch self {
         case let .user(id, _, _), let .agent(id, _), let .events(id, _), let .permission(id, _, _), let .notice(id, _),
-             let .failure(id, _), let .wrapUp(id, _, _), let .info(id, _, _), let .compaction(id, _),
+             let .failure(id, _), let .wrapUp(id, _, _), let .info(id, _, _), let .conclusion(id, _), let .compaction(id, _),
              let .priceWarning(id, _, _), let .undo(id, _, _), let .learning(id, _, _),
              let .importNotice(id, _, _), let .screen(id, _, _): return id
         }
@@ -257,15 +259,18 @@ public struct Timeline: Equatable, Sendable {
         guard plan != nil, let last = lastUserID else { return false }
         return last != planUserID
     }
-    /// Se enseña mientras hay trabajo o le quedan pasos; acabado y sin turno, se retira.
+    /// Se enseña mientras hay trabajo o le quedan pasos; acabado y sin turno, se retira. Con más de un paso ya lo cuenta la
+    /// miga de pan, y debajo de la conversación sería lo mismo otra vez.
     public var visiblePlan: Plan? {
-        guard let plan, !plan.steps.isEmpty else { return nil }
+        guard let plan, !plan.steps.isEmpty, !path.isWorthShowing else { return nil }
         return status.isRunning || !plan.isDone ? plan : nil
     }
     private var lastUserID: Int? {
         for item in items.reversed() { if case let .user(id, _, _) = item { return id } }
         return nil
     }
+    /// Los pasos del plan en el orden en que pasaron: la miga de pan y el canvas.
+    public private(set) var path = SessionPath()
     public static let subagentStepLimit = 200
     /// Lo que se dice cuando el motor ya no puede quitar un mensaje de la cola.
     public static let alreadyRead = "Ya lo leyó el agente: el mensaje sigue en la conversación."
@@ -565,7 +570,7 @@ public struct Timeline: Equatable, Sendable {
             switch item {
             case let .user(_, text, _): parts.append("## Tú\n\n" + text)
             case let .agent(_, text): parts.append("## Agente\n\n" + text)
-            case let .notice(_, text): parts.append("> " + text)
+            case let .notice(_, text), let .conclusion(_, text): parts.append("> " + text)
             case let .failure(_, text): parts.append("> **El encargo falló.**" + (text.isEmpty ? "" : " " + text))
             case let .wrapUp(_, wrapUp, _): parts.append("> **Siguiente paso:** " + wrapUp.recap)
             case let .compaction(_, compaction):
@@ -626,7 +631,9 @@ public struct Timeline: Equatable, Sendable {
         case let .permission(request):
             items.append(.permission(id: nextID(), request: request, state: .pending))
             status = .waitingPermission
+            path.ask(request.id, at: Date().timeIntervalSince1970)
         case let .permissionResolved(id, approved, reason, session, always):
+            path.answer(id, at: Date().timeIntervalSince1970)
             resolve(id: id, state: approved ? (always ? .approvedAlways : session ? .approvedForSession : .approved)
                     : .denied(reason))
             runningPermission = approved ? RunningCommand(id: id, since: Date().timeIntervalSince1970) : nil
@@ -653,6 +660,7 @@ public struct Timeline: Equatable, Sendable {
             keepingAwake = false
             preparingUndo = nil
             closeOpenCalls()
+            path.stopAsking()
             // Los mensajes ya entregados sin turno conocido son de este turno.
             if let turn = outcome.turn {
                 for item in items {
@@ -811,7 +819,10 @@ public struct Timeline: Equatable, Sendable {
 
     private mutating func apply(_ event: AgentEvent) {
         if event.isTurnSetup { return }
+        path.tick(event.time, turn: event.turn, isMessage: event.role == "user")
         if let approval = event.approvalRecord {
+            // En una sesión guardada, la pregunta y la respuesta son dos apuntes con su hora.
+            if approval.result == nil { path.ask(approval.id, at: event.time) } else { path.answer(approval.id, at: event.time) }
             let id = savedApprovals[approval.id] ?? nextID()
             let item = TimelineItem.info(id: id, title: approval.result ?? "Esperando aprobación", rows: approval.rows)
             if let index = items.firstIndex(where: { $0.id == id }) {
@@ -823,8 +834,15 @@ public struct Timeline: Equatable, Sendable {
             return
         }
         if let notice = event.sessionNotice {
-            if notice == .pause { pausedTurn = event.turn }
-            items.append(.info(id: nextID(), title: notice.rawValue, rows: [InfoRow("", event.text)]))
+            switch notice {
+            case .pause:
+                pausedTurn = event.turn
+                items.append(.info(id: nextID(), title: "Sesión en pausa", rows: [InfoRow("", event.text)]))
+            case .milestone:
+                // El paso que termina y el que sigue ya tienen su título en la conversación: sólo falta a qué llegó.
+                if let conclusion = event.conclusion { items.append(.conclusion(id: nextID(), text: conclusion)) }
+            case .settings: break
+            }
             return
         }
         if let undo = event.undo {
@@ -849,6 +867,7 @@ public struct Timeline: Equatable, Sendable {
             case .running: compacting = true
             case .done:
                 compacting = false
+                path.compact()
                 answerPriceWarnings()
                 items.append(.compaction(id: nextID(), compaction))
             case .failed:
@@ -863,6 +882,7 @@ public struct Timeline: Equatable, Sendable {
             // Un turno nuevo: lo que el anterior dejó sin resultado («Enviar ahora» durante una
             // orden) ya no está corriendo.
             closeOpenCalls()
+            path.hearUser()
             let id: Int
             let queued = items.firstIndex { item in
                 guard case let .user(id, text, queued) = item else { return false }
@@ -887,11 +907,13 @@ public struct Timeline: Equatable, Sendable {
             // La respuesta final de una que salió a trozos: sustituye lo que se pintó, en su sitio.
             if let key = event.messageID, partials[key] != nil {
                 finishPartial(key, event)
+                path.hearAgent(event.text, at: event.time)
                 return
             }
             // La misma respuesta dos veces seguidas (sesiones guardadas por motores anteriores,
             // cuando el modelo la repetía tras recordarle una operación sin resolver): una basta.
             if case let .agent(_, previous)? = items.last, previous == event.text { return }
+            path.hearAgent(event.text, at: event.time)
             // Un mensaje que sólo trae pantallas no deja una respuesta vacía.
             if !event.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || event.screens.isEmpty {
                 let id = nextID()
@@ -905,6 +927,7 @@ public struct Timeline: Equatable, Sendable {
             if event.role == "tool", !event.text.hasPrefix("Inicio ") { runningPermission = nil }
             let tool = ToolEvent(id: nextID(), role: event.role, text: event.text, time: event.time, tool: event.tool)
             let info = tool.toolInfo
+            defer { if let info { follow(tool, info) } }
             if let index = groupAwaiting(info?.phase == .start ? nil : info?.name ?? "") {
                 // El resultado de una orden que pidió permiso vuelve a su grupo, encima de la tarjeta,
                 // y un aviso que llega mientras espera (un hook, un proceso que terminó) no lo parte.
@@ -929,6 +952,31 @@ public struct Timeline: Equatable, Sendable {
         }
     }
 
+    /// Lo que un resultado dice del recorrido: el plan que mandó o los archivos que tocó. Si con el plan empieza otro
+    /// paso, lo que sigue va en un grupo nuevo: así cada paso tiene en la conversación su sitio, y se puede ir a él.
+    private mutating func follow(_ event: ToolEvent, _ info: ToolInfo) {
+        guard info.phase == .end, !info.interrupted, !info.failed else { return }
+        if ToolKind(tool: info.name) == .edit { path.edit(FileEdit.list(in: event.text)) }
+        guard info.name == "update_plan", let plan = Plan(output: event.text),
+              path.follow(plan, event: event.id, at: event.time, spent: info.spent),
+              let index = items.lastIndex(where: {
+                  if case let .events(_, events) = $0 { return events.contains { $0.id == event.id } }
+                  return false
+              }), case let .events(id, events) = items[index] else { return }
+        // La conclusión del paso que termina llega antes que el resultado del plan, y va encima del que empieza.
+        let place = items[(index + 1)...].firstIndex { if case .conclusion = $0 { return false } else { return true } } ?? items.count
+        let start = events.lastIndex { $0.toolInfo?.name == "update_plan" && $0.toolInfo?.phase == .start } ?? events.count - 1
+        guard ToolCalls.hasCalls(in: Array(events[..<start])) else {
+            items.insert(items.remove(at: index), at: place - 1)
+            path.place(at: id)
+            return
+        }
+        let new = nextID()
+        items[index] = .events(id: id, Array(events[..<start]))
+        items.insert(.events(id: new, Array(events[start...])), at: place)
+        path.place(at: new)
+    }
+
     /// Añade un paso a su grupo sin copiar los anteriores: un turno largo lleva cientos.
     private mutating func append(_ event: ToolEvent, toGroupAt index: Int) {
         guard case .events(let id, var events) = items[index] else { return }
@@ -938,13 +986,13 @@ public struct Timeline: Equatable, Sendable {
     }
 
     /// Grupo cuya última llamada sigue esperando su resultado: el de `name` (un fin) o cualquiera
-    /// (`""`, un aviso del sistema). nil para un inicio. Se mira por encima de permisos, avisos y
+    /// (`""`, un aviso del sistema). nil para un inicio. Se mira por encima de permisos, avisos, conclusiones y
     /// grupos que sólo tienen avisos; un mensaje del agente o del usuario cierra el grupo.
     private func groupAwaiting(_ name: String?) -> Int? {
         guard let name else { return nil }
         for index in items.indices.reversed() {
             switch items[index] {
-            case .permission, .notice, .failure: continue
+            case .permission, .notice, .failure, .conclusion: continue
             case let .events(_, events):
                 if let open = ToolCalls.running(in: events), name.isEmpty || open.name == name { return index }
                 if !ToolCalls.hasCalls(in: events) { continue }

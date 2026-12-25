@@ -47,6 +47,7 @@ extension Workspace {
 
 /// Archivos que suelen llevar claves: en «Cambios» sale su nombre, no lo que tienen dentro.
 enum PrivateFile {
+    static let notice = "No se enseña: puede llevar claves."
     private static let names: Set<String> = [".env", ".npmrc", ".netrc", ".pypirc", "credentials.json"]
     private static let extensions: Set<String> = ["pem", "key", "p8", "p12", "pfx", "jks", "keystore"]
     private static let samples: Set<String> = ["example", "sample", "template", "dist", "ejemplo"]
