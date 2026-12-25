@@ -124,26 +124,66 @@ final class PathLayoutTests: XCTestCase {
     // MARK: - Miga de pan
 
     func testTheStripShowsEverythingThatFits() {
-        XCTAssertEqual(PathStrip.fit([100, 100, 100], more: 90, separator: 20, in: 340), [.step(0), .step(1), .step(2)])
-        XCTAssertEqual(PathStrip.fit([], more: 90, separator: 20, in: 340), [])
+        XCTAssertEqual(strip([100, 100, 100], in: 340).parts, [.step(0), .step(1), .step(2)])
+        XCTAssertEqual(strip([], in: 340).parts, [])
     }
 
     func testTheStripKeepsTheEndsAndTheChosenOne() {
-        let widths = [CGFloat](repeating: 100, count: 9)
-        XCTAssertEqual(PathStrip.fit(widths, more: 90, separator: 20, in: 480),
-                       [.step(0), .more([1, 2, 3, 4, 5, 6]), .step(7), .step(8)])
-        XCTAssertEqual(PathStrip.fit(widths, more: 90, separator: 20, in: 600, keeping: 4),
+        let steps = [CGFloat](repeating: 100, count: 9)
+        XCTAssertEqual(strip(steps, in: 480).parts, [.step(0), .more([1, 2, 3, 4, 5, 6]), .step(7), .step(8)])
+        XCTAssertEqual(strip(steps, in: 600, keeping: 4).parts,
                        [.more([0, 1, 2, 3]), .step(4), .more([5, 6]), .step(7), .step(8)])
         // Aunque no quepa nada más, se ve dónde está.
-        XCTAssertEqual(PathStrip.fit(widths, more: 90, separator: 20, in: 50), [.more(Array(0...7)), .step(8)])
-        for width in stride(from: CGFloat(320), through: 1_100, by: 60) {
-            let parts = PathStrip.fit(widths, more: 90, separator: 20, in: width)
-            let shown = parts.reduce(CGFloat(parts.count - 1) * 20) { if case .step = $1 { return $0 + 100 } else { return $0 + 90 } }
-            XCTAssertLessThanOrEqual(shown, width)
+        XCTAssertEqual(strip(steps, in: 50).parts, [.more(Array(0...7)), .step(8)])
+        XCTAssertEqual(strip(steps, in: 150, keeping: 4).parts, [.more(Array(0...7)), .step(8)])
+    }
+
+    /// Con la terminal o el navegador abiertos la columna se queda muy estrecha: cede lo que menos falta hace.
+    func testANarrowStripGivesWayInOrder() {
+        func narrow(_ width: CGFloat) -> PathStrip { strip([200, 200, 240], returned: 110, left: 70, in: width) }
+        let whole = narrow(530)
+        XCTAssertTrue(whole.showsReturned && whole.showsLeft && !whole.isShort)
+        XCTAssertEqual(whole.parts, [.more([0, 1]), .step(2)])
+        XCTAssertEqual(whole.widths, [2: 240])
+        let withoutReturn = narrow(529)
+        XCTAssertTrue(!withoutReturn.showsReturned && withoutReturn.showsLeft)
+        XCTAssertFalse(narrow(419).showsLeft)
+        XCTAssertEqual(narrow(350).widths, [2: 240])
+        // Un título algo cortado dice más que «+2».
+        XCTAssertEqual(narrow(300).widths, [2: 190])
+        XCTAssertFalse(narrow(240).isShort)
+        XCTAssertTrue(narrow(239).isShort)
+        XCTAssertEqual(narrow(239).widths, [2: 179])
+        // Con otro paso elegido hay dos títulos, y se dejan enteros antes que lo de detrás.
+        let chosen = strip([200, 200, 240], returned: 110, left: 70, in: 600, keeping: 1)
+        XCTAssertEqual(chosen.parts, [.more([0]), .step(1), .step(2)])
+        XCTAssertEqual(chosen.widths, [1: 200, 2: 240])
+        XCTAssertFalse(chosen.showsReturned || chosen.showsLeft)
+    }
+
+    func testTheStripNeverLeavesItsPlace() {
+        for steps in [[240], [90, 240], [CGFloat](repeating: 100, count: 9), [262, 60, 262, 130, 262]] as [[CGFloat]] {
+            for width in stride(from: CGFloat(60), through: 1_100, by: 7) {
+                for kept in [nil, 0, steps.count / 2] {
+                    let strip = strip(steps, returned: 110, left: 70, in: width, keeping: kept)
+                    var length = CGFloat(strip.parts.count - 1) * 20 + (strip.showsReturned ? 110 : 0) + (strip.showsLeft ? 70 : 0)
+                    for part in strip.parts {
+                        if case let .step(index) = part { length += strip.widths[index] ?? 0 } else { length += strip.isShort ? 40 : 90 }
+                    }
+                    XCTAssertLessThanOrEqual(length, width, "\(steps) en \(width), con \(String(describing: kept))")
+                    XCTAssertEqual(strip.parts.last, .step(steps.count - 1))
+                }
+            }
         }
     }
 
     // MARK: - Métodos privados
+
+    private func strip(_ steps: [CGFloat], returned: CGFloat = 0, left: CGFloat = 0, in width: CGFloat,
+                       keeping kept: Int? = nil) -> PathStrip {
+        PathStrip(.init(steps: steps, more: 90, shortMore: 40, separator: 20, returned: returned, left: left),
+                  in: width, keeping: kept)
+    }
 
     /// Un recorrido de `count` pasos, uno detrás de otro. `before`: lo que hace en cada uno menos en el último.
     private func path(_ count: Int, _ last: (inout RecordedWork) -> Void = { _ in },

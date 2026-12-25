@@ -38,21 +38,35 @@ struct PathSpace<Conversation: View>: View {
         .onChange(of: session.timeline.path) { refresh() }
     }
 
-    /// El agente está parado hasta que se le conteste, y la pregunta está en la conversación.
+    /// El agente está parado hasta que se le conteste, y la pregunta está en la conversación. En una columna estrecha se
+    /// quita el motivo y, si hace falta, el aviso se queda en la mano: el botón se lee siempre entero.
     private func permission(_ request: PermissionRequest) -> some View {
-        HStack(spacing: 12) {
-            Label("Espera tu permiso", systemImage: "hand.raised").foregroundStyle(Theme.warning)
-            Text(TextPreview.line(request.purpose, limit: 160)).foregroundStyle(Theme.secondary).lineLimit(1)
-            Spacer(minLength: 0)
-            Button("Ver y contestar") { board.go(to: session.timeline.items.last { $0.isPending(request.id) }?.id) }
-                .buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Theme.dark)
-                .padding(.horizontal, 11).frame(height: 26).background(Theme.light, in: RoundedRectangle(cornerRadius: 7))
+        let notice = Label("Espera tu permiso", systemImage: "hand.raised").fixedSize()
+        return ViewThatFits(in: .horizontal) {
+            answering(request) {
+                notice
+                Text(TextPreview.line(request.purpose, limit: 160)).foregroundStyle(Theme.secondary).lineLimit(1)
+                    .frame(idealWidth: 90, maxWidth: .infinity, alignment: .leading)
+            }
+            answering(request) { notice }
+            answering(request) { notice.labelStyle(.iconOnly) }
         }
         .font(.callout)
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 11))
         .overlay(RoundedRectangle(cornerRadius: 11).strokeBorder(Theme.cardBorder))
+        .help(TextPreview.line(request.purpose, limit: 400))
         .frame(maxWidth: Theme.column).padding(.horizontal, 40).padding(.bottom, 10)
+    }
+
+    private func answering(_ request: PermissionRequest, @ViewBuilder _ notice: () -> some View) -> some View {
+        HStack(spacing: 10) {
+            notice().foregroundStyle(Theme.warning)
+            Spacer(minLength: 0)
+            Button("Ver y contestar") { board.go(to: session.timeline.items.last { $0.isPending(request.id) }?.id) }
+                .buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(Theme.dark).fixedSize()
+                .padding(.horizontal, 11).frame(height: 26).background(Theme.light, in: RoundedRectangle(cornerRadius: 7))
+        }
     }
 
     // MARK: - Métodos privados

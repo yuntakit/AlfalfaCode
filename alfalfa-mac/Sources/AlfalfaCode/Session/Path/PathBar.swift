@@ -25,14 +25,9 @@ struct PathBar: View, Equatable {
         let kept = board.isOpen ? board.selected : nil
         HStack(spacing: 10) {
             GeometryReader { area in
-                let more = Self.width(moreText(99)) + 20
-                // En una ventana estrecha, «volvió a…» se quita antes que cortarlo: también lo dice el canvas.
-                let needed = more + Self.separator + (path.crumbs.last.map(width) ?? 0) + returnedWidth + leftWidth
-                let showsReturn = path.returned != nil && needed <= area.size.width
-                row(PathStrip.fit(path.crumbs.map(width), more: more, separator: Self.separator,
-                                  in: area.size.width - leftWidth - (showsReturn ? returnedWidth : 0), keeping: kept),
-                    selected: kept, returned: showsReturn ? path.returned : nil)
+                row(PathStrip(sizes, in: area.size.width, keeping: kept), selected: kept)
                     .frame(width: area.size.width, height: area.size.height, alignment: .leading)
+                    .clipped()
             }
             toggle
         }
@@ -45,20 +40,20 @@ struct PathBar: View, Equatable {
 
     // MARK: - Métodos privados
 
-    private func row(_ parts: [PathStrip.Part], selected: Int?, returned: String?) -> some View {
+    private func row(_ strip: PathStrip, selected: Int?) -> some View {
         HStack(spacing: 0) {
-            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+            ForEach(Array(strip.parts.enumerated()), id: \.offset) { index, part in
                 if index > 0 { chevron }
                 switch part {
-                case let .step(step): crumb(path.crumbs[step], isSelected: step == selected)
-                case let .more(steps): more(steps)
+                case let .step(step): crumb(path.crumbs[step], width: strip.widths[step], isSelected: step == selected)
+                case let .more(steps): more(steps, isShort: strip.isShort)
                 }
             }
-            if let returned {
+            if strip.showsReturned, let returned = path.returned {
                 Text(returned).foregroundStyle(Theme.warning).padding(.horizontal, 6)
                     .help("En este paso, el agente " + returned)
             }
-            if !path.pending.isEmpty {
+            if strip.showsLeft {
                 chevron
                 Button { board.isOpen = true } label: {
                     Text(left).foregroundStyle(Theme.muted).padding(.horizontal, 5).frame(height: 26)
@@ -72,7 +67,7 @@ struct PathBar: View, Equatable {
         .font(.callout).lineLimit(1)
     }
 
-    private func crumb(_ crumb: PathCrumbs.Crumb, isSelected: Bool) -> some View {
+    private func crumb(_ crumb: PathCrumbs.Crumb, width: CGFloat?, isSelected: Bool) -> some View {
         let isLast = crumb.id == path.crumbs.last?.id
         return Button { choose(crumb.id) } label: {
             HStack(spacing: 7) {
@@ -80,7 +75,7 @@ struct PathBar: View, Equatable {
                 Text(crumb.shortTitle).fontWeight(isLast ? .semibold : .regular).truncationMode(.tail)
             }
             .foregroundStyle(isLast || isSelected ? Theme.text : Theme.secondary)
-            .padding(.horizontal, 7).frame(width: width(crumb), height: 26, alignment: .leading)
+            .padding(.horizontal, 7).frame(width: width, height: 26, alignment: .leading)
         }
         .buttonStyle(CrumbStyle(isSelected: isSelected))
         .help(crumb.title)
@@ -88,7 +83,7 @@ struct PathBar: View, Equatable {
         .accessibilityHint(board.isOpen ? "Ver el paso" : "Ir a ese momento de la conversación")
     }
 
-    private func more(_ steps: [Int]) -> some View {
+    private func more(_ steps: [Int], isShort: Bool) -> some View {
         Menu {
             ForEach(steps, id: \.self) { step in
                 Button { choose(step) } label: {
@@ -97,11 +92,12 @@ struct PathBar: View, Equatable {
             }
             .labelStyle(.titleAndIcon)
         } label: {
-            Text(moreText(steps.count)).font(.callout).foregroundStyle(Theme.secondary)
+            Text(isShort ? "+\(steps.count)" : moreText(steps.count)).font(.callout).foregroundStyle(Theme.secondary)
                 .padding(.horizontal, 10).frame(height: 22).background(Theme.control, in: Capsule())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
         .help(steps.map { path.crumbs[$0].title }.joined(separator: "\n"))
+        .accessibilityLabel(moreText(steps.count))
     }
 
     private var chevron: some View {
@@ -125,9 +121,14 @@ struct PathBar: View, Equatable {
 
     private var left: String { path.pending.count == 1 ? "queda 1" : "quedan \(path.pending.count)" }
 
-    // Lo que va detrás del último paso.
-    private var returnedWidth: CGFloat { path.returned.map { Self.width($0) + 14 } ?? 0 }
-    private var leftWidth: CGFloat { path.pending.isEmpty ? 0 : Self.width(left) + Self.separator + 12 }
+    private var sizes: PathStrip.Sizes {
+        // Los que se junten son menos que todos: con ese número no se queda corto.
+        let count = max(2, path.crumbs.count)
+        return PathStrip.Sizes(steps: path.crumbs.map(width), more: Self.width(moreText(count)) + 20,
+                               shortMore: Self.width("+\(count)") + 20, separator: Self.separator,
+                               returned: path.returned.map { Self.width($0) + 14 } ?? 0,
+                               left: path.pending.isEmpty ? 0 : Self.width(left) + Self.separator + 12)
+    }
 
     private func moreText(_ count: Int) -> String { count == 1 ? "1 paso más" : "\(count) pasos más" }
 
