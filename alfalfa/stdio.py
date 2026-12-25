@@ -1448,7 +1448,19 @@ def turns(ident):
     return registro.turnos(json.loads(path.read_text()))
 
 
-MAX_HISTORIAL = 600
+MAX_HISTORIAL = 4000
+MAX_TEXTO_HISTORIAL = 12_000_000
+
+
+def _lo_que_cabe(eventos):
+    """Los últimos eventos que caben en el historial. El tope de letras es el que importa: una sesión larga suele
+    ocupar un par de megas y tiene que verse desde su primer mensaje."""
+    letras, primero = 0, max(0, len(eventos) - MAX_HISTORIAL)
+    for i in range(len(eventos) - 1, primero - 1, -1):
+        letras += len(eventos[i]['texto'])
+        if letras > MAX_TEXTO_HISTORIAL:
+            return eventos[i + 1:]
+    return eventos[primero:]
 
 
 def history(ident):
@@ -1513,7 +1525,8 @@ def history(ident):
         # Por qué falló: la app lo dice al reabrirla y ofrece reintentar.
         extra.update(estado='failed', resumen=str(task.get('summary') or ''))
     ultimo = turnos[-1] if turnos else None
-    return dict(eventos=eventos[-MAX_HISTORIAL:], recortado=len(eventos) > MAX_HISTORIAL,
+    ultimos = _lo_que_cabe(eventos)
+    return dict(eventos=ultimos, recortado=len(ultimos) < len(eventos),
                 tokens=task.get('total_tokens') or 0, **gasto(task, ultimo), **extra)
 
 

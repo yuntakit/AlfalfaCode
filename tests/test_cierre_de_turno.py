@@ -96,6 +96,30 @@ def test_historial_de_una_sesion_guardada(tmp_path, monkeypatch):
         history('../fuera')
 
 
+def test_el_historial_de_una_sesion_larga_empieza_en_su_primer_mensaje(tmp_path, monkeypatch):
+    import json
+
+    from alfalfa import stdio
+    monkeypatch.setenv('ALFALFA_HOME', str(tmp_path))
+    carpeta = tmp_path / 'sesiones' / 'abc'
+    carpeta.mkdir(parents=True)
+    task = {'id': 'abc', 'objective': 'Mejora la tienda', 'status': 'completed'}
+    turno = registro.abrir_turno(task, 'Mejora la tienda', 0)
+    (carpeta / 'task.json').write_text(json.dumps(task))
+    filas = [dict(role='tool', text=f'Paso {n}', time=n, turno=turno['id']) for n in range(1500)]
+    (carpeta / 'abc.jsonl').write_text('\n'.join(map(json.dumps, filas)))
+    h = stdio.history('abc')
+    assert (len(h['eventos']), h['recortado']) == (1501, False)
+    assert h['eventos'][0]['texto'] == 'Mejora la tienda'
+    # Con salidas enormes se queda con lo último que cabe, y lo dice.
+    monkeypatch.setattr(stdio, 'MAX_TEXTO_HISTORIAL', 100)
+    h = stdio.history('abc')
+    assert [e['texto'] for e in h['eventos']] == [f'Paso {n}' for n in range(1489, 1500)]
+    assert h['recortado']
+    monkeypatch.setattr(stdio, 'MAX_HISTORIAL', 3)
+    assert [e['texto'] for e in stdio.history('abc')['eventos']] == ['Paso 1497', 'Paso 1498', 'Paso 1499']
+
+
 @pytest.mark.parametrize('estado, dice', [('failed', {'estado': 'failed', 'resumen': 'Sin conexión.'}),
                                           ('completed', {}), ('interrupted', {})])
 def test_el_historial_dice_por_que_fallo_la_sesion(tmp_path, monkeypatch, estado, dice):
