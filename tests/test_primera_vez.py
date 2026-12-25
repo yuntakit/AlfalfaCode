@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from alfalfa import primera_vez, terminal
-from alfalfa.proveedores import conectar, configuracion, llavero
+from alfalfa.proveedores import chatgpt, claude_code, conectar, configuracion, llavero, ollama
 
 
 class _Respuesta:
@@ -44,6 +44,39 @@ def sin_nada(monkeypatch, tmp_path):
     monkeypatch.setattr(primera_vez, 'ollama_instalado', lambda: False)
     monkeypatch.setattr(primera_vez, 'ollama_responde', lambda get=None: False)
     monkeypatch.setattr(catalogo, 'gratis_ahora', lambda red=False: list(GRATIS))
+
+
+@pytest.fixture
+def claude(monkeypatch, tmp_path):
+    """Instala una CLI `claude` que contesta a `auth status` lo que se le diga."""
+    def instalar(contesta):
+        cli = tmp_path / 'claude'
+        cli.write_text('#!/bin/sh\n[ "$*" = "auth status" ] && cat <<FIN\n' + contesta + '\nFIN\n')
+        cli.chmod(0o755)
+        monkeypatch.setenv('ALFALFA_CLAUDE_CODE', str(cli))
+    return instalar
+
+
+CON_SESION = '{"loggedIn": true, "email": "ana@example.com", "orgName": "Prueba"}'
+
+
+def _ollama(monkeypatch, codigos=None, modelos=()):
+    """Un Ollama abierto: el código con que contesta a cada ruta (200 si no se dice) y su lista de modelos."""
+    monkeypatch.setattr(primera_vez, 'ollama_responde', lambda get=None: True)
+    monkeypatch.setattr(primera_vez, '_pregunta_a_ollama',
+                        lambda ollama, ruta, datos: (codigos or {}).get(ruta, 200))
+    monkeypatch.setattr(ollama.Ollama, 'modelos', lambda self: [
+        {'name': nombre, 'nombre': nombre, 'capabilities': sabe} for nombre, sabe in modelos])
+
+
+def _estados():
+    return [(o['id'], o['estado'], o['modelo']) for o in primera_vez.opciones()]
+
+
+@pytest.fixture
+def sin_chatgpt(monkeypatch):
+    """Como en Linux, donde el plan de ChatGPT no se puede conectar."""
+    monkeypatch.setattr(primera_vez, '_de_chatgpt', lambda proveedor: None)
 
 
 def test_sin_claves_ni_ollama_es_la_primera_vez(sin_nada):
@@ -98,6 +131,125 @@ def test_ofertas_pone_primero_lo_que_se_conecta_sin_clave(sin_nada):
     assert 'alfalfa --connect openrouter' in texto
     assert 'alfalfa --save-key nvidia' in texto
     assert 'puede usar tus datos para entrenar' in texto
+
+
+# Con qué se puede empezar ya
+
+
+def test_el_modelo_de_siempre_vale_si_ollama_lo_puede_usar(sin_nada, monkeypatch):
+    assert primera_vez.modelo_para_empezar() is None  # sin Ollama no hay quien lo use
+    _ollama(monkeypatch)
+    assert primera_vez.modelo_para_empezar() == terminal.MODELO_POR_DEFECTO
+
+
+@pytest.mark.parametrize('codigos, vale', [
+    ({'/api/me': 401}, False),     # Ollama abierto, pero nadie inició sesión en su nube
+    ({'/api/show': 410}, False),   # el modelo se retiró
+    ({'/api/show': 404}, False),
+    ({'/api/me': 404}, True),      # un Ollama anterior, que no lo sabe decir
+    ({'/api/show': None, '/api/me': None}, True),  # red lenta o caída: no se pide otro por eso
+    ({'/api/show': 500}, True),
+])
+def test_solo_se_pide_otro_modelo_si_ollama_dice_que_no(sin_nada, monkeypatch, codigos, vale):
+    _ollama(monkeypatch, codigos)
+    assert (primera_vez.modelo_para_empezar() is not None) == vale
+
+
+def test_con_un_proveedor_elegido_se_empieza_con_su_modelo(sin_nada):
+    configuracion.cambiar(None, 'por_defecto', 'openai')
+    assert primera_vez.modelo_para_empezar() is None  # todavía sin su clave
+    llavero._almacen['openai'] = 'sk-prueba-123456'
+    assert primera_vez.modelo_para_empezar() == 'openai/gpt-6-luna'
+
+
+@pytest.mark.parametrize('contesta, dentro', [
+    (CON_SESION, True), ('{"loggedIn": false, "authMethod": "none"}', False),
+    ('esto no es JSON', None), ('[]', None), ('{"loggedIn": "sí"}', None)])
+def test_claude_code_dice_si_tiene_sesion(claude, contesta, dentro):
+    claude(contesta)
+    assert claude_code.ClaudeCode().con_sesion() is dentro
+
+
+def test_claude_code_se_ofrece_segun_su_sesion(sin_nada, sin_chatgpt, claude):
+    assert _estados() == []
+    claude(CON_SESION)
+    assert _estados() == [('claude-code', 'listo', 'claude-code/default')]
+    claude('{"loggedIn": false}')
+    assert _estados() == [('claude-code', 'sin_sesion', None)]
+    claude('no se sabe')  # si no lo dice, se prueba: al fallar, la propia sesión explica cómo entrar
+    assert _estados() == [('claude-code', 'listo', 'claude-code/default')]
+
+
+def test_ollama_se_ofrece_con_lo_que_puede_usar(sin_nada, sin_chatgpt, monkeypatch):
+    monkeypatch.setattr(primera_vez, 'ollama_instalado', lambda: True)
+    assert _estados() == [('ollama', 'cerrado', None)]
+    lista = [('grande:cloud', ['completion', 'tools']), ('nomic-embed-text:latest', ['embedding']),
+             ('sin-herramientas:4b', ['completion']), ('gemma4:12b', ['completion', 'tools'])]
+    _ollama(monkeypatch, {'/api/me': 401}, lista)
+    assert _estados() == [('ollama', 'listo', 'gemma4:12b')]  # los de la nube, no: nadie inició sesión
+    _ollama(monkeypatch, {'/api/me': 401}, lista[:3])
+    assert _estados() == [('ollama', 'sin_sesion', None)]
+    _ollama(monkeypatch, None, lista)
+    assert _estados() == [('ollama', 'listo', 'grande:cloud')]
+    _ollama(monkeypatch, None, [('anterior:7b', None)])  # un Ollama que no dice lo que sabe hacer cada uno
+    assert _estados() == [('ollama', 'listo', 'anterior:7b')]
+
+
+def test_lo_listo_va_antes_que_lo_que_pide_un_paso(sin_nada, monkeypatch, claude):
+    monkeypatch.setattr(llavero, 'disponible', lambda: True)
+    monkeypatch.setattr(primera_vez, 'ollama_instalado', lambda: True)
+    claude(CON_SESION)
+    llavero._almacen['openai'] = 'sk-prueba-123456'
+    assert [(i, e) for i, e, _ in _estados()] == [('openai', 'listo'), ('claude-code', 'listo'),
+                                                  ('ollama', 'cerrado'), ('chatgpt', 'conectar')]
+    _ollama(monkeypatch, {'/api/me': 401}, [('gemma4:12b', ['tools'])])
+    assert [i for i, _, _ in _estados()] == ['openai', 'claude-code', 'ollama', 'chatgpt']
+
+
+def test_un_gratis_no_se_ofrece_como_listo(sin_nada, sin_chatgpt):
+    # Con la clave de OpenRouter y sin modelo elegido: sus gratis pueden usar los datos para entrenar.
+    llavero._almacen['openrouter'] = 'sk-or-v1-de-pago'
+    configuracion.cambiar('openrouter', 'guardada', True)
+    configuracion.cambiar('openrouter', 'url', 'https://openrouter.ai/api/v1')
+    assert _estados() == []
+    configuracion.cambiar('openrouter', 'modelo', 'anthropic/claude-sonnet-5')
+    assert _estados() == [('openrouter', 'listo', 'openrouter/anthropic/claude-sonnet-5')]
+
+
+def test_la_primera_clave_deja_listo_el_primer_encargo(sin_nada, monkeypatch, capsys):
+    monkeypatch.setattr('sys.stdin', io.StringIO('sk-prueba-123456\n'))
+    assert terminal.main(['--save-key', 'openai']) == 0
+    assert 'Es tu proveedor por defecto' in capsys.readouterr().out
+    assert terminal.modelo_por_defecto() == 'openai/gpt-6-luna'
+    # La segunda, no: ya hay con qué trabajar.
+    monkeypatch.setattr('sys.stdin', io.StringIO('sk-ant-prueba-123456\n'))
+    assert terminal.main(['--save-key', 'anthropic']) == 0
+    assert 'por defecto' not in capsys.readouterr().out
+    assert configuracion.por_defecto() == 'openai'
+
+
+@pytest.mark.parametrize('nombres, elegido', [
+    (['gpt-6-sol', 'gpt-6-luna'], 'gpt-6-luna'), (['gpt-6-sol', 'gpt-6-terra'], 'gpt-6-sol'), ([], None)])
+def test_conectar_chatgpt_la_primera_vez_elige_su_modelo(sin_nada, monkeypatch, nombres, elegido):
+    monkeypatch.setattr(chatgpt, 'conectar', lambda **kw: {'proveedor': 'chatgpt', 'modelo': None})
+    monkeypatch.setattr(chatgpt.ChatGPT, 'modelos', lambda self: [
+        {'name': 'chatgpt/' + n, 'herramientas': True} for n in nombres])
+    assert conectar.conectar('chatgpt')['modelo'] is None
+    assert configuracion.leer() == {}
+    assert conectar.conectar('chatgpt', elegir=True)['modelo'] == (elegido and 'chatgpt/' + elegido)
+    assert configuracion.leer().get('por_defecto') == (elegido and 'chatgpt')
+
+
+def test_con_ollama_que_no_sirve_se_elige_solo_si_se_pide(sin_nada, monkeypatch, capsys):
+    import json
+    monkeypatch.setattr(conectar, 'obtener_clave', lambda **kw: 'sk-or-v1-guardada')
+    monkeypatch.setattr(primera_vez, 'ollama_instalado', lambda: True)  # cerrado: hay proveedor, pero no sirve
+    assert terminal.main(['--connect', 'openrouter', '--json']) == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])['modelo'] is None
+    # La app, que enseña el aviso de datos junto al botón, sí lo pide.
+    assert terminal.main(['--connect', 'openrouter', '--make-default', '--json']) == 0
+    assert json.loads(capsys.readouterr().out.splitlines()[-1])['modelo'] == \
+        'openrouter/nvidia/nemotron-3.5-super-vl:free'
 
 
 def _navegador_que_autoriza(codigo='codigo-1', estado=None, rutas=None):
@@ -293,6 +445,35 @@ def test_en_la_terminal_se_ofrece_conectar_y_se_sigue_con_el_gratis(sin_nada, mo
     assert 'OpenRouter conectado' in salida.getvalue() and 'sk-or' not in salida.getvalue()
 
 
+def test_en_la_terminal_se_ofrece_antes_lo_que_ya_esta_listo(sin_nada, monkeypatch, claude):
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+
+    claude(CON_SESION)
+    preguntas = []
+    respuestas = iter(['', '', 's'])
+    monkeypatch.setattr('builtins.input', lambda texto: preguntas.append(texto) or next(respuestas))
+    salida = io.StringIO()
+    # Enter es que no, y entonces se ofrece lo gratis.
+    assert terminal.bienvenida(None, entrada=Tty(), salida=salida) is None
+    assert 'Claude Code' in preguntas[0] and 'OpenRouter' in preguntas[1]
+    assert 'alfalfa --default-provider claude-code' in salida.getvalue()
+    assert terminal.bienvenida(None, entrada=Tty(), salida=salida) == 'claude-code/default'
+    assert terminal.modelo_por_defecto() == 'claude-code/default' and not primera_vez.sin_proveedor()
+    assert 'ana@example.com' not in salida.getvalue() + ''.join(preguntas)
+
+
+@pytest.mark.parametrize('opcion, paso', [
+    (('claude-code', 'sin_sesion'), 'claude auth login'), (('ollama', 'cerrado'), 'ábrelo'),
+    (('ollama', 'sin_sesion'), 'ollama signin'), (('chatgpt', 'conectar'), 'alfalfa --connect chatgpt')])
+def test_la_bienvenida_dice_el_paso_que_falta(opcion, paso):
+    datos = {'sin_proveedor': False, 'aviso': 'Gratis: x', 'proveedores': [], 'opciones': [
+        {'id': opcion[0], 'nombre': opcion[0], 'estado': opcion[1], 'modelo': None}]}
+    texto = primera_vez.texto(datos)
+    assert paso in texto and 'Falta elegir con qué modelo trabajar' in texto
+
+
 def test_con_modelo_explicito_no_hay_bienvenida(sin_nada, monkeypatch):
     llamadas = []
     monkeypatch.setattr(terminal, 'bienvenida', lambda *a, **k: llamadas.append(1))
@@ -310,3 +491,16 @@ def test_primera_vez_en_json_para_la_app(sin_nada, capsys):
     datos = json.loads(capsys.readouterr().out)
     assert datos['tipo'] == 'primera_vez' and datos['sin_proveedor']
     assert datos['proveedores'][0]['id'] == 'openrouter'
+    assert datos['modelo'] is None and isinstance(datos['opciones'], list)
+
+
+def test_primera_vez_con_proveedor_no_busca_opciones(sin_nada, monkeypatch, capsys):
+    import json
+    llavero._almacen['openai'] = 'sk-prueba-123456'
+    configuracion.cambiar(None, 'por_defecto', 'openai')
+    monkeypatch.setattr(primera_vez, 'opciones', lambda: pytest.fail('no hacen falta'))
+    assert terminal.main(['--first-run', '--json']) == 0
+    datos = json.loads(capsys.readouterr().out)
+    assert datos['modelo'] == 'openai/gpt-6-luna' and datos['opciones'] == [] and not datos['sin_proveedor']
+    assert terminal.main(['--first-run']) == 0
+    assert 'empiezan con openai/gpt-6-luna' in capsys.readouterr().out

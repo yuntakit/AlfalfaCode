@@ -112,27 +112,17 @@ struct ClaudeCodeSheet: View {
 
     private func openInTerminal(_ content: String) {
         guard !opening else { return }
-        let files = FileManager.default
-        let script = files.temporaryDirectory.appendingPathComponent("Claude Code \(UUID().uuidString).command")
-        do {
-            try Data(content.utf8).write(to: script, options: .withoutOverwriting)
-            try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
-        } catch {
-            try? files.removeItem(at: script)
-            errorMessage = "No se pudo preparar el comando para Terminal."
-            return
-        }
-
         errorMessage = nil
         opening = true
-        let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app")
-        NSWorkspace.shared.open([script], withApplicationAt: terminal, configuration: .init()) { _, error in
-            let failed = error != nil
-            if failed { try? files.removeItem(at: script) }
-            Task { @MainActor in
-                opening = false
-                if failed { errorMessage = "Terminal no pudo abrir la sesión de Claude Code." }
+        Task {
+            do {
+                try await TerminalScript.open(content, named: "Claude Code")
+            } catch TerminalScript.Failure.notWritten {
+                errorMessage = "No se pudo preparar el comando para Terminal."
+            } catch {
+                errorMessage = "Terminal no pudo abrir la sesión de Claude Code."
             }
+            opening = false
         }
     }
 }

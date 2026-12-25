@@ -6,7 +6,7 @@
     alfalfa --save-key openrouter        (o cualquier compatible con OpenAI del catálogo)
     alfalfa --delete-key openai
     alfalfa --catalog [--json]               estado del catálogo de models.dev y los gratis ahora
-    alfalfa --first-run [--json]            si falta proveedor y los gratis ahora con los que empezar
+    alfalfa --first-run [--json]            con qué se puede empezar ya y los gratis ahora
     alfalfa --connect openrouter [--json]    conecta OpenRouter en el navegador (OAuth), sin pegar la clave
     alfalfa --connect chatgpt               conecta el plan de ChatGPT para inferencia
     alfalfa --disconnect chatgpt            desconecta el plan de ChatGPT
@@ -148,14 +148,15 @@ def orden(args, entrada=None):
             from .. import primera_vez
             datos = primera_vez.ofertas()
             _salida({'tipo': 'primera_vez', **datos}, como_json,
-                    primera_vez.texto(datos) if datos['sin_proveedor'] else
-                    'Ya hay un proveedor configurado: ' + configuracion.por_defecto() + '.')
+                    'Las sesiones nuevas empiezan con ' + datos['modelo'] + '.' if datos['modelo'] else
+                    primera_vez.texto(datos))
             return 0
         if getattr(args, 'conectar', None):
-            # Desde la bienvenida (sin proveedor) se elige el gratis; con --key-only (la hoja de la
-            # clave de la app) o si ya había proveedor, sólo se guarda la clave.
+            # Desde la bienvenida (sin proveedor, o con --make-default si lo hay y no sirve) se elige también
+            # el modelo; con --key-only (la hoja de la clave de la app) o si ya había otro, sólo se conecta.
             from .. import primera_vez
-            elegir = not getattr(args, 'solo_clave', False) and primera_vez.sin_proveedor()
+            elegir = getattr(args, 'dejar_por_defecto', False) or (
+                not getattr(args, 'solo_clave', False) and primera_vez.sin_proveedor())
             hecho = conectar_ahora(args.conectar, como_json, elegir=elegir)
             _salida({'tipo': 'conectado', **hecho, **estado()}, como_json, _texto_conectado(hecho))
             return 0
@@ -178,12 +179,19 @@ def orden(args, entrada=None):
                 raise llavero.LlaveroNoDisponible(
                     'Aquí no hay Llavero de macOS: la clave de ' + proveedor + ' va en la variable de entorno '
                     + variable + ' (docs/USO.md, «Linux»).')
+            # Como el código de cortesía: la primera que se guarda es con la que se trabaja. Si no, el primer
+            # encargo se iba a Ollama y pedía instalarlo.
+            from .. import primera_vez
+            primera = proveedor != 'ollama' and primera_vez.sin_proveedor()
             llavero.guardar(proveedor, _leer_secreto(proveedor, entrada))
             if compatible:
                 configuracion.cambiar(proveedor, 'url', url)
                 configuracion.cambiar(proveedor, 'guardada', True)
+            if primera:
+                configuracion.cambiar(None, 'por_defecto', proveedor)
             _salida({'tipo': 'proveedores', **estado()}, como_json,
-                    'Clave de ' + proveedor + ' guardada y cifrada.')
+                    'Clave de ' + proveedor + ' guardada y cifrada.'
+                    + (' Es tu proveedor por defecto: las sesiones nuevas lo usan.' if primera else ''))
         elif getattr(args, 'desconectar', None):
             from .chatgpt import desconectar
             confirmada = desconectar()
@@ -258,6 +266,9 @@ def conectar_ahora(proveedor, como_json=False, **opciones):
 
 def _texto_conectado(hecho):
     if hecho.get('proveedor') == 'chatgpt':
+        if hecho.get('modelo'):
+            return ('Plan de ChatGPT conectado. Modelo por defecto: ' + hecho['modelo']
+                    + '. Prueba: alfalfa "tu encargo"')
         return ('Plan de ChatGPT conectado. Elige un modelo en el selector o usa '
                 '`alfalfa --models` y luego `--model chatgpt/<modelo>`.')
     texto = 'OpenRouter conectado; la clave quedó guardada y cifrada.'
@@ -356,7 +367,7 @@ def argumentos(grupo):
     grupo.add_argument('--catalog', '--catalogo', dest='catalogo', action='store_true',
                        help='Catálogo de models.dev: fecha, origen y modelos gratis ahora')
     grupo.add_argument('--first-run', '--primera-vez', dest='primera_vez', action='store_true',
-                       help='¿Falta configurar un proveedor? Y los modelos gratis ahora con los que empezar')
+                       help='Con qué se puede empezar ya en este equipo, y los modelos gratis ahora')
     grupo.add_argument('--connect', '--conectar', dest='conectar',
                        metavar='PROVIDER', choices=('openrouter', 'chatgpt'),
                        help='Conectar OpenRouter o un plan de ChatGPT mediante OAuth')

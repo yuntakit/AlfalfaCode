@@ -18,7 +18,7 @@ struct ModelSettings: View {
                         model.choose(name) { model.defaultModel = $0 }
                     }
                 } label: {
-                    Text(model.label(for: model.defaultModel))
+                    Text(model.hasNoModel ? model.modelLabel : model.label(for: model.defaultModel))
                 }
                 .fixedSize().accessibilityLabel("Modelo por defecto")
             }

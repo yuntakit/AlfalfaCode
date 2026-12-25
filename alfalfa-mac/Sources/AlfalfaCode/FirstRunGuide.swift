@@ -57,43 +57,20 @@ struct FirstRunGuide: View {
 
     private var providerStep: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Elige el modelo que hará el trabajo").font(.headline)
-            Text("Usa Ollama local, conecta tu plan de ChatGPT o guarda la clave de tu proveedor en Ajustes.")
-            if !availableModels.isEmpty {
-                Picker("Modelo para el ejemplo", selection: Binding(get: { selectedModel ?? "" },
-                                                                    set: { trialModel = $0 })) {
-                    ForEach(availableModels) { Text($0.label).tag($0.name) }
-                }
-            }
-            Button("Configurar proveedor…") { showProviders() }
-            if model.firstRun?.providers.contains(where: { $0.id == "openrouter" && $0.connects }) == true {
-                openRouterSetup
-            }
-        }
-    }
-
-    private var openRouterSetup: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Gratis ahora con OpenRouter").font(.subheadline.bold())
-            if let notice = model.firstRun?.notice {
-                Label(notice, systemImage: "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(Theme.warning)
-            }
-            if let connecting = model.connecting, connecting.provider == "openrouter" {
-                HStack {
-                    ProgressView().controlSize(.small)
-                    Text("Autoriza AlfalfaCode en el navegador.")
-                    if let url = connecting.url { Link("Volver a abrir", destination: url) }
-                    Button("Cancelar") { model.cancelConnect() }
-                }
+            Text("Elige quién hará el trabajo").font(.headline)
+            if model.needsModel {
+                StartOptions { showProviders() }
             } else {
-                Button("Conectar con OpenRouter…") { Task { await model.connect("openrouter") } }
-                    .disabled(model.connecting != nil)
-            }
-            if let error = model.providersError {
-                Text(error).font(.caption).foregroundStyle(Theme.danger)
+                Text("Usa Claude Code u Ollama si los tienes, conecta tu plan de ChatGPT o guarda la clave de tu "
+                     + "proveedor en Ajustes.")
                     .fixedSize(horizontal: false, vertical: true)
+                if !availableModels.isEmpty {
+                    Picker("Modelo para el ejemplo", selection: Binding(get: { selectedModel ?? "" },
+                                                                        set: { trialModel = $0 })) {
+                        ForEach(availableModels) { Text($0.label).tag($0.name) }
+                    }
+                }
+                Button("Configurar proveedor…") { showProviders() }
             }
         }
     }
@@ -108,6 +85,7 @@ struct FirstRunGuide: View {
             Text("El encargo se abre en solo lectura. El modelo elegido recibe el texto y los archivos que lea.")
                 .font(.caption)
                 .foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Button("Elegir carpeta…") {
                     if let chosen = model.pickFolder() { trialFolder = chosen }

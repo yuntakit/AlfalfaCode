@@ -12,13 +12,17 @@ struct NewTaskView: View {
     @AppStorage(Preferences.Key.browserFirstRunSeen) private var browserFirstRunSeen = false
     /// Al empezar con imágenes que el modelo no ve: cambiar de modelo o quitarlas.
     @State private var askingAboutImages = false
+    /// Al empezar sin un modelo que valga: la hoja para elegirlo y, si se eligió, seguir donde estaba.
+    @State private var choosingModel = false
+    @State private var startsAfterChoosing = false
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         ConversationWithPane {
             VStack(spacing: 0) {
                 GeometryReader { area in
-                    welcome(NewTaskMetrics(area: area.size, firstRun: model.firstRun != nil), height: area.size.height)
+                    welcome(NewTaskMetrics(area: area.size, firstRun: model.mustChooseModel),
+                            height: area.size.height)
                 }
                 if let error = model.loadError {
                     Text(error).font(.system(size: 12)).foregroundStyle(Theme.warning).padding(.bottom, 8)
@@ -35,12 +39,15 @@ struct NewTaskView: View {
             }
             DetailsPane {
                 SidePanel(folder: model.folder, snapshot: model.newSnapshot, ollama: model.newOllama, timeline: nil,
-                          providerID: model.modelIndex.provider(of: model.model),
+                          providerID: model.hasNoModel ? nil : model.modelIndex.provider(of: model.model),
                           providerName: model.currentProviderName)
             }
         }
         .sheet(isPresented: $brainstorming) {
             BrainstormSheet(model: model.model, effort: model.effort, start: model.startBrainstorm)
+        }
+        .sheet(isPresented: $choosingModel, onDismiss: continueAfterChoosing) {
+            StartSheet(openProviders: openProviders) { startsAfterChoosing = true }
         }
         .onChange(of: shouldShowBrowserFirstRun, initial: true) { _, show in
             if show { showingBrowserFirstRun = true }
@@ -50,9 +57,10 @@ struct NewTaskView: View {
         })
     }
 
+    /// Después del primer encargo: el navegador ya viene elegido, y antes sólo sería una pregunta más.
     private var shouldShowBrowserFirstRun: Bool {
-        model.firstRunGuideChecked && !browserFirstRunSeen && model.firstRun == nil && model.launcher != nil
-            && model.providers.contains(where: \.configured) && model.connecting == nil
+        model.firstRunGuideChecked && !browserFirstRunSeen && !model.needsModel && model.launcher != nil
+            && !model.summaries.isEmpty && model.providers.contains(where: \.configured) && model.connecting == nil
     }
 
     private var resumeList: some View {
@@ -97,6 +105,7 @@ struct NewTaskView: View {
                 }
                 Button(action: start) { SendCircle(ready: canStart) }
                     .buttonStyle(.plain).disabled(!canStart).accessibilityLabel("Empezar")
+                    .help(model.folder == nil ? "Elige la carpeta y empieza" : "Empezar")
             } options: {
                 options
             }
@@ -131,7 +140,7 @@ struct NewTaskView: View {
             ModeMenu(mode: model.mode, help: "Permisos o Lluvia de ideas",
                      brainstorm: { brainstorming = true },
                      canBrainstorm: model.folder != nil && model.launcher != nil
-                        && !model.model.isEmpty && model.firstRun == nil) { model.mode = $0 }
+                        && !model.model.isEmpty && !model.needsModel) { model.mode = $0 }
             Toggle(isOn: $model.readOnly) { Text("Solo lectura") }.toggleStyle(ReadOnlyToggleStyle())
         }
     }
@@ -139,9 +148,16 @@ struct NewTaskView: View {
     /// Con un modelo que se sabe que no ve imágenes no se adjuntan; si no se sabe, sí.
     private var allowsImages: Bool { model.allowsImages(model.model) }
 
-    /// Empezar; con imágenes que el modelo elegido no ve, antes se pregunta qué hacer.
+    /// Empezar. Lo que falte (la carpeta, el modelo) se pide aquí y se sigue: lo escrito no se pierde. Con imágenes
+    /// que el modelo elegido no ve, antes se pregunta qué hacer.
     private func start() {
         guard canStart else { return }
+        if model.folder == nil { model.chooseFolder() }
+        guard model.folder != nil else { return }
+        guard !model.mustChooseModel else {
+            choosingModel = true
+            return
+        }
         if model.draftImages.contains(where: Attachments.isImage), !allowsImages {
             askingAboutImages = true
             return
@@ -149,14 +165,11 @@ struct NewTaskView: View {
         model.startTask()
     }
 
-    private var canStart: Bool {
-        model.launcher != nil && model.folder != nil
-            && (model.draftHasText || !model.draftImages.isEmpty)
-    }
+    private var canStart: Bool { model.launcher != nil && (model.draftHasText || !model.draftImages.isEmpty) }
 
     /// Las mismas carpetas de las tarjetas, a mano también cuando se está escribiendo.
     private var folderMenu: some View {
-        let name = model.folder.map(FolderCard.name) ?? "Sin carpeta"
+        let name = model.folder.map(FolderCard.name) ?? "Elige una carpeta"
         return Menu {
             ForEach(model.folderChoices, id: \.self) { path in
                 Button { model.select(folder: path) } label: {
@@ -180,15 +193,17 @@ struct NewTaskView: View {
     private var modelMenu: some View {
         Menu {
             ModelMenuItems(app: model, groups: model.modelGroups, selected: model.model) { name in
-                model.choose(name) { model.model = $0 }
+                // El primero que se elige queda también para los siguientes.
+                let isFirst = model.needsModel
+                model.choose(name) { if isFirst { model.begin(with: $0) } else { model.model = $0 } }
             }
             Divider()
             Button("Proveedores…") { openProviders() }
         } label: {
-            TrayLabel(text: model.label(for: model.model), filled: true)
+            TrayLabel(text: model.modelLabel, filled: true)
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Modelo")
-        .accessibilityValue(model.label(for: model.model))
+        .accessibilityValue(model.modelLabel)
     }
 
     private var effortMenu: some View {
@@ -241,9 +256,7 @@ extension NewTaskView {
                 .font(metrics.questionFont.weight(.semibold)).accessibilityAddTraits(.isHeader)
             Text("Elige un espacio de trabajo, describe la tarea y yo me encargo del resto.")
                 .foregroundStyle(Theme.secondary)
-            if let firstRun = model.firstRun {
-                FirstRunCard(firstRun: firstRun, openProviders: openProviders).padding(.top, 12)
-            }
+            if model.mustChooseModel { FirstRunCard(openProviders: openProviders).padding(.top, 12) }
         }
         .multilineTextAlignment(.center)
         .padding(.bottom, metrics.compact ? 18 : 28)
@@ -260,7 +273,8 @@ extension NewTaskView {
             }
             Button { model.chooseFolder() } label: {
                 HStack(spacing: 7) {
-                    Text("Abrir otra carpeta").font(.body.weight(.medium))
+                    Text(model.folderChoices.isEmpty ? "Elegir carpeta" : "Abrir otra carpeta")
+                        .font(.body.weight(.medium))
                     Image(systemName: "chevron.down").font(.system(size: 9.5, weight: .semibold))
                 }
                 .foregroundStyle(Theme.alfalfaLight)
@@ -286,7 +300,7 @@ extension NewTaskView {
             NewTaskButton(title: "Cola de encargos", metrics: metrics) { planningQueue = true } icon: {
                 Image(systemName: "list.number").font(.system(size: 14))
             }
-                .disabled(model.folder == nil || model.launcher == nil || model.firstRun != nil)
+                .disabled(model.folder == nil || model.launcher == nil || model.needsModel)
                 .sheet(isPresented: $planningQueue) {
                     TaskQueueEditor(folder: model.folder ?? "") { tasks, mode, parallelism in
                         model.startQueue(tasks: tasks, mode: mode, parallelism: parallelism)
@@ -294,6 +308,12 @@ extension NewTaskView {
                 }
         }
         .padding(.bottom, 12)
+    }
+
+    private func continueAfterChoosing() {
+        guard startsAfterChoosing else { return }
+        startsAfterChoosing = false
+        start()
     }
 
     /// «Proveedores…» abre la misma parte de la ventana de Ajustes.

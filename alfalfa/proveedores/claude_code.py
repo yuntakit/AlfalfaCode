@@ -6,8 +6,10 @@ modifica el programa ni lee, guarda o reenvía sus credenciales: el inicio de se
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 from . import ErrorDeProveedor, Proveedor
@@ -15,6 +17,7 @@ from . import ErrorDeProveedor, Proveedor
 ID = 'claude-code'
 PREFIJO = ID + '/'
 NOMBRE = 'Claude Code'
+ESPERA_ESTADO = 5
 # Los alias de la CLI: siguen al modelo más nuevo de cada familia. `default` deja elegir a Claude Code.
 MODELOS = {'default': 'Predeterminado', 'fable': 'Fable', 'opus': 'Opus', 'sonnet': 'Sonnet', 'haiku': 'Haiku'}
 ESFUERZOS = ('low', 'medium', 'high', 'xhigh', 'max')
@@ -55,6 +58,18 @@ class ClaudeCode(Proveedor):
 
     def configurado(self):
         return ejecutable() is not None
+
+    def con_sesion(self):
+        """¿Hay una sesión iniciada en la CLI? None si no se pudo saber. Se lo pregunta a `claude auth status` y
+        sólo mira `loggedIn`: la cuenta y la organización que trae ni se guardan ni se enseñan."""
+        from ..claude_code.proceso import entorno
+        try:
+            dicho = subprocess.run([str(ejecutable()), 'auth', 'status'], cwd=Path.home(), env=entorno(),
+                                   stdin=subprocess.DEVNULL, capture_output=True, timeout=ESPERA_ESTADO)
+            dentro = json.loads(dicho.stdout).get('loggedIn')
+        except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+            return None
+        return dentro if isinstance(dentro, bool) else None
 
     def cliente(self, timeout, tarea=None, al_cambiar_cuota=None):
         raise SoloSesiones('Claude Code lleva sesiones enteras; no sirve para una consulta suelta ni '

@@ -260,26 +260,39 @@ def modelo_por_defecto():
     return MODELO_POR_DEFECTO
 
 
+def _acepta(pregunta):
+    """Enter es que no: hay que decir que sí."""
+    try:
+        return input(pregunta + ' [s/N] ').strip().lower() in ('s', 'si', 'sí', 'y', 'yes')
+    except EOFError:
+        return False
+
+
 def bienvenida(args, entrada=None, salida=None):
-    """Sin ningún proveedor configurado: los gratis ahora y, en una terminal, conectar OpenRouter
-    con un clic. Devuelve el modelo con el que seguir, o None si el usuario no conectó nada."""
+    """Sin ningún proveedor configurado: lo que ya está listo en el equipo, los gratis ahora y, en una terminal,
+    empezar con uno o conectar OpenRouter con un clic. Devuelve el modelo con el que seguir, o None si el usuario
+    no eligió nada."""
     from . import primera_vez
+    from .proveedores import configuracion
     entrada = entrada or sys.stdin
     salida = salida or sys.stderr
     datos = primera_vez.ofertas()
     print(primera_vez.texto(datos), file=salida)
+    lista = next((o for o in datos['opciones'] if o['estado'] == primera_vez.LISTO), None)
     conectable = next((f for f in datos['proveedores'] if f['conectar']), None)
-    if not conectable or not entrada.isatty():
+    if not (lista or conectable) or not entrada.isatty():
         return None
     print('', file=salida)
+    if lista and _acepta(f'¿Empezar con {lista["nombre"]}, que ya está listo en este equipo? Usa tu cuenta.'):
+        configuracion.cambiar(None, 'por_defecto', lista['id'])
+        print('✓ Las sesiones nuevas empiezan con ' + lista['modelo'] + '.', file=salida)
+        return lista['modelo']
+    if not conectable:
+        return None
     from . import catalogo
     gratis = (conectable.get('recomendado') or conectable['nombre']).split('/', 1)[-1]
-    try:
-        respuesta = input(f'¿Conectar {conectable["nombre"]} en el navegador y usar su modelo gratis {gratis}? '
-                          f'{catalogo.AVISO_GRATIS}. [s/N] ')
-    except EOFError:
-        return None
-    if respuesta.strip().lower() not in ('s', 'si', 'sí', 'y', 'yes'):
+    if not _acepta(f'¿Conectar {conectable["nombre"]} en el navegador y usar su modelo gratis {gratis}? '
+                   f'{catalogo.AVISO_GRATIS}.'):
         return None
     from .proveedores.orden import _texto_conectado, conectar_ahora
     hecho = conectar_ahora(conectable['id'], elegir=True)
@@ -1957,6 +1970,9 @@ def parser_de_la_orden():
                          help='Pasar todas las sesiones guardadas al formato ligero y decir cuánto se libera')
     parser.add_argument('--key-only', '--solo-clave', dest='solo_clave', action='store_true',
                         help='Con --connect: guardar sólo la clave, sin cambiar el proveedor ni el modelo por defecto')
+    parser.add_argument('--make-default', '--dejar-por-defecto', dest='dejar_por_defecto', action='store_true',
+                        help='Con --connect: empezar con él las sesiones nuevas, con su modelo recomendado (en '
+                             'OpenRouter, uno gratis: puede usar tus datos para entrenar)')
     parser.add_argument('--discard-irrelevant', '--descartar-no-relevantes', dest='descartar_no_relevantes',
                         action='store_true',
                         help='Con --slim-sessions: borrar las resoluciones sin relación, no guardarlas aparte')

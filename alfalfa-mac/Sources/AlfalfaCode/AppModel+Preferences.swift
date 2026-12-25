@@ -128,7 +128,7 @@ extension AppModel {
 
     /// El proveedor del modelo elegido, como lo pone el pie de la barra lateral.
     var currentProviderName: String {
-        providerName(modelIndex.provider(of: model))
+        hasNoModel ? "Sin modelo elegido" : providerName(modelIndex.provider(of: model))
     }
 
     // MARK: - Métodos públicos

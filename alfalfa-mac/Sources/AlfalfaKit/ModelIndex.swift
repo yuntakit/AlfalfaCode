@@ -30,6 +30,9 @@ public struct ModelIndex: Sendable {
         positions[listed(name)].map { models[$0] }
     }
 
+    /// Se puede usar ya: está en la lista y a su proveedor no le falta la clave.
+    public func isReady(_ name: String) -> Bool { info(for: name).map { $0.missingKey == nil } ?? false }
+
     /// Como `ModelProvider.id(of:in:)`: el proveedor de la lista o, si el modelo no está, el del prefijo.
     public func provider(of name: String) -> String {
         info(for: name)?.provider ?? ModelProvider.id(of: listed(name))

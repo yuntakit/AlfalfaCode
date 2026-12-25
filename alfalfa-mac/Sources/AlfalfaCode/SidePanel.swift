@@ -10,8 +10,8 @@ struct SidePanel: View {
     let snapshot: GitSnapshot?
     let ollama: Bool?
     let timeline: Timeline?
-    /// El proveedor del modelo de la sesión («ollama», «openai»…) y su nombre para mostrar.
-    var providerID = "ollama"
+    /// El proveedor del modelo («ollama», «openai»…), o nil si aún no hay modelo, y su nombre para mostrar.
+    var providerID: String? = "ollama"
     var providerName = "Ollama"
     var canCompact = false
     var onCompact: (() -> Void)?
@@ -425,7 +425,7 @@ struct SidePanel: View {
                     Image(systemName: "circle.fill").font(.system(size: 9))
                         .foregroundStyle(ollama == true ? Theme.done : (ollama == false ? Theme.danger : Theme.muted))
                 }
-            } else {
+            } else if providerID != nil {
                 // Con OpenAI, Anthropic u otro proveedor en la nube, el estado de Ollama no importa.
                 Label {
                     HStack(spacing: 6) {

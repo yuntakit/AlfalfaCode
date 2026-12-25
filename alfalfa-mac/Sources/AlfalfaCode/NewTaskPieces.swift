@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Las medidas de «Nuevo encargo». En una ventana baja, y la primera vez para que la tarjeta «Empieza gratis» se vea
+/// Las medidas de «Nuevo encargo». En una ventana baja, y la primera vez para que la tarjeta «¿Quién lo hace?» se vea
 /// entera, se recogen los dibujos y los huecos; la letra apenas cambia.
 struct NewTaskMetrics {
 

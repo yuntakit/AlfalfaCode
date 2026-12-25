@@ -79,6 +79,7 @@ de las opciones siguen siendo los de siempre (`--permission-mode ediciones`, `--
 | `--import` | `--importar` |
 | `--slim-sessions` | `--aligerar-sesiones` |
 | `--key-only` | `--solo-clave` |
+| `--make-default` | `--dejar-por-defecto` |
 | `--discard-irrelevant` | `--descartar-no-relevantes` |
 | `--fork-only` | `--solo-bifurcar` |
 | `--image-provider` | `--proveedor-imagen` |
@@ -444,6 +445,7 @@ alfalfa --quota --json
 alfalfa --first-run --json
 alfalfa --connect openrouter --json
 alfalfa --connect openrouter --key-only --json
+alfalfa --connect chatgpt --make-default --json
 ```
 
 ```jsonl
@@ -451,19 +453,32 @@ alfalfa --connect openrouter --key-only --json
 {"version":2,"tipo":"activado","servicio":"alfalfa","nombre":"Ana","caduca":null,"modelos":["gpt-6-luna"],"cuotas":[]}
 ```
 
-La primera vez, sin ningún proveedor (ni claves, ni proveedor elegido, ni Ollama en el
-Mac), `--first-run` da los gratis con los que empezar. `--connect openrouter` hace
-el OAuth de OpenRouter en el navegador:
+`--save-key` deja por defecto el proveedor de la primera clave que se guarda (menos la de
+Ollama); si ya había uno, no lo cambia.
+
+`--first-run` dice con qué se puede empezar en este equipo:
+
+- `modelo`: el de una sesión nueva sin `--model`, si se puede usar ya. Es `null` si antes hay
+  que elegir uno: no hay ningún proveedor, Ollama está cerrado, o el modelo es de su nube y
+  nadie ha iniciado sesión.
+- `opciones`, sólo con `modelo` nulo: lo que la persona ya tiene, primero lo que está listo.
+  `estado` es `listo` (y `modelo`, con cuál empezar), `cerrado` (Ollama, instalado sin abrir),
+  `sin_sesion` (Claude Code u Ollama, sin cuenta) o `conectar` (el plan de ChatGPT).
+- `proveedores`: los gratis con los que empezar, con su `aviso` de datos.
+- `sin_proveedor`: no hay ni claves, ni proveedor elegido, ni Ollama en el equipo.
+
+`--connect openrouter` hace el OAuth de OpenRouter en el navegador:
 
 1. Emite `conectando` con la URL que abrió, por si el navegador no se abre.
 2. Al autorizar, guarda la clave cifrada, sin emitirla.
-3. Sólo si no había ningún proveedor (la bienvenida), deja OpenRouter por defecto con
-   su gratis recomendado. Si ya había uno, o con `--key-only` (la hoja de la clave
+3. Si no había ningún proveedor (la bienvenida), o con `--make-default`, deja OpenRouter por
+   defecto con su gratis recomendado. Si ya había uno, o con `--key-only` (la hoja de la clave
    de la app), no cambia ni el proveedor ni el modelo por defecto, y `modelo` va `null`.
+   `--connect chatgpt` sigue la misma regla, con el modelo recomendado de tu plan.
 4. Emite `conectado`, con los mismos campos que `proveedores`.
 
 ```jsonl
-{"version":2,"tipo":"primera_vez","sin_proveedor":true,"aviso":"Gratis: puede usar tus datos para entrenar","proveedores":[{"id":"openrouter","nombre":"OpenRouter","conectar":true,"donde":"https://openrouter.ai/settings/keys","variable":"OPENROUTER_API_KEY","recomendado":"openrouter/nvidia/nemotron-3.5-super-vl:free","modelos":[{"name":"openrouter/nvidia/nemotron-3.5-super-vl:free","nombre":"Nemotron 3.5 Super VL (free)","ventana":1000000,"vision":true}]}]}
+{"version":2,"tipo":"primera_vez","sin_proveedor":true,"modelo":null,"opciones":[{"id":"claude-code","nombre":"Claude Code","estado":"listo","modelo":"claude-code/default"},{"id":"chatgpt","nombre":"Plan de ChatGPT","estado":"conectar","modelo":null}],"aviso":"Gratis: puede usar tus datos para entrenar","proveedores":[{"id":"openrouter","nombre":"OpenRouter","conectar":true,"donde":"https://openrouter.ai/settings/keys","variable":"OPENROUTER_API_KEY","recomendado":"openrouter/nvidia/nemotron-3.5-super-vl:free","modelos":[{"name":"openrouter/nvidia/nemotron-3.5-super-vl:free","nombre":"Nemotron 3.5 Super VL (free)","ventana":1000000,"vision":true}]}]}
 {"version":2,"tipo":"conectando","proveedor":"openrouter","url":"https://openrouter.ai/auth?callback_url=http%3A%2F%2Flocalhost%3A51423%2Falfalfa%2Fopenrouter&…"}
 {"version":2,"tipo":"conectado","proveedor":"openrouter","modelo":"openrouter/nvidia/nemotron-3.5-super-vl:free","por_defecto":"openrouter","proveedores":[…]}
 ```

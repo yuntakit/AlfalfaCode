@@ -113,4 +113,30 @@ final class FailureTests: XCTestCase {
         XCTAssertFalse(FailureReason.isAboutAccess("Ollama: no respondió a tiempo (timed out); espera y reintenta."))
         XCTAssertFalse(FailureReason.isAboutAccess(""))
     }
+
+    func testEachFailureOffersWhatFixesIt() {
+        let closed = "Ollama: fallo de conexión; revisa la red o el servicio de Ollama y reintenta. Detalle del "
+            + "proveedor: All connection attempts failed"
+        let noSession = "Claude Code no tiene una sesión iniciada o ha caducado. Ejecuta `claude auth login`"
+        XCTAssertEqual(FailureReason.fix(for: closed), .openOllama)
+        XCTAssertEqual(FailureReason.fix(for: "Ollama HTTP 401: falta de acceso; inicia sesión en Ollama por…"),
+                       .signInToOllama)
+        XCTAssertEqual(FailureReason.fix(for: noSession), .signInToClaudeCode)
+        XCTAssertEqual(FailureReason.fix(for: rejected), .openProviders)
+        XCTAssertEqual(FailureReason.fix(for: "Plan de ChatGPT HTTP 401: Conecta tu plan con `alfalfa --connect "
+                                         + "chatgpt` o desde Ajustes ▸ Proveedores."), .openProviders)
+        XCTAssertNil(FailureReason.fix(for: "OpenAI: fallo de conexión; revisa la red y reintenta."))
+        XCTAssertNil(FailureReason.fix(for: ""))
+    }
+
+    func testRetryingComesFirstOnlyWhenItCanHelp() {
+        XCTAssertTrue(FailureReason.isDefinitive("modelo inexistente en OpenAI; elige otro modelo; no se reintenta."))
+        XCTAssertTrue(FailureReason.isDefinitive(rejected))
+        XCTAssertTrue(FailureReason.isDefinitive("No se encontró Claude Code (`claude`). Instálalo y vuelve."))
+        XCTAssertTrue(FailureReason.isDefinitive("El plan de ChatGPT no tiene cuota disponible para esta petición."))
+        XCTAssertFalse(FailureReason.isDefinitive("saturación o cuota llena; espera y reintenta más tarde."))
+        XCTAssertFalse(FailureReason.isDefinitive("fallo de conexión; revisa la red o el servicio de Ollama."),
+                       "con un Ollama de otro equipo, puede haber sido la red")
+        XCTAssertFalse(FailureReason.isDefinitive("causa desconocida; no se reintenta automáticamente ni se asume una"))
+    }
 }

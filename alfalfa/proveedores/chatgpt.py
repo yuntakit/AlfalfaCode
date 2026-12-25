@@ -424,6 +424,14 @@ class ChatGPT(Proveedor):
         return {'id': ID, 'nombre': NOMBRE, 'configurado': configurado,
                 'aviso': datos.get('email') if configurado else None}
 
+    def recomendado(self):
+        """El modelo del plan con el que se empieza al conectarlo, o None si no se pudo leer su lista."""
+        try:
+            nombres = [f['name'].split('/', 1)[1] for f in self.modelos() if f['herramientas']]
+        except (ErrorDeProveedor, ErrorAlConectar):
+            return None
+        return openai.MODELO_POR_DEFECTO if openai.MODELO_POR_DEFECTO in nombres else next(iter(nombres), None)
+
     def _tramo(self, modelo, ventana):
         """`barato_hasta` y `tarifa_larga`, como los demás: hasta dónde llega el modo Ahorro."""
         tramo = self.tarifa(modelo)

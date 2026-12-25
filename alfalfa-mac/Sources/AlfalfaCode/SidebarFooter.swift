@@ -37,7 +37,7 @@ struct SidebarFooter: View {
 
     private var accountMenu: some View {
         Menu {
-            Text("\(model.label(for: model.model)) · \(model.currentProviderName)")
+            Text(model.hasNoModel ? model.currentProviderName : "\(model.modelLabel) · \(model.currentProviderName)")
             Button { open(.general) } label: { Label("Ajustes", systemImage: "gearshape") }
                 .keyboardShortcut(",", modifiers: .command)
             Button { open(.proveedores) } label: { Label("Proveedores", systemImage: "server.rack") }

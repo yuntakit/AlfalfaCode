@@ -152,7 +152,8 @@ struct AlfalfaApp: App {
               SettingsSection.requestedAtLaunch() == nil else { return }
         // La bienvenida de navegación no debe competir con la guía del primer arranque.
         browserFirstRunSeen = true
-        showFirstRunGuide()
+        // Sin modelo, lo primero ya se pide en Nuevo encargo: la guía lo repetía en otra ventana, encima.
+        if model.needsModel { firstRunGuideSeen = true } else { showFirstRunGuide() }
     }
 
     private func showFirstRunGuide() {

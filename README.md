@@ -77,18 +77,20 @@ con bubblewrap; los pasos, el perfil de AppArmor y las claves están en
 
 1. Instala y abre la app, o en la terminal:
    `alfalfa "corrige la prueba que falla"`.
-2. Si no hay claves ni proveedor, no hay error de conexión: se ofrecen los modelos de
-   **Gratis ahora**, con su aviso de datos.
+2. Si aún no hay con qué hacerlo, no hay error de conexión: se ofrece lo que ya tienes
+   (Claude Code, Ollama o tu plan de ChatGPT) y los modelos de **Gratis ahora**, con su
+   aviso de datos. En la app, el encargo sale en cuanto eliges.
 3. Para empezar gratis, conecta OpenRouter con un clic, sin pegar ninguna clave:
 
    ```bash
    alfalfa --connect openrouter
    ```
 
-   En la app, el botón «Empieza gratis» está en Nuevo encargo. Abre OpenRouter en el
+   En la app está en «¿Quién lo hace?», en Nuevo encargo. Abre OpenRouter en el
    navegador, donde autorizas AlfalfaCode, y la clave queda guardada y cifrada.
 4. Con tu clave de un proveedor de pago: `alfalfa --save-key openai`
-   (o `anthropic`). El modelo se elige con `alfalfa --model …` o en el selector.
+   (o `anthropic`); la primera que guardas queda por defecto. El modelo se elige con
+   `alfalfa --model …` o en el selector.
 
 Todo lo dicho, paso a paso, está en la [primera vez, sin claves](docs/guia/primera-vez.md).
 Las sesiones, reglas, complementos y hooks del usuario viven en `$ALFALFA_HOME`

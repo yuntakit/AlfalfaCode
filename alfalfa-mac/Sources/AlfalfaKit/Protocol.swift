@@ -715,16 +715,33 @@ public struct ProviderStatus: Equatable, Identifiable, Sendable {
     }
 }
 
-/// La primera vez sin proveedor (`alfalfa --primera-vez --json`): los gratis ahora para empezar.
+/// Con qué se puede empezar (`alfalfa --primera-vez --json`): lo que ya hay en este Mac y los gratis ahora.
 public struct FirstRun: Equatable, Sendable {
-    /// Ningún proveedor configurado: ni claves, ni proveedor elegido, ni Ollama en este Mac.
+    /// Hay que elegir modelo: el de una sesión nueva no se puede usar.
     public var needed: Bool
+    /// El modelo de una sesión nueva, si se puede usar ya.
+    public var model: String?
+    public var options: [StartOption]
     /// «Gratis: puede usar tus datos para entrenar».
     public var notice: String
     public var providers: [FirstRunProvider]
 
-    public init(needed: Bool, notice: String, providers: [FirstRunProvider]) {
+    /// El que se conecta en el navegador sin pegar una clave y tiene un modelo gratis con el que empezar.
+    public var freeInOneClick: FirstRunProvider? { providers.first { $0.connects && $0.recommended != nil } }
+
+    /// El aviso de datos para donde ya se dice que es gratis: «Puede usar tus datos para entrenar».
+    public var dataNotice: String {
+        guard let text = notice.split(separator: ":", maxSplits: 1).last?.trimmingCharacters(in: .whitespaces) else {
+            return notice
+        }
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    public init(needed: Bool, model: String? = nil, options: [StartOption] = [], notice: String,
+                providers: [FirstRunProvider]) {
         self.needed = needed
+        self.model = model
+        self.options = options
         self.notice = notice
         self.providers = providers
     }
@@ -742,6 +759,14 @@ public struct FirstRunProvider: Equatable, Identifiable, Sendable {
     public var recommended: String?
     public var models: [String]
     public var labels: [String]
+
+    /// El nombre visible del modelo recomendado, sin el «(free)» del catálogo: ya se dice que es gratis.
+    public var recommendedLabel: String? {
+        guard let recommended, let index = models.firstIndex(of: recommended), labels.indices.contains(index) else {
+            return nil
+        }
+        return labels[index].replacingOccurrences(of: " (free)", with: "")
+    }
 
     public init(id: String, name: String, connects: Bool, keyPage: String? = nil, recommended: String? = nil,
                 models: [String] = [], labels: [String] = []) {
@@ -1019,8 +1044,12 @@ public enum AlfalfaMessage: Equatable, Sendable {
                               model: text(object["modelo"]))
         case "primera_vez":
             let rows = object["proveedores"] as? [[String: Any]] ?? []
+            let model = text(object["modelo"])
             return .firstRun(FirstRun(
-                needed: bool(object["sin_proveedor"]) ?? false,
+                // Un motor anterior sólo dice si no hay ningún proveedor.
+                needed: object.keys.contains("modelo") ? model == nil : bool(object["sin_proveedor"]) ?? false,
+                model: model,
+                options: (object["opciones"] as? [[String: Any]] ?? []).compactMap(StartOption.init),
                 notice: text(object["aviso"]) ?? "Gratis: puede usar tus datos para entrenar",
                 providers: rows.compactMap { row in
                     guard let id = text(row["id"]) else { return nil }

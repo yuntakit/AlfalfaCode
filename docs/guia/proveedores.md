@@ -20,6 +20,7 @@ alfalfa --default-provider openai
 ```
 
 Las claves se guardan cifradas (ver [Dónde se guardan las claves](#dónde-se-guardan-las-claves)).
+La primera que guardas deja a su proveedor por defecto; las siguientes no lo cambian.
 También valen las variables estándar `OLLAMA_API_KEY`, `OPENAI_API_KEY` y
 `ANTHROPIC_API_KEY`, y
 `ALFALFA_OLLAMA_URL` (por defecto `http://127.0.0.1:11434`). Lo que no es
@@ -102,7 +103,7 @@ y autoriza en tu navegador que AlfalfaCode use tu plan. Luego elige uno de los
 modelos disponibles para tu cuenta en el selector. Desde la terminal:
 
 ```bash
-alfalfa --connect chatgpt
+alfalfa --connect chatgpt                 # con --make-default, para las sesiones nuevas
 alfalfa --models
 alfalfa --model chatgpt/<modelo> "tu encargo"
 alfalfa --disconnect chatgpt

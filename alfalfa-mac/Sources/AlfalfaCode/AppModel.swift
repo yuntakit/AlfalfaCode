@@ -94,8 +94,12 @@ final class AppModel: ObservableObject {
     @Published var pendingImports: PendingImports?
     /// La hoja «Revisar y autorizar…» abierta desde la barra lateral o el menú.
     @Published var importReview: ImportReviewRequest?
-    /// Sin ningún proveedor configurado: los gratis con los que empezar (`--primera-vez`).
+    /// Con qué se puede empezar, según el motor (`--primera-vez`).
     @Published var firstRun: FirstRun?
+    /// Ya se sabe qué modelos hay y si falta elegir uno.
+    @Published var startChecked = false
+    /// Esperando a que la app de Ollama se abra y conteste.
+    @Published var openingOllama = false
     @Published var firstRunGuideChecked = false
     @Published var imageSettingsRequest: UUID?
     /// Esperando a que el usuario autorice en el navegador (`--conectar`).
@@ -243,10 +247,9 @@ final class AppModel: ObservableObject {
     func reload() async {
         guard launcher != nil else { return }
         async let sessions: Void = loadSessionsAndFolder()
-        async let models: Void = loadModels()
+        async let start: Void = loadStart()
         async let providers: Void = loadProvidersAndQuota()
-        async let firstRun: Void = loadFirstRun()
-        _ = await (sessions, models, providers, firstRun)
+        _ = await (sessions, start, providers)
         // Sin esperar: si falta la librería de búsqueda web, se instala mientras la app sigue.
         Task { await ensureWebSearch() }
     }
@@ -292,7 +295,7 @@ final class AppModel: ObservableObject {
         await refreshNewPanel()
     }
 
-    private func loadModels() async {
+    func loadModels() async {
         guard let launcher else { return }
         do {
             let messages = try await AlfalfaProcess.query(launcher: launcher, arguments: ["--modelos", "--json"], directory: home)
@@ -301,7 +304,7 @@ final class AppModel: ObservableObject {
             modelsError = nil
         } catch {
             models = []
-            modelsError = "No se pudo consultar Ollama para listar modelos."
+            modelsError = "No se pudo leer la lista de modelos: \(error.localizedDescription)"
         }
         showLoadError()
     }
@@ -528,6 +531,8 @@ final class AppModel: ObservableObject {
     var modelChoices: [String] {
         // Los modelos de embeddings no conversan: no se ofrecen para un chat.
         var names = models.map(\.name).filter { !$0.lowercased().contains("embed") }
+        // El de siempre y el elegido salen aunque la lista no los traiga, salvo si ya se sabe que no se pueden usar.
+        guard !needsModel else { return names }
         if !names.contains(Presentation.defaultModel) { names.insert(Presentation.defaultModel, at: 0) }
         if !names.contains(modelIndex.listed(model)) { names.insert(model, at: 0) }
         return names

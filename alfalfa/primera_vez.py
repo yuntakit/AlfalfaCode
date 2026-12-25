@@ -1,14 +1,21 @@
-"""La primera vez, sin ningún proveedor: los modelos «Gratis ahora» y cómo empezar sin pegar claves.
+"""La primera vez: con qué puede trabajar ya la persona, y los modelos «Gratis ahora» para empezar sin pegar claves.
 
 Sin proveedor quiere decir: ninguna clave ni código en el Llavero o en las variables
 estándar, ningún proveedor por defecto elegido en `proveedores.json` y ningún Ollama
 instalado ni respondiendo en este Mac. Entonces, en vez de un error de conexión con Ollama, la
-terminal y la app ofrecen los modelos gratis del catálogo con su aviso de datos.
+terminal y la app ofrecen lo que ya hay en el equipo (Claude Code), el plan de ChatGPT y los modelos
+gratis del catálogo con su aviso de datos.
 OpenRouter se conecta con un clic (OAuth en el navegador, `proveedores/conectar.py`);
 los demás proveedores gratis dicen dónde se saca su clave.
 
+Puede haber proveedor y aun así no poder empezar: Ollama está instalado pero cerrado, o el modelo por
+defecto es de su nube y nadie inició sesión. Eso lo dice `modelo`, que entonces es None.
+
     sin_proveedor() -> bool
-    ofertas() -> {'sin_proveedor', 'aviso', 'proveedores': [{id, nombre, conectar, donde, modelos, recomendado}]}
+    modelo_para_empezar() -> el modelo de una sesión nueva si se puede usar ya, o None si hay que elegir uno
+    opciones() -> [{id, nombre, estado, modelo}] con lo que ya está listo primero
+    ofertas() -> {'sin_proveedor', 'modelo', 'opciones', 'aviso',
+                  'proveedores': [{id, nombre, conectar, donde, modelos, recomendado}]}
     recomendado(proveedor) -> id del modelo gratis que se elige al conectar, o None
 """
 from __future__ import annotations
@@ -27,6 +34,10 @@ PREFERIDOS = {
 # Enrutadores y modelos sin nombre público: no se eligen solos.
 _NO_ELEGIR = ('openrouter/', 'stealth/')
 ESPERA_OLLAMA = 1.5
+# Lo que Ollama contesta cuando un modelo no se puede usar: sin permiso, no existe o se retiró.
+_NO_SE_PUEDE = (401, 403, 404, 410)
+# Los estados de una opción, en el orden en que se ofrecen.
+LISTO, CERRADO, SIN_SESION, CONECTAR = ESTADOS = ('listo', 'cerrado', 'sin_sesion', 'conectar')
 # Cuántos proveedores gratis enseña la bienvenida de la terminal (hay decenas).
 EN_LA_TERMINAL = 4
 
@@ -90,6 +101,109 @@ def sin_proveedor(get=None):
     return not _algo_guardado()
 
 
+def _pregunta_a_ollama(ollama, ruta, datos):
+    """El código con que contesta Ollama, o None si no se pudo saber."""
+    import httpx
+    try:
+        return httpx.post(ollama.url() + ruta, json=datos, headers=ollama.cabeceras(), timeout=ESPERA_OLLAMA,
+                          trust_env=False).status_code
+    except Exception:
+        return None
+
+
+def _usa_su_nube(ollama):
+    """¿Puede usar los modelos de Ollama Cloud? El de este equipo los tiene en su lista aunque nadie haya
+    iniciado sesión, y entonces fallan al primer mensaje."""
+    return ollama.alcance() != 'local' or _pregunta_a_ollama(ollama, '/api/me', {}) not in (401, 403)
+
+
+def _ollama_puede(modelo):
+    """¿Se puede usar ya ese modelo de Ollama? False sólo si Ollama está cerrado o lo dice él. Una red lenta o
+    caída no es motivo para pedir otro."""
+    from .proveedores.ollama import Ollama
+    if not ollama_responde():
+        return False
+    ollama = Ollama()
+    if _pregunta_a_ollama(ollama, '/api/show', {'model': modelo}) in _NO_SE_PUEDE:
+        return False
+    return not modelo.endswith('cloud') or _usa_su_nube(ollama)
+
+
+def modelo_para_empezar():
+    """El modelo de una sesión nueva sin `--model` si se puede usar ya; None si antes hay que elegir uno."""
+    if os.environ.get('ALFALFA_FORZAR_PRIMERA_VEZ') == '1':
+        return None
+    from .proveedores import separar
+    from .terminal import SinProveedorPorDefecto, modelo_por_defecto
+    try:
+        modelo = modelo_por_defecto()
+    except SinProveedorPorDefecto:
+        return None
+    ident, nombre = separar(modelo)
+    # Los demás ya comprobaron su clave o su programa: si fallan, lo explica su proveedor.
+    return modelo if ident != 'ollama' or _ollama_puede(nombre) else None
+
+
+def _de_ollama(ollama):
+    """(estado, modelo) de Ollama, o None si en este equipo no hay nada que ofrecer de él."""
+    from .terminal import MODELO_POR_DEFECTO
+    if not ollama_responde():
+        return (CERRADO, None) if ollama_instalado() else None
+    nube = _usa_su_nube(ollama)
+    sirven = [fila['name'] for fila in ollama.modelos()
+              if 'tools' in (fila.get('capabilities') or ('tools',)) and 'embed' not in fila['nombre'].lower()
+              and (nube or not fila['nombre'].endswith('cloud'))]
+    if not sirven:
+        return None if nube else (SIN_SESION, None)
+    return LISTO, MODELO_POR_DEFECTO if MODELO_POR_DEFECTO in sirven else sirven[0]
+
+
+def _de_claude_code(claude):
+    if not claude.configurado():
+        return None
+    return (SIN_SESION, None) if claude.con_sesion() is False else (LISTO, claude.id + '/' + claude.modelo_por_defecto)
+
+
+def _de_chatgpt(chatgpt):
+    from .proveedores import configuracion, llavero
+    try:
+        conectado = chatgpt.configurado()
+    except Exception:
+        conectado = False  # lo guardado no se puede leer: se conecta otra vez
+    if not conectado:
+        return (CONECTAR, None) if llavero.disponible() else None
+    modelo = configuracion.de(chatgpt.id).get('modelo') or chatgpt.recomendado()
+    return (LISTO, chatgpt.id + '/' + modelo) if modelo else None
+
+
+def _con_su_clave(proveedor):
+    from .proveedores import configuracion
+    if not proveedor.configurado():
+        return None
+    modelo = configuracion.de(proveedor.id).get('modelo') or getattr(proveedor, 'modelo_por_defecto', None)
+    return (LISTO, proveedor.id + '/' + modelo) if modelo else None
+
+
+def opciones():
+    """Con qué puede trabajar esta persona sin buscar una clave: lo que ya está listo y, después, lo que sólo pide
+    un paso (abrir Ollama, iniciar sesión en Claude Code o en Ollama, conectar su plan de ChatGPT).
+
+    `modelo` es con el que se empieza, o None hasta dar ese paso. Un modelo gratis nunca sale aquí por su cuenta:
+    puede usar los datos para entrenar, y eso lo enseñan las ofertas."""
+    from . import proveedores
+    propias = {'ollama': _de_ollama, 'claude-code': _de_claude_code, 'chatgpt': _de_chatgpt}
+    filas = []
+    for proveedor in proveedores.disponibles():
+        try:
+            hallado = propias.get(proveedor.id, _con_su_clave)(proveedor)
+        except Exception:
+            continue
+        if hallado:
+            filas.append({'id': proveedor.id, 'nombre': proveedor.nombre, 'estado': hallado[0], 'modelo': hallado[1]})
+    # Ollama, el último de los listos: su modelo local puede quedarse corto para programar.
+    return sorted(filas, key=lambda f: (ESTADOS.index(f['estado']), f['id'] == 'ollama'))
+
+
 def _elegible(ficha):
     return not ficha['id'].startswith(_NO_ELEGIR)
 
@@ -111,7 +225,8 @@ def recomendado(proveedor, gratis=None):
 
 
 def ofertas(get=None):
-    """Lo que se enseña la primera vez: los gratis por proveedor, OpenRouter primero."""
+    """Lo que se enseña la primera vez: con qué puede empezar ya la persona y los gratis por proveedor,
+    OpenRouter primero."""
     from . import catalogo
     from .proveedores.compatible import Compatible
     from .proveedores.conectar import CONECTABLES
@@ -135,12 +250,29 @@ def ofertas(get=None):
                          'ventana': f.get('ventana'), 'vision': f.get('vision')} for f in fichas],
         })
     filas.sort(key=lambda f: (not f['conectar'], -len(f['modelos']), f['nombre'].lower()))
-    return {'sin_proveedor': sin_proveedor(get), 'aviso': catalogo.AVISO_GRATIS, 'proveedores': filas}
+    modelo = modelo_para_empezar()
+    return {'sin_proveedor': sin_proveedor(get), 'modelo': modelo, 'opciones': [] if modelo else opciones(),
+            'aviso': catalogo.AVISO_GRATIS, 'proveedores': filas}
+
+
+def _paso(opcion):
+    """Una opción en la terminal: qué hay que escribir para empezar con ella."""
+    ident, estado = opcion['id'], opcion['estado']
+    if estado == LISTO:
+        return f'  {opcion["nombre"]}: alfalfa --default-provider {ident}'
+    if estado == CONECTAR:
+        return f'  {opcion["nombre"]}: alfalfa --connect {ident}  (se abre el navegador)'
+    if ident == 'claude-code':
+        return '  Claude Code, sin sesión iniciada: claude auth login'
+    return '  Ollama, ' + ('cerrado: ábrelo' if estado == CERRADO else 'sin sesión iniciada: ollama signin')
 
 
 def texto(datos):
     """La bienvenida de la terminal."""
-    lineas = ['AlfalfaCode · No hay ningún proveedor configurado todavía.', '']
+    lineas = ['AlfalfaCode · ' + ('No hay ningún proveedor configurado todavía.' if datos['sin_proveedor']
+                                  else 'Falta elegir con qué modelo trabajar.'), '']
+    if datos['opciones']:
+        lineas += ['Con tu cuenta o lo que ya tienes:', *map(_paso, datos['opciones']), '']
     if datos['proveedores']:
         lineas.append('Gratis ahora (' + datos['aviso'].lower().replace('gratis: ', '') + '):')
         for fila in datos['proveedores'][:EN_LA_TERMINAL]:
