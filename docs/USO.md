@@ -83,6 +83,7 @@ de las opciones siguen siendo los de siempre (`--permission-mode ediciones`, `--
 | `--fork-only` | `--solo-bifurcar` |
 | `--image-provider` | `--proveedor-imagen` |
 | `--codex-image-settings` | `--ajustes-imagen-codex` |
+| `--openai-image-model` | `--modelo-imagen-openai` |
 | `--image-approval` | `--permiso-imagen` |
 | `--providers` | `--proveedores` |
 | `--save-key` | `--guardar-clave` |
@@ -553,8 +554,13 @@ inversa, Antigravity usa `delegate_alfalfa` por MCP con el modelo elegido al con
 La herramienta `generate_image` usa el proveedor elegido en Ajustes o mediante
 `alfalfa --image-provider codex|openai|none`. Con `--codex-image-settings MODELO ESFUERZO`
 se eligen los ajustes del encargo de imagen. Usa `-` para heredar el valor de Codex.
+Ese modelo prepara el pedido; el que dibuja la imagen lo decide OpenAI.
 La consulta JSON devuelve `modelo_codex_imagen` y `esfuerzo_codex_imagen` cuando se configuran.
 En el mapa de PACAI corresponden a `image_codex_model` y `image_codex_effort`.
+Con la API de OpenAI, `--openai-image-model MODELO` elige el que dibuja y `-` vuelve al de por defecto. La consulta
+JSON devuelve `modelo_openai_imagen` cuando se elige uno y, siempre, `modelos_openai_imagen`: los que conoce
+AlfalfaCode, con el de por defecto el primero. En PACAI son `image_openai_model` e `image_openai_models`.
+[Modelos y costes](guia/imagenes.md#el-modelo-de-la-api-de-openai).
 Antes de cada imagen se pide permiso. `alfalfa --image-approval nunca` lo quita y `siempre` lo devuelve; la consulta
 JSON trae entonces `aprobacion_imagen` (`image_approval` en PACAI).
 [Cuándo se pide permiso](guia/imagenes.md#cuándo-se-pide-permiso).

@@ -47,6 +47,7 @@ CAMPOS = {
     'vista_enriquecida': 'rich_view',
     'lluvia_limite': 'brainstorm_limit', 'lluvia_participantes': 'brainstorm_participants',
     'modelo_codex_imagen': 'image_codex_model', 'esfuerzo_codex_imagen': 'image_codex_effort',
+    'modelo_openai_imagen': 'image_openai_model', 'modelos_openai_imagen': 'image_openai_models',
     'aprobacion_imagen': 'image_approval',
     # sesiones/espacio.py (--session-sizes y --free-sessions)
     'movidas': 'moved', 'saltadas': 'skipped_sessions', 'liberado': 'freed', 'totales': 'totals',

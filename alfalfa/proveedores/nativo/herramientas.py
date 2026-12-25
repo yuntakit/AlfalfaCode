@@ -425,7 +425,7 @@ TOOLS = [
            'provider configured in settings and handles the user approval. Returns the PNG path and dimensions. '
            'Show the saved image using Markdown. Do not retry failures or attempt another provider.',
            {'prompt': STRING, 'path': {**STRING, 'description': 'New relative PNG path in an existing directory.'},
-            'size': {**STRING, 'enum': list(imagenes.PRECIOS)},
+            'size': {**STRING, 'enum': list(imagenes.TAMANOS)},
             'quality': {**STRING, 'enum': list(imagenes.CALIDADES)}}, ['prompt', 'path'],
            example={'prompt': 'A watercolor red fox in a snowy forest', 'path': 'fox.png', 'quality': 'medium'}),
     schema('delegate_antigravity', 'Ask Antigravity for a second opinion on a self-contained coding task. '

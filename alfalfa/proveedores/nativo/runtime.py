@@ -2991,9 +2991,11 @@ class NativeRuntime:
                            'No agregues alternativas, preguntas ni una explicación adicional. '
                            'No intentes generarla por otra vía.')
             else:
-                image_service = 'ChatGPT mediante Codex' if self.image_provider == 'codex' else 'API de OpenAI'
+                image_service, other = (('ChatGPT mediante Codex', 'otro servicio')
+                                        if self.image_provider == 'codex' else
+                                        ('API de OpenAI', 'otro servicio u otro modelo de imagen'))
                 system += ('\nLa herramienta generate_image está configurada para ' + image_service
-                           + '. Si el usuario pide usar otro servicio, indícale que puede cambiarlo en Ajustes '
+                           + '. Si el usuario pide usar ' + other + ', indícale que puede cambiarlo en Ajustes '
                              'sin iniciar la generación.')
         uncertain_operations = [row for row in self.state.get('handoff_uncertain_operations', [])
                                 if isinstance(row, dict) and row.get('status') == 'uncertain']

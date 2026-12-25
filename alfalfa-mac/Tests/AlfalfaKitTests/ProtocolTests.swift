@@ -24,6 +24,24 @@ final class ProtocolTests: XCTestCase {
         }
     }
 
+    /// La lista la da el motor; sin ella es uno de antes, que no deja elegir el modelo, y no sale el selector.
+    func testDecodesTheOpenAIImageModel() {
+        func openAI(_ fields: String) -> OpenAIImageModels? {
+            let line = #"{"version":2,"tipo":"proveedor_imagen","proveedor":"openai""# + fields + "}"
+            guard case let .imageProvider(_, _, _, _, _, openAI)? = AlfalfaMessage.decode(line: line) else {
+                return nil
+            }
+            return openAI
+        }
+        let list = #","modelos_openai_imagen":["gpt-image-2.6-flare","gpt-image-2.6-sunburst"]"#
+        let known = ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]
+        XCTAssertEqual(openAI(list), OpenAIImageModels(known: known))
+        XCTAssertEqual(openAI(list + #","modelo_openai_imagen":"gpt-image-3""#),
+                       OpenAIImageModels(known: known, chosen: "gpt-image-3"))
+        XCTAssertNil(openAI(""))
+        XCTAssertNil(openAI(#","modelos_openai_imagen":[]"#))
+    }
+
     func testDecodesEveryOutputType() throws {
         let lines = try fixtureLines("salidas")
         let decoded = lines.map(AlfalfaMessage.decode(line:))

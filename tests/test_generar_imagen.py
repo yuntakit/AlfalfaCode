@@ -29,7 +29,20 @@ def tools(tmp_path, monkeypatch):
 
 def respuesta(status=200):
     return httpx.Response(status, json={'data': [{'b64_json': base64.b64encode(PNG).decode()}],
-                                        'usage': {'input_tokens': 20, 'output_tokens': 100, 'total_tokens': 120}})
+                                        'usage': {'input_tokens': 20, 'output_tokens': 1500, 'total_tokens': 1520}})
+
+
+def responder(monkeypatch, atender):
+    """Cambia la API de OpenAI por `atender`, sin red, y devuelve las peticiones que le llegan."""
+    peticiones = []
+
+    def guardar(request):
+        peticiones.append(request)
+        return atender(request)
+
+    cliente = httpx.AsyncClient(transport=httpx.MockTransport(guardar))
+    monkeypatch.setattr(imagenes.httpx, 'AsyncClient', lambda **kwargs: cliente)
+    return peticiones
 
 
 @pytest.mark.asyncio
@@ -41,7 +54,7 @@ async def test_generacion_aprueba_cada_envio_y_reporta_costo(tools, monkeypatch)
         assert aprobaciones.await_count == len(peticiones) + 1
         assert str(request.url) == imagenes.URL
         assert request.headers['authorization'] == 'Bearer clave-ficticia'
-        assert json.loads(request.content) == {'model': 'gpt-image-1.5', 'prompt': ARGS['prompt'], 'n': 1,
+        assert json.loads(request.content) == {'model': 'gpt-image-2.6-flare', 'prompt': ARGS['prompt'], 'n': 1,
                                                'output_format': 'png', 'size': '1024x1024', 'quality': 'medium'}
         peticiones.append(request)
         return respuesta()
@@ -51,11 +64,13 @@ async def test_generacion_aprueba_cada_envio_y_reporta_costo(tools, monkeypatch)
     informe = await tools.call('generate_image', ARGS)
     assert (tools.root / ARGS['path']).read_bytes() == PNG
     assert informe['width'] == informe['height'] == 1
-    assert informe['estimated_cost']['estimated_total'] == '0.034100'
-    assert informe['usage']['total_tokens'] == 120
+    # Con los tokens que dice la respuesta (1500 de imagen y 20 de texto), no con los estimados de antes.
+    assert informe['estimated_cost']['estimated_total'] == '0.045100'
+    assert informe['usage']['total_tokens'] == 1520 and informe['model'] == 'gpt-image-2.6-flare'
     assert tools.runtime.state['changes'][0]['after'] == informe['sha256']
     permiso = aprobaciones.await_args.args[0]
-    assert 'USD 0.034' in permiso['purpose'] and permiso['argv'][-1] == ARGS['prompt']
+    assert 'gpt-image-2.6-flare. Salida: USD 0.043 estimados (1449 tokens' in permiso['purpose']
+    assert 'No es el cargo final' in permiso['purpose'] and permiso['argv'][-1] == ARGS['prompt']
     assert 'prefijo' not in permiso and permiso['para_sesion'] is True
     monkeypatch.setattr(imagenes, 'solicitar', AsyncMock(return_value=respuesta().json()))
     await tools.call('generate_image', dict(ARGS, path='otro.png'))
@@ -108,18 +123,91 @@ async def test_sesiones_restringidas(tools, cambio):
 
 @pytest.mark.asyncio
 async def test_fallo_de_red_no_se_reintenta(tools, monkeypatch):
-    peticiones = []
-
     def atender(request):
-        peticiones.append(request)
         raise httpx.ReadTimeout('timeout simulado', request=request)
 
-    cliente = httpx.AsyncClient(transport=httpx.MockTransport(atender))
-    monkeypatch.setattr(imagenes.httpx, 'AsyncClient', lambda **kwargs: cliente)
+    peticiones = responder(monkeypatch, atender)
     with pytest.raises(ValueError, match='pudo cobrarla; no se reintentó'):
         await tools.call('generate_image', ARGS)
     assert len(peticiones) == 1
     assert not (tools.root / ARGS['path']).exists()
+
+
+@pytest.mark.parametrize('modelo,size,quality,aviso', [
+    # La tabla de https://developers.openai.com/api/docs/guides/image-generation#calculating-costs
+    ('gpt-image-2.6-flare', '1024x1024', 'low', 'USD 0.025 estimados (824 tokens'),
+    ('gpt-image-2.6-sunburst', '1536x1024', 'medium', 'USD 0.034 estimados (1132 tokens'),
+    ('gpt-image-2.6-sunburst', '1024x1024', 'high', 'USD 0.053 estimados (1756 tokens'),
+    ('gpt-image-2.5-flare', '1024x1024', 'medium', 'USD 0.013 estimados (439 tokens'),
+    ('gpt-image-2.5-sunburst', '1024x1536', 'low', 'USD 0.005 estimados (158 tokens'),
+    ('gpt-image-2.5-sunburst-2026-09-08', '1024x1536', 'high', 'USD 0.041 estimados (1372 tokens')])
+async def test_el_modelo_elegido_se_pide_y_se_estima_con_sus_tokens(tools, monkeypatch, modelo, size, quality, aviso):
+    imagenes.configurar(openai=modelo)
+    peticiones = responder(monkeypatch, lambda request: respuesta())
+    informe = await tools.call('generate_image', dict(ARGS, size=size, quality=quality))
+    permiso = tools.runtime.approve.interior.await_args.args[0]
+    assert aviso in permiso['purpose'] and modelo in permiso['purpose'] and permiso['argv'][2] == modelo
+    assert [json.loads(p.content)['model'] for p in peticiones] == [informe['model']] == [modelo]
+
+
+async def test_sin_los_tokens_de_la_respuesta_vale_lo_estimado(tools, monkeypatch):
+    sin_uso = {'data': respuesta().json()['data']}
+    responder(monkeypatch, lambda request: httpx.Response(200, json=sin_uso))
+    informe = await tools.call('generate_image', ARGS)
+    coste = informe['estimated_cost']
+    assert coste['estimated_output'] == '0.04347' and coste['estimated_total'] is None and informe['usage'] == {}
+
+
+async def test_de_un_modelo_que_no_conoce_no_se_inventa_el_precio(tools, monkeypatch):
+    imagenes.configurar(openai='gpt-image-3')
+    peticiones = responder(monkeypatch, lambda request: respuesta())
+    informe = await tools.call('generate_image', ARGS)
+    proposito = tools.runtime.approve.interior.await_args.args[0]['purpose']
+    assert 'gpt-image-3' in proposito and 'no sabe cuánto gasta' in proposito and imagenes.TARIFAS in proposito
+    assert 'USD' not in proposito
+    assert json.loads(peticiones[0].content)['model'] == 'gpt-image-3'
+    assert informe['usage']['output_tokens'] == 1500
+    assert [informe['estimated_cost'][c] for c in ('estimated_output', 'estimated_text_input', 'estimated_total')] \
+        == [None] * 3
+
+
+@pytest.mark.parametrize('estado,cuerpo', [
+    (404, {'error': {'message': 'The model `gpt-image-1.5` has been deprecated', 'code': 'model_not_found'}}),
+    (404, 'sin JSON'),
+    (403, {'error': {'message': 'Project `proj_ficticio` does not have access', 'code': 'model_not_found'}}),
+    (400, {'error': {'message': "Invalid value: 'gpt-image-1.5'.", 'param': 'model', 'code': 'invalid_value'}})])
+async def test_un_modelo_retirado_dice_donde_cambiarlo(tools, monkeypatch, estado, cuerpo):
+    imagenes.configurar(openai='gpt-image-1.5')
+    peticiones = responder(monkeypatch, lambda request: httpx.Response(estado, json=cuerpo))
+    with pytest.raises(ValueError) as fallo:
+        await tools.call('generate_image', ARGS)
+    texto = str(fallo.value)
+    assert f'HTTP {estado}' in texto and '«gpt-image-1.5» no existe, está retirado o tu clave no puede usarlo' in texto
+    assert 'como gpt-image-2.6-flare' in texto and 'Ajustes ▸ Proveedores' in texto and '--openai-image-model' in texto
+    assert 'proj_' not in texto                                # lo que contesta OpenAI no se repite
+    assert len(peticiones) == 1 and not (tools.root / ARGS['path']).exists()
+
+
+async def test_si_falla_el_de_por_defecto_propone_otro(tools, monkeypatch):
+    responder(monkeypatch, lambda request: httpx.Response(404))
+    with pytest.raises(ValueError, match='«gpt-image-2.6-flare» no existe.*como gpt-image-2.6-sunburst'):
+        await tools.call('generate_image', ARGS)
+
+
+@pytest.mark.parametrize('estado,cuerpo,mensaje', [
+    (400, {'error': {'type': 'image_generation_user_error', 'code': 'moderation_blocked'}}, 'moderada'),
+    (400, {'error': {'param': 'size', 'code': 'invalid_value'}}, 'no admitida'),
+    (400, {'error': {'param': 'model', 'relleno': 'x' * imagenes.MAX_FALLO}}, 'no admitida'),
+    (400, ['no es un objeto'], 'no admitida'), (400, {'error': 'sólo texto'}, 'no admitida'),
+    (401, {'error': {'code': 'invalid_api_key'}}, 'clave inválida'),
+    (403, {'error': {'message': 'Your organization must be verified', 'param': 'model'}}, 'verificación de la org'),
+    (429, {'error': {'code': 'credit_balance_exhausted'}}, 'límite de uso o cuota'),
+    (500, {}, 'el cargo no se pudo confirmar')])
+async def test_los_demas_fallos_no_culpan_al_modelo(tools, monkeypatch, estado, cuerpo, mensaje):
+    responder(monkeypatch, lambda request: httpx.Response(estado, json=cuerpo))
+    with pytest.raises(ValueError, match=mensaje) as fallo:
+        await tools.call('generate_image', ARGS)
+    assert 'el modelo de imágenes' not in str(fallo.value)
 
 
 @pytest.mark.asyncio
@@ -261,6 +349,33 @@ def test_los_ajustes_de_imagen_se_guardan_y_se_borran_sin_cambiar_otros():
     assert configuracion.leer() == existente
 
 
+def test_el_modelo_de_la_api_se_guarda_y_se_quita_sin_cambiar_otros():
+    from alfalfa.proveedores import configuracion
+
+    existente = {'por_defecto': 'ollama', 'proveedor_imagen': 'none', 'modelo_codex_imagen': 'gpt-6.2-sol'}
+    configuracion.escribir(existente)
+    assert 'modelo_openai_imagen' not in imagenes.configurar()
+    assert imagenes.configurar(openai='gpt-image-2.6-sunburst')['modelo_openai_imagen'] == 'gpt-image-2.6-sunburst'
+    configurado = dict(existente, modelo_openai_imagen='gpt-image-2.6-sunburst')
+    assert configuracion.leer() == configurado
+    for malo in ('', 'con espacios', '../fuera', 'x' * 200):
+        with pytest.raises(ValueError, match='identificador de modelo de imágenes'):
+            imagenes.configurar(openai=malo)
+    assert configuracion.leer() == configurado
+    imagenes.configurar(openai='-')
+    assert configuracion.leer() == existente
+
+
+@pytest.mark.parametrize('guardado', [None, '', 'con espacios', 7, ['gpt-image-2.6-sunburst']])
+async def test_un_modelo_guardado_que_no_se_entiende_es_el_de_por_defecto(tools, monkeypatch, guardado):
+    from alfalfa.proveedores import configuracion
+
+    configuracion.escribir({'modelo_openai_imagen': guardado})
+    assert 'modelo_openai_imagen' not in imagenes.configurar()
+    responder(monkeypatch, lambda request: respuesta())
+    assert (await tools.call('generate_image', ARGS))['model'] == 'gpt-image-2.6-flare'
+
+
 async def test_sin_proveedor_no_pide_permiso_ni_escribe(tools):
     tools.runtime.image_provider = 'none'
     with pytest.raises(ValueError, match='herramienta para generar imágenes'):
@@ -290,7 +405,8 @@ async def test_sin_pedir_permiso_se_genera_y_se_cuenta_lo_que_cuesta(tools, envi
     tools.runtime.approve.interior.assert_not_awaited()
     assert envios.await_count == 1 and (tools.root / ARGS['path']).read_bytes() == PNG
     aviso, = tools.runtime.manager.avisos
-    assert 'sin preguntar' in aviso and 'Ajustes' in aviso and ARGS['path'] in aviso and 'USD 0.034' in aviso
+    assert 'sin preguntar' in aviso and 'Ajustes' in aviso and ARGS['path'] in aviso
+    assert 'gpt-image-2.6-flare' in aviso and 'USD 0.043' in aviso
 
 
 @pytest.mark.parametrize('modo,externo,pregunta', [
@@ -350,6 +466,22 @@ async def test_permitir_en_esta_sesion_vale_para_ese_servicio_y_se_puede_quitar(
     assert aprobar.await_count == 4
 
 
+@pytest.mark.parametrize('proveedor,otro', [('openai', 'otro servicio u otro modelo de imagen'),
+                                            ('codex', 'otro servicio')])
+def test_el_agente_sabe_que_el_modelo_de_la_api_se_cambia_en_ajustes(tmp_path, monkeypatch, proveedor, otro):
+    from alfalfa.terminal import TerminalManager
+
+    monkeypatch.chdir(tmp_path)
+    m = TerminalManager('Dibuja un zorro.', home=tmp_path / 'hogar')
+    try:
+        rt = m.runtime()
+        rt.image_provider = proveedor
+        texto = rt.system_instructions(m.task['model'])
+        assert f'pide usar {otro}, indícale que puede cambiarlo en Ajustes' in texto
+    finally:
+        m.close()
+
+
 def _orden(capsys, *argumentos):
     from alfalfa.proveedores import orden
     from alfalfa.terminal import parser_de_la_orden
@@ -378,3 +510,17 @@ def test_la_orden_quita_y_devuelve_el_permiso_pero_no_desde_una_sesion(monkeypat
     assert configuracion.leer() == {'por_defecto': 'ollama', 'proveedor_imagen': 'none'}
     with pytest.raises(ValueError, match='siempre o nunca'):
         imagenes.configurar(permiso='a veces')
+
+
+def test_la_orden_elige_el_modelo_de_la_api_y_dice_cuales_conoce(capsys):
+    conocidos = ['gpt-image-2.6-flare', 'gpt-image-2.6-sunburst', 'gpt-image-2.5-flare', 'gpt-image-2.5-sunburst']
+    codigo, datos = _orden(capsys, '--image-provider')
+    assert codigo == 0 and 'modelo_openai_imagen' not in datos and datos['modelos_openai_imagen'] == conocidos
+    codigo, datos = _orden(capsys, '--openai-image-model', 'gpt-image-2.5-flare')
+    assert codigo == 0 and datos['tipo'] == 'proveedor_imagen'
+    assert datos['modelo_openai_imagen'] == 'gpt-image-2.5-flare' and datos['modelos_openai_imagen'] == conocidos
+    # También uno que AlfalfaCode no conoce: así se sigue cuando OpenAI retire estos.
+    assert _orden(capsys, '--modelo-imagen-openai', 'gpt-image-3')[1]['modelo_openai_imagen'] == 'gpt-image-3'
+    codigo, datos = _orden(capsys, '--openai-image-model', 'no vale')
+    assert codigo == 1 and datos['tipo'] == 'error' and 'identificador de modelo de imágenes' in datos['texto']
+    assert 'modelo_openai_imagen' not in _orden(capsys, '--openai-image-model', '-')[1]

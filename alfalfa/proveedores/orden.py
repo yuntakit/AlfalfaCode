@@ -11,6 +11,7 @@
     alfalfa --connect chatgpt               conecta el plan de ChatGPT para inferencia
     alfalfa --disconnect chatgpt            desconecta el plan de ChatGPT
     alfalfa --default-provider openai
+    alfalfa --openai-image-model MODELO     con qué modelo genera imágenes la API de OpenAI («-»: el de por defecto)
     alfalfa --image-approval nunca          genera imágenes sin pedir permiso («siempre» vuelve a pedirlo)
     alfalfa --set-url alfalfa https://…     (o «-» para quitarla)
     alfalfa --activate-code                  lee el código CUY-…@servicio por la entrada y lo ata a este equipo
@@ -70,17 +71,24 @@ def orden(args, entrada=None):
     try:
         preferencia_imagen = getattr(args, 'proveedor_imagen', None)
         ajustes_imagen_codex = getattr(args, 'ajustes_imagen_codex', None)
+        modelo_imagen_openai = getattr(args, 'modelo_imagen_openai', None)
         permiso_imagen = getattr(args, 'permiso_imagen', None)
-        if preferencia_imagen is not None or ajustes_imagen_codex is not None or permiso_imagen is not None:
+        if any(valor is not None for valor in (preferencia_imagen, ajustes_imagen_codex, modelo_imagen_openai,
+                                               permiso_imagen)):
             from ..importadas.orden import EN_SESION
             from .nativo import imagenes
             if permiso_imagen == imagenes.NUNCA and os.environ.get(EN_SESION):
                 raise ValueError('Dentro de una sesión de AlfalfaCode no se quita el permiso de las imágenes: un '
                                  'agente no se da permisos. Hazlo tú en Ajustes ▸ Proveedores o en tu terminal.')
-            datos = imagenes.configurar(preferencia_imagen or None, codex=ajustes_imagen_codex, permiso=permiso_imagen)
-            _salida({'tipo': 'proveedor_imagen', **datos}, como_json,
+            datos = imagenes.configurar(preferencia_imagen or None, codex=ajustes_imagen_codex,
+                                        openai=modelo_imagen_openai, permiso=permiso_imagen)
+            # Los que conoce el motor, con el de por defecto el primero, para quien pinta un selector.
+            _salida({'tipo': 'proveedor_imagen', **datos, 'modelos_openai_imagen': list(imagenes.MODELOS)}, como_json,
                     'Proveedor de imágenes disponible: ' + datos['proveedor']
-                    + '\nModelo de Codex para imágenes: ' + datos.get(imagenes.MODELO_CODEX, 'predeterminado')
+                    + '\nModelo de la API de OpenAI para imágenes: '
+                    + datos.get(imagenes.MODELO_OPENAI, imagenes.MODELO + ' (predeterminado)')
+                    + '\nModelo de Codex que prepara el pedido de la imagen: '
+                    + datos.get(imagenes.MODELO_CODEX, 'predeterminado')
                     + '\nEsfuerzo de Codex para imágenes: ' + datos.get(imagenes.ESFUERZO_CODEX, 'predeterminado')
                     + '\nPedir permiso antes de generar una imagen: ' + imagenes.aprobacion(datos))
             return 0
@@ -319,12 +327,17 @@ def _diagnostico():
 
 
 def argumentos(grupo):
+    from .nativo.imagenes import MODELOS as MODELOS_DE_IMAGEN
     grupo.add_argument('--image-provider', '--proveedor-imagen', dest='proveedor_imagen',
                        nargs='?', const='', choices=('', 'codex', 'openai', 'none'),
                        help='Consultar o elegir el proveedor de generación de imágenes')
     grupo.add_argument('--codex-image-settings', '--ajustes-imagen-codex', dest='ajustes_imagen_codex',
                        nargs=2, metavar=('MODEL', 'EFFORT'),
-                       help='Modelo y esfuerzo de Codex sólo para generar imágenes («-» usa la configuración de Codex)')
+                       help='Modelo y esfuerzo con los que Codex prepara el pedido de una imagen; el modelo que la '
+                            'dibuja lo decide OpenAI («-» usa la configuración de Codex)')
+    grupo.add_argument('--openai-image-model', '--modelo-imagen-openai', dest='modelo_imagen_openai', metavar='MODEL',
+                       help='Modelo con el que la API de OpenAI genera imágenes: ' + ', '.join(MODELOS_DE_IMAGEN)
+                            + ' u otro («-» vuelve al primero)')
     grupo.add_argument('--image-approval', '--permiso-imagen', dest='permiso_imagen', choices=('siempre', 'nunca'),
                        help='Pedir permiso antes de generar cada imagen: siempre (por defecto) o nunca. Con «nunca» '
                             'se sigue preguntando en modo Manual y si el agente leyó contenido externo')
@@ -370,6 +383,7 @@ def argumentos(grupo):
 def pedida(args):
     return bool(getattr(args, 'proveedor_imagen', None) is not None or args.proveedores
                 or getattr(args, 'ajustes_imagen_codex', None) is not None
+                or getattr(args, 'modelo_imagen_openai', None) is not None
                 or getattr(args, 'permiso_imagen', None) is not None
                 or getattr(args, 'catalogo', False) or getattr(args, 'primera_vez', False)
                 or getattr(args, 'conectar', None) or getattr(args, 'desconectar', None)

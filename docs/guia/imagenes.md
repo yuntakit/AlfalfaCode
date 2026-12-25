@@ -50,8 +50,11 @@ detecta que has iniciado sesión con ChatGPT. Si no hay una sesión de ChatGPT
 disponible, se desactiva la herramienta. La elección también se puede hacer con
 `alfalfa --image-provider codex|openai|none`.
 
-Al elegir **ChatGPT mediante Codex**, puedes guardar un **Modelo de Codex** y un
-**Esfuerzo de razonamiento** para preparar el prompt y llamar al generador.
+Al elegir **ChatGPT mediante Codex**, puedes guardar el **Modelo que prepara el
+pedido** y un **Esfuerzo de razonamiento**: son los del modelo de Codex que prepara el
+prompt y llama al generador. **No es el modelo que dibuja la imagen**: ése lo decide
+OpenAI ([`gpt-image-2`](https://learn.chatgpt.com/docs/image-generation), en diciembre
+de 2026) y no se puede elegir.
 Deja el modelo vacío o selecciona **Predeterminado de Codex** en esfuerzo para
 heredar ese valor. Estos ajustes se aplican al encargo efímero de imagen y son
 independientes del modelo del chat y de la calidad del PNG. Por CLI, por ejemplo,
@@ -63,13 +66,39 @@ el servicio para que apruebes el encargo. Codex usa la cuota de tu plan de ChatG
 y devuelve el PNG para que AlfalfaCode lo guarde en la carpeta del proyecto.
 AlfalfaCode informa las dimensiones reales que devuelve Codex.
 
+### El modelo de la API de OpenAI
+
+Con **API de OpenAI** eliges el modelo que dibuja, en **Modelo de imagen** o con
+`alfalfa --openai-image-model gpt-image-2.6-sunburst` (`-` vuelve al de por defecto).
+AlfalfaCode conoce éstos y usa `gpt-image-2.6-flare` si no eliges otro:
+
+| Modelo | Calidad baja | Media | Alta |
+|---|---|---|---|
+| `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` | USD 0.025 | USD 0.043 | USD 0.053 |
+| `gpt-image-2.5-flare`, `gpt-image-2.5-sunburst` | USD 0.006 | USD 0.013 | USD 0.053 |
+
+Flare es más rápido; Sunburst cuida más el detalle y la composición. Cada celda es lo que
+[estima OpenAI](https://developers.openai.com/api/docs/guides/image-generation#calculating-costs),
+en diciembre de 2026, para una imagen de 1024 × 1024. En vertical u horizontal sale algo más
+barata. Aparte se cobra el texto del pedido, a USD 5 por millón de tokens.
+
+Antes de cada imagen ves el coste estimado de ese modelo, tamaño y calidad. Después, el
+resultado trae el que sale de los tokens que devuelve OpenAI. Ninguno de los dos es el cargo
+final: ése está en tu facturación.
+
+OpenAI retira sus modelos con unos meses de aviso
+([calendario](https://developers.openai.com/api/docs/deprecations)). Si el tuyo deja de existir,
+no se genera la imagen y el error dice dónde cambiarlo. Con **Otro…**, o por CLI, puedes poner
+también uno que AlfalfaCode no conozca todavía. En ese caso no hay coste estimado y el aviso
+te manda a la [tarifa de OpenAI](https://developers.openai.com/api/docs/pricing#image-generation).
+
 ### Cuándo se pide permiso
 
 Antes de generar una imagen, AlfalfaCode enseña el texto que va a enviar, el archivo que
-creará y el servicio, con el coste estimado si es la API de OpenAI. Puedes aprobar sólo esa
-imagen o **Permitir en esta sesión**: el resto de la sesión genera sin volver a preguntar, y se
-quita en el panel, en «Permisos de este encargo». El permiso es de un servicio: si cambias
-de Codex a la API de OpenAI, se vuelve a preguntar.
+creará y el servicio, con el modelo y el coste estimado si es la API de OpenAI. Puedes aprobar
+sólo esa imagen o **Permitir en esta sesión**: el resto de la sesión genera sin volver a
+preguntar, y se quita en el panel, en «Permisos de este encargo». El permiso es de un servicio:
+si cambias de Codex a la API de OpenAI, se vuelve a preguntar.
 
 Para no contestar nunca, desactiva **Pedir permiso antes de cada imagen** en **Ajustes →
 Proveedores**, o usa `alfalfa --image-approval nunca` (`siempre` lo devuelve). Sirve también

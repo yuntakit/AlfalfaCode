@@ -64,11 +64,6 @@ struct ModelMenuItems: View {
 /// (OpenRouter, OpenCode Zen…) con la del usuario, el servicio Alfalfa y el proveedor por defecto.
 /// Las claves las guarda `alfalfa`, cifradas; la app no las vuelve a enseñar.
 struct ProvidersView: View {
-    private struct ImageCodexSettings: Equatable {
-        var model = ""
-        var effort = ""
-    }
-
     @EnvironmentObject private var model: AppModel
     @State private var ollamaURL = ""
     @State private var ollamaKey = ""
@@ -81,8 +76,8 @@ struct ProvidersView: View {
     @State private var notice: String?
     @State private var imageProvider: String?
     @State private var availableImageProvider = "none"
-    @State private var imageCodex = ImageCodexSettings()
-    @State private var savedImageCodex = ImageCodexSettings()
+    @State private var codexImages = CodexImageSettings.Values()
+    @State private var openAIImages: OpenAIImageModels?
     @State private var asksBeforeImages = true
 
     var body: some View {
@@ -219,12 +214,7 @@ struct ProvidersView: View {
     private var imageProviderPicker: some View {
         VStack(alignment: .leading, spacing: 6) {
             Picker("Generación de imágenes", selection: Binding(get: { imageProvider ?? "none" }, set: { value in
-                Task {
-                    busy = true
-                    notice = nil
-                    await loadImageProvider(value)
-                    busy = false
-                }
+                changeImages(["--proveedor-imagen", value])
             })) {
                 Text("ChatGPT mediante Codex").tag("codex")
                 Text("API de OpenAI").tag("openai")
@@ -239,10 +229,17 @@ struct ProvidersView: View {
                         .foregroundStyle(Theme.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                imageCodexSettings
-            } else if imageProvider == "openai", availableImageProvider == "none" {
-                Text("Guarda una clave en la sección de OpenAI para generar imágenes.")
-                    .font(.caption).foregroundStyle(Theme.secondary)
+                CodexImageSettings(saved: codexImages) { changeImages(["--ajustes-imagen-codex"] + $0.arguments) }
+                    .disabled(busy)
+            } else if imageProvider == "openai" {
+                if availableImageProvider == "none" {
+                    Text("Guarda una clave en la sección de OpenAI para generar imágenes.")
+                        .font(.caption).foregroundStyle(Theme.secondary)
+                }
+                if let openAIImages {
+                    OpenAIImageModelPicker(models: openAIImages) { changeImages(["--modelo-imagen-openai", $0]) }
+                        .disabled(busy)
+                }
             }
             if let imageProvider, imageProvider != "none" { imageApproval(imageProvider) }
         }
@@ -251,12 +248,7 @@ struct ProvidersView: View {
     private func imageApproval(_ provider: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Toggle("Pedir permiso antes de cada imagen", isOn: Binding(get: { asksBeforeImages }, set: { asks in
-                Task {
-                    busy = true
-                    notice = nil
-                    await queryImageProvider(["--permiso-imagen", asks ? "siempre" : "nunca"])
-                    busy = false
-                }
+                changeImages(["--permiso-imagen", asks ? "siempre" : "nunca"])
             }))
             .disabled(busy)
             Text(asksBeforeImages
@@ -270,39 +262,7 @@ struct ProvidersView: View {
         .padding(.top, 4)
     }
 
-    private var imageCodexSettings: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            TextField("Modelo de Codex", text: $imageCodex.model, prompt: Text("Predeterminado de Codex"))
-            Picker("Esfuerzo de razonamiento", selection: $imageCodex.effort) {
-                Text("Predeterminado de Codex").tag("")
-                Text("Ninguno").tag("none")
-                Text("Mínimo").tag("minimal")
-                ForEach(Presentation.efforts, id: \.value) { effort in
-                    Text(effort.label).tag(effort.value)
-                }
-                Text("Ultra").tag("ultra")
-            }
-            Text("Se aplican solo a los encargos de imagen. Usa un modelo y un esfuerzo admitidos por Codex.")
-                .font(.caption).foregroundStyle(Theme.secondary)
-            Button("Guardar ajustes de imágenes") {
-                let name = imageCodex.model.trimmingCharacters(in: .whitespacesAndNewlines)
-                let effort = imageCodex.effort
-                Task {
-                    busy = true
-                    notice = nil
-                    await queryImageProvider(["--ajustes-imagen-codex", name.isEmpty ? "-" : name,
-                                              effort.isEmpty ? "-" : effort])
-                    busy = false
-                }
-            }
-            .disabled(imageCodex == savedImageCodex)
-        }
-        .disabled(busy)
-    }
-
-    private func loadImageProvider(_ preference: String? = nil) async {
-        await queryImageProvider(["--proveedor-imagen"] + (preference.map { [$0] } ?? []))
-    }
+    private func loadImageProvider() async { await queryImageProvider(["--proveedor-imagen"]) }
 
     private func queryImageProvider(_ arguments: [String]) async {
         guard let launcher = model.launcher else { return }
@@ -312,12 +272,12 @@ struct ProvidersView: View {
                 directory: FileManager.default.homeDirectoryForCurrentUser
             )
             for message in messages {
-                if case let .imageProvider(preference, available, codexModel, codexEffort, asksFirst) = message {
+                if case let .imageProvider(preference, available, model, effort, asksFirst, openAI) = message {
                     imageProvider = preference ?? available
                     availableImageProvider = available
-                    imageCodex = ImageCodexSettings(model: codexModel ?? "", effort: codexEffort ?? "")
-                    savedImageCodex = imageCodex
+                    codexImages = CodexImageSettings.Values(model: model ?? "", effort: effort ?? "")
                     asksBeforeImages = asksFirst
+                    openAIImages = openAI
                     return
                 }
                 if case let .error(text) = message {
@@ -397,6 +357,15 @@ struct ProvidersView: View {
             }
             Text(detail).font(.system(size: 12)).foregroundStyle(Theme.secondary)
             content()
+        }
+    }
+
+    private func changeImages(_ arguments: [String]) {
+        Task {
+            busy = true
+            notice = nil
+            await queryImageProvider(arguments)
+            busy = false
         }
     }
 
