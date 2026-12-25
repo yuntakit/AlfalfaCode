@@ -1,8 +1,5 @@
-Claude Code puede llevar una sesión: elige un modelo «Claude Code» en el selector. Usa la CLI que tienes instalada y tu cuenta; los permisos, deshacer y el historial son los de AlfalfaCode.
-Los modelos se pasan trabajo: pide a GPT o a GLM que le encargue una tarea a Claude Code, o a Claude Code que se la encargue a otro modelo.
-La app va mucho más fluida con conversaciones largas y mientras el agente trabaja; antes podía quedarse parada varios segundos.
-La respuesta de una sesión guardada ya no sale en blanco al abrirla.
-Los encargos que lanza otro agente salen juntos en «De otros agentes», en vez de abrir un proyecto por cada uno.
-La barra lateral ya no escribe «completada» en cada fila: lo dice el punto de color, y el título ocupa ese sitio.
-Al pedir permiso para una imagen puedes permitirlas en toda la sesión, o dejar de preguntar en Ajustes ▸ Proveedores.
-En una ventana estrecha, los botones y los avisos ya no se parten letra a letra.
+Tus claves se guardan cifradas. Si usas la app y la terminal, actualiza las dos a la vez.
+La app estrena aspecto: fondo casi negro, verde menta y las carpetas en tarjetas al empezar un encargo.
+Las opciones del mensaje van en una bandeja pegada al cuadro de escribir, con un interruptor para «Solo lectura». La carpeta también se cambia desde ahí.
+En «Cambios», las líneas añadidas y quitadas van coloreadas a todo lo ancho.
+En una ventana estrecha, «Nuevo encargo» ya no se corta por los lados.
