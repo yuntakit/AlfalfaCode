@@ -120,6 +120,12 @@ def atomic_write(path, data, mode=0o644):
             os.unlink(temporary)
 
 
+def guardar_copia(carpeta, contenido):
+    copia = carpeta / ('before-' + digest(contenido))
+    if not copia.exists():
+        atomic_write(copia, contenido, 0o600)
+
+
 def plan_valido(args):
     """(pasos, explicación) de update_plan. Un texto suelto (el formato anterior) es un paso por línea."""
     plan = args.get('plan')
@@ -437,8 +443,9 @@ TOOLS = [
     schema('update_plan', 'Keep the task list the user sees under your messages, like Codex update_plan. '
            'For work of several steps send the whole list in order with short imperative steps; exactly one '
            'step is in_progress while you work and none when everything is done. Send it again when a step '
-           'finishes or the plan changes, also when the user sends a new message. explanation (optional) '
-           'says why the plan changed.',
+           'finishes or the plan changes, also when the user sends a new message; to redo a finished step, set it '
+           'back to in_progress. explanation: one or two sentences the user reads next to the step. When a step '
+           'finishes, what came out of it (result, figures, decision); when the plan changes or you go back, why.',
            {'explanation': STRING, 'plan': {'type': 'array', 'items': PASO_DE_PLAN, 'minItems': 1,
                                             'maxItems': MAX_PASOS_DE_PLAN}},
            ['plan'], example=TOOL_ARGUMENT_EXAMPLES['update_plan']),
@@ -1544,14 +1551,26 @@ class WorkspaceTools:
             raise ValueError('El archivo cambió durante la edición; vuelve a leerlo.')
         # Preserve a private preimage for review/recovery; never auto-rollback user work.
         if before is not None:
-            backup = self.runtime.directory / ('before-'+digest(before))
-            if not backup.exists():
-                atomic_write(backup, before, 0o600)
+            self._guardar_copia(before)
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write(path, after, stat.S_IMODE(path.stat().st_mode) if before is not None else 0o644)
+        self._copia_de_lo_escrito(after)
         change = {'path': self.nombre(path), 'before': expected, 'after': digest(after)}
         self._anotar_cambios([change])
         return change
+
+    def _guardar_copia(self, contenido):
+        """Una versión de un archivo, en su copia privada `before-<sha>`: para revisar, deshacer y enseñar lo que
+        cambió cada paso del plan (la app las lee: `SessionCopies.swift`)."""
+        guardar_copia(self.runtime.directory, contenido)
+
+    def _copia_de_lo_escrito(self, contenido):
+        """La versión nueva también: sin ella, lo que cambió el último paso se pierde en cuanto alguien toca el
+        archivo. Ya está escrito, así que un fallo aquí no es un fallo de la edición."""
+        try:
+            self._guardar_copia(contenido)
+        except OSError:
+            pass
 
     def _anotar_cambios(self, changes):
         """Los cambios del proyecto, para la evidencia y deshacer. Los de la carpeta temporal no son trabajo: sólo
@@ -1610,9 +1629,7 @@ class WorkspaceTools:
                                  'No se escribió nada.')
         for name, path, before, after, action in writes:
             if before is not None:
-                backup = self.runtime.directory / ('before-' + digest(before))
-                if not backup.exists():
-                    atomic_write(backup, before, 0o600)
+                self._guardar_copia(before)
         # Todo o nada también al escribir: si falla un archivo (carpeta sin permiso, disco lleno),
         # se deshace lo ya escrito. Antes los primeros quedaban cambiados y el error no lo decía.
         hechas = []
@@ -1637,6 +1654,8 @@ class WorkspaceTools:
             hechas.append((name, path, before, modo, creadas))
         changes, filas = [], []
         for name, path, before, after, action in writes:
+            if after is not None:
+                self._copia_de_lo_escrito(after)
             change = {'path': self.nombre(path),
                       'before': digest(before) if before is not None else 'NEW',
                       'after': digest(after) if after is not None else 'DELETED'}

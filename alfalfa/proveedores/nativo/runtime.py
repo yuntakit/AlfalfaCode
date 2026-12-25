@@ -1923,6 +1923,11 @@ class NativeRuntime:
         else:
             aviso(self.task, text, datos)
 
+    def _totales(self):
+        """Lo gastado en la sesión hasta ahora. Va con cada plan: la diferencia entre dos es lo que costó el paso."""
+        tokens, coste = self.task.get('total_tokens'), self.task.get('coste_usd')
+        return {'tokens': tokens or 0, **({'coste': round(coste, 6)} if isinstance(coste, (int, float)) else {})}
+
     def _compaction_event(self, text, datos):
         """Evento de sistema con los datos de la compactación (la marca de la conversación).
         Un gestor sin `compaction_event` (los de prueba) recibe sólo el texto."""
@@ -2758,7 +2763,10 @@ class NativeRuntime:
             self.save()
             if empezo:
                 # Una que nunca empezó no tiene en la app nada que cerrar.
-                self._tool_event(str(name)+'\n'+output, datos_de_fin(name, result))
+                datos = datos_de_fin(name, result)
+                if name == 'update_plan':
+                    datos['totales'] = self._totales()
+                self._tool_event(str(name)+'\n'+output, datos)
         if cerradas:
             self.manager.event(self.task, 'system', 'El turno anterior se interrumpió: '
                                + ('una herramienta pendiente no se ejecutó.' if cerradas == 1 else

@@ -133,6 +133,27 @@ def test_un_turno_ensena_texto_herramientas_y_cambios(escena):
     assert argv[argv.index('--model') + 1] == 'opus'
 
 
+def test_sus_tareas_son_el_plan_y_sus_ediciones_traen_las_dos_versiones(escena):
+    destino = escena.raiz / 'notas.txt'
+    destino.write_text('antes\n')
+    m = escena.sesion([
+        {'llama': 'TaskCreate', 'entrada': {'subject': 'Cambiar las notas', 'description': 'x'},
+         'resultado': 'Task #1 created successfully: Cambiar las notas'},
+        {'llama': 'TaskUpdate', 'entrada': {'taskId': '1', 'status': 'in_progress'}, 'resultado': 'Updated task #1'},
+        {'llama': 'Write', 'entrada': {'file_path': str(destino), 'content': 'después\n'},
+         'escribe': [str(destino), 'después\n']}, {'texto': 'Hecho.'}])
+    assert correr(m) == 0
+    assert [c['pasos'] for c in escena.cliente.de('plan')] == [
+        [{'paso': 'Cambiar las notas', 'estado': 'pending'}], [{'paso': 'Cambiar las notas', 'estado': 'in_progress'}]]
+    fines = {c['herramienta']['nombre']: c['texto'].split('\n', 1) for c in escena.cliente.de('evento')
+             if c.get('herramienta', {}).get('fase') == 'fin'}
+    assert json.loads(fines['update_plan'][1])['plan'] == '[>] Cambiar las notas'
+    version = json.loads(fines['write_file'][1])
+    carpeta = m.directory / 'native' / m.task['id']
+    assert version['path'] == 'notas.txt'
+    assert [(carpeta / ('before-' + version[k])).read_text() for k in ('before', 'after')] == ['antes\n', 'después\n']
+
+
 def test_el_segundo_turno_reanuda_y_solo_suma_lo_nuevo(escena):
     m = escena.sesion([{'texto': 'uno'}], [{'texto': 'dos'}])
     correr(m, 'primero')

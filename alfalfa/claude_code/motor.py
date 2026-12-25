@@ -19,11 +19,13 @@ from .. import presupuesto
 from ..permisos import modos
 from ..proveedores.claude_code import MODELOS, PREFIJO, SIN_SESION, ClaudeCode, ejecutable
 from ..proveedores.nativo.descripciones import datos_de_fin, datos_de_inicio
+from ..proveedores.nativo.herramientas import MAX_FILE, guardar_copia, texto_del_plan
 from ..proveedores.nativo.runtime import NativeRuntime, PasosAgotados
 from . import puente
 from .herramientas import CONTROLADAS, EDITORAS, ORDEN, texto_del_resultado, traducir
 from .permisos import Permisos, ajustes_de, retiradas
 from .proceso import GRACIA_CIERRE, GRACIA_CORTADO, GRACIA_INTERRUMPIR, Proceso, entorno
+from .tareas import DE_TAREAS, Tareas
 
 MAX_SALIDA = 20_000        # caracteres de un resultado en el historial y en la app
 MAX_HISTORIA = 60_000      # caracteres de conversación previa que se le cuentan a la CLI
@@ -299,6 +301,7 @@ class _Turno:
         self.contexto = None
         self.compactado, self.resumen = None, ''
         self.respuestas = {}        # request_id → tarea que contesta el permiso
+        self.tareas = Tareas((rt.state.get('claude_code') or {}).get('tareas'))
         self.siguientes = []
         self.esperando = False      # a los subagentes, con la CLI ya parada
         self.gracia = GRACIA_CIERRE
@@ -399,6 +402,7 @@ class _Turno:
             if ficha.get('sesion') != evento['session_id']:
                 ficha = {'sesion': evento['session_id'], 'tarea': self.task['id'],
                          'mensajes': len(self.rt.state['messages'])}
+                self.tareas = Tareas()
             ficha['api'] = evento.get('apiKeySource') not in (None, '', 'none')
             self.rt.state['claude_code'] = ficha
             self.rt.save()
@@ -451,6 +455,11 @@ class _Turno:
         previa = self._huella(args.get('path')) if nombre in EDITORAS else None
         if nombre == ORDEN:
             previa = (time.time(), rt.tools._own_files_present())
+        if nombre in DE_TAREAS and 'update_plan' not in rt.excluded_tools:
+            # Con sus argumentos de siempre: el plan como quedará si sale bien.
+            prevista = Tareas([dict(t) for t in self.tareas.lista])
+            nativo, previa = 'update_plan', bloque.get('input')
+            args = {'plan': prevista.apuntar(nombre, previa, 'Task #0 created') or []}
         self._guardar_texto(llamada={'id': bloque.get('id'), 'function': {'name': nativo, 'arguments': args}})
         self.abiertas[bloque.get('id')] = (nombre, nativo, args, previa)
         self.task['activity'] = nativo
@@ -483,12 +492,15 @@ class _Turno:
         resultado = {'error': salida} if fallo else {'output': salida}
         if nombre == ORDEN and not fallo:
             resultado['exit_code'] = 0
+        version = {}
         if nombre in EDITORAS and not fallo:
             despues = self._huella(args.get('path'))
             if despues and despues != previa and not Path(args['path']).is_absolute():
+                version = {'path': args['path'], 'before': previa or 'NEW', 'after': despues}
                 # Lo que deshacer reconoce como del agente.
-                rt.state.setdefault('changes', []).append({'path': args['path'], 'before': previa or 'NEW',
-                                                           'after': despues, 'via': 'claude_code'})
+                rt.state.setdefault('changes', []).append(dict(version, via='claude_code'))
+        if nativo == 'update_plan' and not fallo:
+            resultado = self._plan(nombre, previa, salida) or resultado
         if nombre == ORDEN:
             # Lo que su orden borró o reescribió de lo suyo también es del agente.
             rt.tools._adopt_command_writes(*previa)
@@ -502,16 +514,40 @@ class _Turno:
         texto = json.dumps(resultado, ensure_ascii=False)
         rt.state['messages'].append({'role': 'tool', 'tool_name': nativo, 'content': texto,
                                      **({'alfalfa_fallo': True} if fallo else {})})
+        if version:
+            # Las dos versiones van sólo en el evento, como las de una edición de los demás motores.
+            texto = json.dumps(dict(resultado, **version), ensure_ascii=False)
         rt._tool_event(nativo + '\n' + texto, datos_de_fin(nativo, resultado))
         self.task['activity'] = 'Pensando'
         rt.save()
 
+    def _plan(self, nombre, entrada, salida):
+        """Sus tareas son el plan de la sesión: la app las enseña y sigue el recorrido."""
+        rt = self.rt
+        pasos = self.tareas.apuntar(nombre, entrada, salida)
+        rt.state.setdefault('claude_code', {})['tareas'] = self.tareas.lista
+        if not pasos:
+            return None
+        rt.state.update(plan=texto_del_plan(pasos), plan_pasos=pasos)
+        aviso = getattr(self.manager, 'plan', None)
+        if callable(aviso):
+            aviso(self.task, pasos, None)
+        return {'ok': True, 'plan': rt.state['plan']}
+
     def _huella(self, ruta):
+        """La huella del archivo como está ahora. Si es del proyecto, guarda también esa versión: con la de antes y la
+        de después, la app enseña qué cambió cada paso."""
         from ..proveedores.nativo.runtime import digest
         try:
-            return digest((self.permisos.raiz / str(ruta)).read_bytes())
+            contenido = (self.permisos.raiz / str(ruta)).read_bytes()
         except OSError:
             return None
+        if len(contenido) <= MAX_FILE and not Path(str(ruta)).is_absolute():
+            try:
+                guardar_copia(self.rt.directory, contenido)
+            except OSError:
+                pass
+        return digest(contenido)
 
     def _guardar_texto(self, llamada=None):
         """El texto pendiente (y la llamada que lo sigue) en el historial de AlfalfaCode."""
