@@ -639,10 +639,11 @@ struct ContextBar: View {
 
     var body: some View {
         GeometryReader { proxy in
+            // Cada parte se ve aunque sea mínima: 2 puntos y su separación, que salen del ancho y no se le suman.
+            let room = max(0, proxy.size.width - 3.5 * CGFloat(parts.count))
             HStack(spacing: 1.5) {
                 ForEach(parts) { part in
-                    Rectangle().fill(part.color)
-                        .frame(width: max(2, proxy.size.width * CGFloat(part.tokens) / CGFloat(max(limit, 1))))
+                    Rectangle().fill(part.color).frame(width: 2 + room * CGFloat(part.tokens) / CGFloat(max(limit, 1)))
                 }
                 Spacer(minLength: 0)
             }
