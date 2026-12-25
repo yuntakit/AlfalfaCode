@@ -1,5 +1,11 @@
-Tus claves se guardan cifradas. Si usas la app y la terminal, actualiza las dos a la vez.
-La app estrena aspecto: fondo casi negro, verde menta y las carpetas en tarjetas al empezar un encargo.
-Las opciones del mensaje van en una bandeja pegada al cuadro de escribir, con un interruptor para «Solo lectura». La carpeta también se cambia desde ahí.
-En «Cambios», las líneas añadidas y quitadas van coloreadas a todo lo ancho.
-En una ventana estrecha, «Nuevo encargo» ya no se corta por los lados.
+Si el agente trabaja con un plan, encima de la conversación ves sus pasos y dónde está. Con ⌥⌘R se abre un canvas con una tarjeta por paso: a qué llegó, qué cambió, qué falló y si volvió atrás.
+Cerrar la ventana ya no detiene a los agentes: siguen con la app en el Dock, y un aviso dice cuándo terminan, fallan o te necesitan.
+El primer encargo sale con lo que ya tienes: Claude Code, Ollama, tu plan de ChatGPT o un modelo gratis. Si falta la carpeta o el modelo, te los pide al enviar, sin perder lo escrito.
+Un encargo que falla queda en rojo, con su motivo y lo que lo arregla: abrir Ollama, iniciar sesión, usar otro modelo o reintentar. Antes parecía terminado.
+Si el proveedor falla antes de leer tu mensaje, ya no se pierde: el modelo lo recibe con el siguiente.
+Con algo escrito, el botón envía aunque el agente trabaje; antes lo detenía. ⇧↩ salta de línea.
+La conversación baja sola con la respuesta (desde macOS 15), y una sesión larga se abre desde su primer mensaje.
+«Cambios» va lo primero en el panel y enseña también los archivos nuevos. El panel se ensancha, y se esconde con ⌥⌘I.
+Atajos nuevos: ⌘N empieza un encargo, ⌘F busca sesiones, ⌥⌘↑ y ⌥⌘↓ cambian de sesión y ⌘. detiene al agente.
+Con la API de OpenAI, las imágenes usan un modelo vigente, y puedes elegir otro en Ajustes ▸ Proveedores.
+Vuelven el gris cálido y el verde de antes.
