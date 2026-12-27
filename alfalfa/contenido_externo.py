@@ -21,6 +21,7 @@ import json
 import os
 import re
 import stat
+import time
 from itertools import dropwhile
 from pathlib import Path
 
@@ -70,7 +71,11 @@ def valores_env(texto):
     return valores
 
 
-MAX_CARPETAS = 5000
+# Lo que se espera como mucho al buscar los .env, también con git.
+PLAZO_ENV = 30
+# Lo que se vio de cada carpeta de las últimas raíces sin git: raíz → {carpeta: (fecha, subcarpetas, .env)}.
+MAX_RAICES = 4
+_VISTAS = {}
 MAX_ARCHIVOS_ENV = 100
 # La lista de .env se vuelve a buscar como mucho cada tanto; sus valores se releen
 # en cuanto cambia la fecha o el tamaño de un archivo ya conocido.
@@ -106,7 +111,7 @@ def _env_con_git(raiz):
     rutas = []
     try:
         for extra in (['--cached', '--others', '--exclude-standard'], ['--others', '--ignored', '--exclude-standard']):
-            salida = subprocess.run(base + extra + ['--', *_PATRONES_ENV], capture_output=True, timeout=30,
+            salida = subprocess.run(base + extra + ['--', *_PATRONES_ENV], capture_output=True, timeout=PLAZO_ENV,
                                     stdin=subprocess.DEVNULL, env=git_arnes.entorno())
             if salida.returncode != 0:
                 return None
@@ -116,24 +121,58 @@ def _env_con_git(raiz):
     return sorted({r for r in rutas if _es_env(r.name)})
 
 
-def _env_a_mano(raiz, hogar):
-    """Fuera de un repositorio: recorre la carpeta con un tope de carpetas."""
+def _mirar(carpeta):
+    """(fecha, subcarpetas, .env) de una carpeta. La fecha se toma antes de listar: si algo cambia mientras
+    tanto, la próxima vez se vuelve a mirar."""
     from .proveedores.nativo.herramientas import SKIP
-    rutas, carpetas = [], 0
-    for carpeta, dirs, nombres in os.walk(raiz, followlinks=False):
-        carpetas += 1
-        if carpetas > MAX_CARPETAS:
-            raise ValueError('No se envió la petición: la carpeta tiene más de ' + str(MAX_CARPETAS)
-                             + ' carpetas y no es un repositorio git, así que no se pueden revisar sus .env a '
-                             'tiempo. Ábrela desde un repositorio git (git init) o elige una carpeta más concreta.')
-        dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(carpeta) / d).is_symlink()
-                         and (hogar is None or not (Path(carpeta) / d).resolve().is_relative_to(hogar)))
-        rutas += [Path(carpeta) / n for n in sorted(nombres) if _es_env(n)]
-    return rutas
+    fecha, dirs, envs = os.lstat(carpeta).st_mtime_ns, [], []
+    with os.scandir(carpeta) as entradas:
+        for entrada in entradas:
+            if entrada.is_dir(follow_symlinks=False):
+                if entrada.name not in SKIP:
+                    dirs.append(entrada.path)
+            elif _es_env(entrada.name) and not entrada.is_symlink():
+                envs.append(entrada.path)
+    return fecha, dirs, envs
+
+
+def _env_a_mano(raiz, hogar):
+    """Fuera de un repositorio: recorre toda la carpeta, con un tope de tiempo.
+
+    Crear, borrar o renombrar algo cambia la fecha de su carpeta: las que no cambiaron no se vuelven a listar.
+    Lo ya visto se guarda también si se acaba el tiempo, y el siguiente intento sigue desde ahí."""
+    antes, vistas, rutas, pendientes = _VISTAS.get(raiz, {}), {}, [], [str(raiz)]
+    limite = time.monotonic() + PLAZO_ENV
+    while pendientes:
+        carpeta = pendientes.pop()
+        if time.monotonic() > limite:
+            _guardar_vistas(raiz, {**antes, **vistas})
+            raise ValueError('No se envió la petición: la carpeta es muy grande y no dio tiempo a revisar todos sus '
+                             '.env, que protegen tus claves. Reintenta: sigue donde se quedó. Si se repite, elige una '
+                             'carpeta más concreta o conviértela en un repositorio git (git init).')
+        if hogar is not None and Path(carpeta).is_relative_to(hogar):
+            continue
+        try:
+            vista = antes.get(carpeta)
+            if vista is None or vista[0] != os.lstat(carpeta).st_mtime_ns:
+                vista = _mirar(carpeta)
+        except OSError:
+            continue  # la borraron o no se puede leer: tampoco la lee el agente
+        vistas[carpeta] = vista
+        pendientes += vista[1]
+        rutas += vista[2]
+    _guardar_vistas(raiz, vistas)
+    return sorted(map(Path, rutas))
+
+
+def _guardar_vistas(raiz, vistas):
+    _VISTAS.pop(raiz, None)
+    _VISTAS[raiz] = vistas
+    while len(_VISTAS) > MAX_RAICES:
+        _VISTAS.pop(next(iter(_VISTAS)), None)
 
 
 def _rutas_env(runtime, raiz, hogar):
-    import time
     cache = getattr(runtime, '_env_rutas', None)
     if cache and cache[0] == raiz and time.monotonic() - cache[1] < REBUSCAR:
         return cache[2]
@@ -168,10 +207,9 @@ def _leer_env(ruta):
 def _env_del_proyecto(runtime):
     """.env y .env.* del proyecto, sin dependencias, hogares privados ni enlaces.
 
-    En un repositorio git los busca git (también los ignorados), sin recorrer a mano
-    carpetas enormes; la lista se guarda un rato y los valores sólo se releen si el
-    archivo cambia. Antes se recorría todo el proyecto en cada petición y, con más de
-    5000 carpetas, ninguna se enviaba."""
+    En un repositorio git los busca git (también los ignorados); en otra carpeta se
+    recorre a mano. La lista se guarda un rato y los valores sólo se releen si el
+    archivo cambia. Si no se pueden revisar todos, no se envía nada."""
     raiz = Path(runtime.task['cwd']).resolve()
     hogar = getattr(runtime.manager, 'home', None)
     hogar = Path(hogar).resolve() if hogar is not None else None

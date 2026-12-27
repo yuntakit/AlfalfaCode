@@ -397,9 +397,9 @@ def _git(raiz, *args):
 
 
 def test_repositorio_con_miles_de_carpetas_si_envia_y_tapa_los_env_ignorados(rt):
-    """Un proyecto git grande (más de 5000 carpetas) ya no bloquea cada petición."""
+    """Un proyecto git grande (miles de carpetas) no bloquea cada petición."""
     raiz = rt.tools.root
-    for n in range(seguridad.MAX_CARPETAS + 50):
+    for n in range(5050):
         (raiz / 'assets' / f'c{n // 100}' / f'd{n}').mkdir(parents=True)
     (raiz / '.gitignore').write_text('.env*\n')
     oculto = raiz / 'assets' / 'c3' / 'd300'
@@ -414,12 +414,56 @@ def test_repositorio_con_miles_de_carpetas_si_envia_y_tapa_los_env_ignorados(rt)
     assert 'valorRaizDePrueba456' not in segura['messages'][0]['content']
 
 
-def test_carpeta_enorme_sin_git_explica_como_seguir(rt, monkeypatch):
-    monkeypatch.setattr(seguridad, 'MAX_CARPETAS', 20)
+def test_carpeta_con_miles_de_carpetas_sin_git_tambien_envia_y_tapa(rt):
+    raiz = rt.tools.root
+    for n in range(5050):
+        (raiz / 'modelos' / f'c{n // 100}' / f'd{n}').mkdir(parents=True)
+    (raiz / 'modelos' / 'c50' / 'd5049' / '.env').write_text('CLAVE=valorHondoDePrueba789\n')
+    segura = seguridad.preparar(rt, {'messages': [{'role': 'user', 'content': 'es valorHondoDePrueba789'}]})
+    assert segura['messages'][0]['content'] == 'es [REDACTADO]'
+
+
+def test_sin_git_solo_se_vuelve_a_mirar_lo_que_cambio(rt, monkeypatch):
+    raiz = rt.tools.root
+    for n in range(20):
+        (raiz / f'd{n}' / 'sub').mkdir(parents=True)
+    monkeypatch.setattr(seguridad, 'REBUSCAR', 0.0)
+    (raiz / 'd3' / 'sub' / '.env').write_text('A=valorViejoDePrueba1\n')
+    assert 'valorViejoDePrueba1' in seguridad.secretos(rt)
+    miradas, mirar = [], seguridad._mirar
+    monkeypatch.setattr(seguridad, '_mirar', lambda c: miradas.append(c) or mirar(c))
+    (raiz / 'd7' / 'sub' / '.env.local').write_text('B=valorNuevoDePrueba2\n')
+    (raiz / 'd3' / 'sub' / '.env').unlink()
+    valores = seguridad.secretos(rt)
+    assert 'valorNuevoDePrueba2' in valores and 'valorViejoDePrueba1' not in valores
+    assert sorted(miradas) == [str(raiz.resolve() / d / 'sub') for d in ('d3', 'd7')]
+
+
+def test_si_no_da_tiempo_no_se_envia_y_el_siguiente_intento_sigue(rt, monkeypatch):
+    raiz = rt.tools.root
     for n in range(30):
-        (rt.tools.root / f'd{n}').mkdir()
-    with pytest.raises(ValueError, match='no es un repositorio git'):
-        seguridad.preparar(rt, {'messages': [{'role': 'user', 'content': 'hola'}]})
+        (raiz / f'd{n}').mkdir()
+        (raiz / f'd{n}' / '.env').write_text(f'A=valorDePrueba{n}largo\n')
+    reloj, mirar, miradas = [0.0], seguridad._mirar, []
+
+    def lento(carpeta):
+        reloj[0] += 2
+        miradas.append(carpeta)
+        return mirar(carpeta)
+
+    monkeypatch.setattr(seguridad, '_mirar', lento)
+    monkeypatch.setattr(seguridad, 'time', type('Reloj', (), {'monotonic': staticmethod(lambda: reloj[0])}))
+    carga = {'messages': [{'role': 'user', 'content': 'valorDePrueba0largo valorDePrueba29largo'}]}
+    intentos = 0
+    while True:
+        try:
+            segura = seguridad.preparar(rt, carga)
+            break
+        except ValueError as fallo:
+            intentos += 1
+            assert 'No se envió la petición' in str(fallo) and 'Reintenta' in str(fallo) and intentos < 5
+    assert intentos == 1 and len(miradas) == len(set(miradas))
+    assert segura['messages'][0]['content'] == '[REDACTADO] [REDACTADO]'
 
 
 def test_env_se_relee_al_cambiar_y_la_lista_se_guarda_un_rato(rt, monkeypatch):

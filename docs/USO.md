@@ -1139,8 +1139,9 @@ los campos sensibles y las credenciales ya presentes en memoria o en el entorno.
 Además se usan los valores literales de `.env` y `.env.*` del proyecto, también
 los de subcarpetas, sin enviarlos al modelo ni guardarlos en la procedencia.
 La revisión omite dependencias, carpetas privadas y enlaces simbólicos; no lee el
-Llavero. Se limita a 5.000 carpetas, 100 archivos `.env` y 256 KB por archivo; si
-no puede revisar un `.env` regular o supera esos topes, detiene la petición.
+Llavero. No hay tope de carpetas, sino 30 segundos para encontrar los `.env`: si no alcanza, detiene la
+petición y el siguiente intento sigue donde se quedó. Se limita a 100 archivos `.env` y 256 KB por archivo;
+si no puede revisar uno regular o supera esos topes, también la detiene.
 Un secreto sin formato reconocible y que no está en esas fuentes puede pasar.
 Los archivos y el historial local conservan su contenido; se sanea una copia al
 salir al proveedor, manteniendo el modelo, los identificadores y las huellas.
