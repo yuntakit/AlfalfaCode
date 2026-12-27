@@ -607,7 +607,9 @@ La herramienta `generate_image` usa el proveedor elegido en Ajustes o mediante
 se eligen los ajustes del encargo de imagen. Usa `-` para heredar el valor de Codex.
 Ese modelo prepara el pedido; el que dibuja la imagen lo decide OpenAI.
 La consulta JSON devuelve `modelo_codex_imagen` y `esfuerzo_codex_imagen` cuando se configuran.
-En el mapa de PACAI corresponden a `image_codex_model` y `image_codex_effort`.
+Si Codex está conectado, trae también `modelos_codex_imagen`, con el `modelo`, el `nombre` y los `esfuerzos` de cada
+uno que ofrece tu Codex, y `codex_por_defecto`, con el `modelo` y el `esfuerzo` que usa si no eliges.
+En el mapa de PACAI son `image_codex_model`, `image_codex_effort`, `image_codex_models` e `image_codex_default`.
 Con la API de OpenAI, `--openai-image-model MODELO` elige el que dibuja y `-` vuelve al de por defecto. La consulta
 JSON devuelve `modelo_openai_imagen` cuando se elige uno y, siempre, `modelos_openai_imagen`: los que conoce
 AlfalfaCode, con el de por defecto el primero. En PACAI son `image_openai_model` e `image_openai_models`.

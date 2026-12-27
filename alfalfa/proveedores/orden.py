@@ -82,14 +82,21 @@ def orden(args, entrada=None):
                                  'agente no se da permisos. Hazlo tú en Ajustes ▸ Proveedores o en tu terminal.')
             datos = imagenes.configurar(preferencia_imagen or None, codex=ajustes_imagen_codex,
                                         openai=modelo_imagen_openai, permiso=permiso_imagen)
-            # Los que conoce el motor, con el de por defecto el primero, para quien pinta un selector.
-            _salida({'tipo': 'proveedor_imagen', **datos, 'modelos_openai_imagen': list(imagenes.MODELOS)}, como_json,
+            codex = imagenes.modelos_codex() if datos['proveedor'] == 'codex' else {}
+            de_codex = codex.get(imagenes.CODEX_POR_DEFECTO, {})
+            # Los que se pueden elegir, para quien pinta un selector. En los de OpenAI, el de por defecto el primero.
+            _salida({'tipo': 'proveedor_imagen', **datos, **codex,
+                     'modelos_openai_imagen': list(imagenes.MODELOS)}, como_json,
                     'Proveedor de imágenes disponible: ' + datos['proveedor']
                     + '\nModelo de la API de OpenAI para imágenes: '
                     + datos.get(imagenes.MODELO_OPENAI, imagenes.MODELO + ' (predeterminado)')
                     + '\nModelo de Codex que prepara el pedido de la imagen: '
-                    + datos.get(imagenes.MODELO_CODEX, 'predeterminado')
-                    + '\nEsfuerzo de Codex para imágenes: ' + datos.get(imagenes.ESFUERZO_CODEX, 'predeterminado')
+                    + datos.get(imagenes.MODELO_CODEX, 'predeterminado'
+                                + (' (' + de_codex['modelo'] + ')' if 'modelo' in de_codex else ''))
+                    + '\nEsfuerzo de Codex para imágenes: ' + datos.get(imagenes.ESFUERZO_CODEX, 'predeterminado'
+                                + (' (' + de_codex['esfuerzo'] + ')' if 'esfuerzo' in de_codex else ''))
+                    + ''.join('\n  ' + m['modelo'] + ': ' + ', '.join(m['esfuerzos'])
+                              for m in codex.get(imagenes.MODELOS_CODEX, ()))
                     + '\nPedir permiso antes de generar una imagen: ' + imagenes.aprobacion(datos))
             return 0
         if getattr(args, 'activar_codigo', False):

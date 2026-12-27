@@ -77,6 +77,7 @@ struct ProvidersView: View {
     @State private var imageProvider: String?
     @State private var availableImageProvider = "none"
     @State private var codexImages = CodexImageSettings.Values()
+    @State private var codexModels: CodexImageModels?
     @State private var openAIImages: OpenAIImageModels?
     @State private var asksBeforeImages = true
 
@@ -229,7 +230,9 @@ struct ProvidersView: View {
                         .foregroundStyle(Theme.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                CodexImageSettings(saved: codexImages) { changeImages(["--ajustes-imagen-codex"] + $0.arguments) }
+                CodexImageSettings(saved: codexImages, models: codexModels) {
+                    changeImages(["--ajustes-imagen-codex"] + $0.arguments)
+                }
                     .disabled(busy)
             } else if imageProvider == "openai" {
                 if availableImageProvider == "none" {
@@ -272,12 +275,13 @@ struct ProvidersView: View {
                 directory: FileManager.default.homeDirectoryForCurrentUser
             )
             for message in messages {
-                if case let .imageProvider(preference, available, model, effort, asksFirst, openAI) = message {
+                if case let .imageProvider(preference, available, model, effort, asksFirst, openAI, codex) = message {
                     imageProvider = preference ?? available
                     availableImageProvider = available
                     codexImages = CodexImageSettings.Values(model: model ?? "", effort: effort ?? "")
                     asksBeforeImages = asksFirst
                     openAIImages = openAI
+                    codexModels = codex
                     return
                 }
                 if case let .error(text) = message {

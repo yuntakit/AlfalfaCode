@@ -28,7 +28,7 @@ final class ProtocolTests: XCTestCase {
     func testDecodesTheOpenAIImageModel() {
         func openAI(_ fields: String) -> OpenAIImageModels? {
             let line = #"{"version":2,"tipo":"proveedor_imagen","proveedor":"openai""# + fields + "}"
-            guard case let .imageProvider(_, _, _, _, _, openAI)? = AlfalfaMessage.decode(line: line) else {
+            guard case let .imageProvider(_, _, _, _, _, openAI, _)? = AlfalfaMessage.decode(line: line) else {
                 return nil
             }
             return openAI

@@ -849,7 +849,7 @@ public enum AlfalfaMessage: Equatable, Sendable {
     case webSearch(WebSearchSettings)
     /// `--proveedor-imagen --json` y las órdenes que lo cambian. `asksFirst`: pide permiso antes de cada imagen.
     case imageProvider(preference: String?, available: String, codexModel: String?, codexEffort: String?,
-                       asksFirst: Bool = true, openAI: OpenAIImageModels? = nil)
+                       asksFirst: Bool = true, openAI: OpenAIImageModels? = nil, codex: CodexImageModels? = nil)
     case cuyBrowserPreparation(CuyBrowserPreparation)
     /// `cuota`: el % usado de la cuota mensual de cada proveedor que la tiene.
     case quota([Quota])
@@ -1031,7 +1031,8 @@ public enum AlfalfaMessage: Equatable, Sendable {
                                   codexModel: text(object["modelo_codex_imagen"]),
                                   codexEffort: text(object["esfuerzo_codex_imagen"]),
                                   asksFirst: text(object["aprobacion_imagen"]) != "nunca",
-                                  openAI: OpenAIImageModels(object: object))
+                                  openAI: OpenAIImageModels(object: object),
+                                  codex: CodexImageModels(object: object))
         case "buscador":
             return webSearch(object).map { .webSearch($0) }
         case "cuybrowser_preparacion":

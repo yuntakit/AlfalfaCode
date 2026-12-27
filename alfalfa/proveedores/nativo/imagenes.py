@@ -47,6 +47,8 @@ PREFERENCIA = 'proveedor_imagen'
 MODELO_CODEX = 'modelo_codex_imagen'
 ESFUERZO_CODEX = 'esfuerzo_codex_imagen'
 ESFUERZOS_CODEX = (*ORDEN_ESFUERZOS, 'ultra')
+MODELOS_CODEX = 'modelos_codex_imagen'
+CODEX_POR_DEFECTO = 'codex_por_defecto'
 MODELO_OPENAI = 'modelo_openai_imagen'
 # Cuándo se pide permiso. Sólo lo cambia la persona, en Ajustes o con `--image-approval`: es un ajuste de su hogar,
 # un proyecto no puede traerlo.
@@ -62,6 +64,41 @@ def ajustes_codex(datos):
         MODELO_CODEX: modelo if isinstance(modelo, str) and ID_MODELO.fullmatch(modelo) else None,
         ESFUERZO_CODEX: esfuerzo if esfuerzo in ESFUERZOS_CODEX else None,
     }
+
+
+def modelos_codex():
+    """Los modelos de Codex con sus esfuerzos, y lo que usa si no se elige nada. {} si no se pudo leer."""
+    binario = imagenes_codex.ejecutable()
+    leido = asyncio.run(imagenes_codex.catalogo(binario)) if binario else None
+    if leido is None:
+        return {}
+    filas, puesto = leido
+
+    def esfuerzos(fila):
+        opciones = fila.get('supportedReasoningEfforts')
+        opciones = opciones if isinstance(opciones, list) else []
+        ofrece = [o.get('reasoningEffort') for o in opciones if isinstance(o, dict)]
+        return [e for e in ESFUERZOS_CODEX if e in ofrece]
+
+    modelos, de_fabrica = [], {}
+    for fila in filas if isinstance(filas, list) else ():
+        if not isinstance(fila, dict) or fila.get('hidden'):
+            continue
+        modelo, nombre = fila.get('model'), fila.get('displayName')
+        if not isinstance(modelo, str) or not ID_MODELO.fullmatch(modelo):
+            continue
+        modelos.append({'modelo': modelo, 'nombre': nombre if isinstance(nombre, str) and nombre else modelo,
+                        'esfuerzos': esfuerzos(fila)})
+        if fila.get('isDefault'):
+            de_fabrica = {'modelo': modelo, 'esfuerzo': fila.get('defaultReasoningEffort')}
+    if not modelos:
+        return {}
+    por_defecto = {'modelo': puesto.get('model') or de_fabrica.get('modelo'),
+                   'esfuerzo': puesto.get('model_reasoning_effort')}
+    if por_defecto['esfuerzo'] is None and por_defecto['modelo'] == de_fabrica.get('modelo'):
+        por_defecto['esfuerzo'] = de_fabrica.get('esfuerzo')
+    return {MODELOS_CODEX: modelos,
+            CODEX_POR_DEFECTO: {k: v for k, v in por_defecto.items() if isinstance(v, str) and v}}
 
 
 def modelo_openai(datos):

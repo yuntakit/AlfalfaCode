@@ -50,15 +50,17 @@ detecta que has iniciado sesión con ChatGPT. Si no hay una sesión de ChatGPT
 disponible, se desactiva la herramienta. La elección también se puede hacer con
 `alfalfa --image-provider codex|openai|none`.
 
-Al elegir **ChatGPT mediante Codex**, puedes guardar el **Modelo que prepara el
-pedido** y un **Esfuerzo de razonamiento**: son los del modelo de Codex que prepara el
+Al elegir **ChatGPT mediante Codex**, puedes elegir el **Modelo que prepara el
+pedido** y su **Esfuerzo de razonamiento** en dos listas: la de los modelos que ofrece tu
+Codex y la de los esfuerzos que admite el elegido. Son los del modelo de Codex que prepara el
 prompt y llama al generador. **No es el modelo que dibuja la imagen**: ése lo decide
 OpenAI ([`gpt-image-2`](https://learn.chatgpt.com/docs/image-generation), en diciembre
 de 2026) y no se puede elegir.
-Deja el modelo vacío o selecciona **Predeterminado de Codex** en esfuerzo para
-heredar ese valor. Estos ajustes se aplican al encargo efímero de imagen y son
+Con **Predeterminado de Codex** se hereda el valor de tu Codex, que sale entre paréntesis.
+Si AlfalfaCode no puede leer la lista, escribes el identificador del modelo. Estos ajustes se aplican al encargo efímero de imagen y son
 independientes del modelo del chat y de la calidad del PNG. Por CLI, por ejemplo,
-`alfalfa --codex-image-settings gpt-6.2-sol low`.
+`alfalfa --codex-image-settings gpt-6.3-astra low`; los que puedes poner salen con
+`alfalfa --image-provider`.
 
 Con Codex seleccionado, pide en un chat de AlfalfaCode «Genera un icono con una
 hoja verde y guárdalo como `icono.png`». AlfalfaCode muestra el texto, el destino y

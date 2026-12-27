@@ -524,3 +524,61 @@ def test_la_orden_elige_el_modelo_de_la_api_y_dice_cuales_conoce(capsys):
     codigo, datos = _orden(capsys, '--openai-image-model', 'no vale')
     assert codigo == 1 and datos['tipo'] == 'error' and 'identificador de modelo de imágenes' in datos['texto']
     assert 'modelo_openai_imagen' not in _orden(capsys, '--openai-image-model', '-')[1]
+
+
+def _fila(modelo, *esfuerzos, **mas):
+    return {'model': modelo, 'displayName': modelo.upper(), 'hidden': False, 'isDefault': False,
+            'defaultReasoningEffort': 'medium',
+            'supportedReasoningEfforts': [{'reasoningEffort': e, 'description': ''} for e in esfuerzos], **mas}
+
+
+def _con_codex(monkeypatch, leido):
+    from alfalfa.proveedores.nativo import imagenes_codex
+
+    monkeypatch.setattr(imagenes_codex, 'conectado', lambda: True)
+    monkeypatch.setattr(imagenes_codex, 'ejecutable', lambda: '/codex')
+    monkeypatch.setattr(imagenes_codex, 'catalogo', AsyncMock(return_value=leido))
+
+
+def test_la_orden_dice_los_modelos_y_esfuerzos_de_codex(monkeypatch, capsys):
+    filas = [_fila('gpt-6.3-astra', 'low', 'high', 'persistent', isDefault=True), _fila('gpt-6-luna', 'max', 'low'),
+             _fila('oculto', 'low', hidden=True), _fila('no vale', 'low'), 'rota']
+    _con_codex(monkeypatch, (filas, {'model': 'gpt-6-luna', 'model_reasoning_effort': 'low'}))
+    datos = _orden(capsys, '--image-provider')[1]
+    # Un esfuerzo que AlfalfaCode no conoce no se ofrece: no se podría guardar.
+    assert datos['modelos_codex_imagen'] == [
+        {'modelo': 'gpt-6.3-astra', 'nombre': 'GPT-6.3-ASTRA', 'esfuerzos': ['low', 'high']},
+        {'modelo': 'gpt-6-luna', 'nombre': 'GPT-6-LUNA', 'esfuerzos': ['low', 'max']}]
+    assert datos['codex_por_defecto'] == {'modelo': 'gpt-6-luna', 'esfuerzo': 'low'}
+    # Sin nada en la configuración de Codex, lo de fábrica.
+    _con_codex(monkeypatch, (filas, {}))
+    assert _orden(capsys, '--image-provider')[1]['codex_por_defecto'] == {'modelo': 'gpt-6.3-astra',
+                                                                         'esfuerzo': 'medium'}
+
+
+@pytest.mark.parametrize('leido', [None, (None, {}), ([], {})])
+def test_sin_lista_de_codex_la_orden_sigue_valiendo(monkeypatch, capsys, leido):
+    _con_codex(monkeypatch, leido)
+    codigo, datos = _orden(capsys, '--codex-image-settings', 'gpt-6.3-astra', 'low')
+    assert codigo == 0 and datos['modelo_codex_imagen'] == 'gpt-6.3-astra'
+    assert 'modelos_codex_imagen' not in datos and 'codex_por_defecto' not in datos
+
+
+async def test_la_lista_de_codex_no_empieza_ningun_encargo(tmp_path):
+    from alfalfa.proveedores.nativo import imagenes_codex
+
+    codex, pedidos = tmp_path / 'codex', tmp_path / 'pedidos'
+    codex.write_text(f"""#!/usr/bin/python3
+import json, sys
+for linea in sys.stdin:
+    d = json.loads(linea)
+    open({str(pedidos)!r}, 'a').write(d['method'] + '\\n')
+    r = {{'model/list': {{'data': [1]}}, 'config/read': {{'config': {{'model': 'm'}}}}}}.get(d['method'], {{}})
+    if 'id' in d:
+        print(json.dumps({{'id': d['id'], 'result': r}}), flush=True)
+""")
+    codex.chmod(0o755)
+    assert await imagenes_codex.catalogo(codex) == ([1], {'model': 'm'})
+    assert pedidos.read_text().split() == ['initialize', 'initialized', 'model/list', 'config/read']
+    codex.write_text('#!/bin/sh\nexit 1\n')
+    assert await imagenes_codex.catalogo(codex) is None

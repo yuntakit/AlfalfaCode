@@ -8,6 +8,7 @@ import re
 import signal
 import stat
 import subprocess
+from contextlib import asynccontextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -15,6 +16,7 @@ from tempfile import TemporaryDirectory
 MAX_PNG = 32 * 1024 * 1024
 MAX_LINE = 48 * 1024 * 1024
 TIMEOUT = 240
+TIMEOUT_LISTA = 8
 IDENTIFICADOR = re.compile(r'[a-zA-Z0-9_-]{1,120}')
 
 
@@ -93,6 +95,14 @@ class _Sesion:
                 return result
         raise ValueError('Codex excedió el límite de eventos del encargo.')
 
+    async def catalogo(self):
+        """Los modelos que ofrece este Codex y lo que usa si no se elige nada. No abre ningún turno: no gasta plan."""
+        await self.pedir('initialize', clientInfo={'name': 'alfalfacode', 'version': '0.1.0'})
+        await self.enviar(method='initialized')
+        filas = (await self.pedir('model/list')).get('data')
+        ajustes = (await self.pedir('config/read', includeLayers=False)).get('config')
+        return filas, ajustes if isinstance(ajustes, dict) else {}
+
     async def generar(self, home, cwd, prompt, size, quality, *, model=None, effort=None):
         await self.pedir('initialize', clientInfo={'name': 'alfalfacode', 'version': '0.1.0'})
         await self.enviar(method='initialized')
@@ -153,29 +163,44 @@ def conectado():
     return result.returncode == 0 and b'Logged in using ChatGPT' in result.stdout + result.stderr
 
 
+@asynccontextmanager
+async def _abierta(binary, cwd, env):
+    process = await asyncio.create_subprocess_exec(
+        str(binary), 'app-server', '--stdio', '--enable', 'image_generation',
+        '--disable', 'shell_tool', '--disable', 'view_image', '--disable', 'hooks', '--disable', 'plugins',
+        '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'code_mode',
+        '-c', 'mcp_servers={}', '-c', 'web_search="disabled"', '-c', 'model_provider="openai"',
+        '-c', 'model_providers={}', '-c', 'chatgpt_base_url="https://chatgpt.com/backend-api/"',
+        cwd=cwd, env=env, start_new_session=True, limit=MAX_LINE,
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        yield _Sesion(process)
+    finally:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        await process.communicate()
+
+
+async def catalogo(binary):
+    """(filas de `model/list`, ajustes de Codex), o None si no se pudo leer: es para un selector, no se exige."""
+    with TemporaryDirectory(prefix='alfalfa-codex-modelos-') as cwd:
+        try:
+            async with asyncio.timeout(TIMEOUT_LISTA), _abierta(binary, cwd, _entorno()) as sesion:
+                return await sesion.catalogo()
+        except (TimeoutError, OSError, ValueError):
+            return None
+
+
 async def generar(binary, prompt, size, quality, *, model=None, effort=None):
     env = _entorno()
     home = Path(env.get('CODEX_HOME') or Path.home() / '.codex').expanduser().resolve()
     with TemporaryDirectory(prefix='alfalfa-codex-imagen-') as cwd:
         try:
-            async with asyncio.timeout(TIMEOUT):
-                process = await asyncio.create_subprocess_exec(
-                    str(binary), 'app-server', '--stdio', '--enable', 'image_generation',
-                    '--disable', 'shell_tool', '--disable', 'view_image', '--disable', 'hooks', '--disable', 'plugins',
-                    '--disable', 'multi_agent', '--disable', 'multi_agent_v2', '--disable', 'code_mode',
-                    '-c', 'mcp_servers={}', '-c', 'web_search="disabled"', '-c', 'model_provider="openai"',
-                    '-c', 'model_providers={}', '-c', 'chatgpt_base_url="https://chatgpt.com/backend-api/"',
-                    cwd=cwd, env=env, start_new_session=True, limit=MAX_LINE,
-                    stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
-                )
-                try:
-                    return await _Sesion(process).generar(home, cwd, prompt, size, quality, model=model, effort=effort)
-                finally:
-                    try:
-                        os.killpg(process.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-                    await process.communicate()
+            async with asyncio.timeout(TIMEOUT), _abierta(binary, cwd, env) as sesion:
+                return await sesion.generar(home, cwd, prompt, size, quality, model=model, effort=effort)
         except TimeoutError:
             raise ValueError('El encargo de imagen a Codex agotó su plazo. No se reintentó.') from None
         except (OSError, UnicodeError, json.JSONDecodeError):
