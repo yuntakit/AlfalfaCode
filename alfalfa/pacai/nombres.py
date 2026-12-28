@@ -67,7 +67,8 @@ CAMPOS = {
     'cache': 'cache', 'capacidad': 'capacity', 'capacidades': 'capabilities', 'carpeta': 'folder',
     'cierre': 'closing', 'clase': 'kind', 'clasificacion': 'classification', 'clave': 'key', 'codigo': 'code',
     'codigo_salida': 'exit_code', 'coincidencias': 'matches', 'cola': 'queue', 'comandos': 'commands',
-    'compactacion': 'compaction', 'compactar_en': 'compact_at', 'complemento': 'plugin', 'complementos': 'plugins',
+    'compactacion': 'compaction', 'compactar_en': 'compact_at', 'compactar_al': 'compact_percent',
+    'complemento': 'plugin', 'complementos': 'plugins',
     'composicion': 'composition', 'con_vision': 'with_vision', 'configuracion': 'configuration',
     'conflictos': 'conflicts', 'conservados': 'kept', 'consulta': 'query', 'contexto': 'context',
     'continuada_de': 'continued_from', 'corta': 'short', 'coste': 'cost', 'coste_estimado': 'estimated_cost',
@@ -137,7 +138,7 @@ CAMPOS = {
 # para los campos de esas órdenes (`set_settings`, `set_budget`, `jobs_command`…), sin ambigüedad.
 ORDEN = {ingles: castellano for castellano, ingles in CAMPOS.items()
          if castellano in ('modelo', 'esfuerzo', 'modo', 'instrucciones', 'activo', 'sesion', 'mes', 'aplicar',
-                           'turno', 'ruta', 'accion', 'encargos', 'paralelos', 'quitar', 'max_pasos')}
+                           'turno', 'ruta', 'accion', 'encargos', 'paralelos', 'quitar', 'max_pasos', 'compactar_al')}
 
 
 # Valores enumerados de AlfalfaCode → inglés, por la clave (ya inglesa) que los lleva. Se aplica a un texto o a

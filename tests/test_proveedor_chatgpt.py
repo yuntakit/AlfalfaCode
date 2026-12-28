@@ -10,7 +10,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from alfalfa import proveedores
-from alfalfa.proveedores import chatgpt, llavero
+from alfalfa.proveedores import chatgpt, llavero, openai
 from alfalfa.proveedores.conectar import ErrorAlConectar
 
 CLIENTE = 'oaiapp_prueba'
@@ -189,11 +189,25 @@ def test_catalogo_usa_los_modelos_visibles_de_la_cuenta(almacen, monkeypatch):
     fila, = proveedor.modelos()
     assert modelo == MODELO and fila['name'] == 'chatgpt/' + MODELO and proveedor.precio(modelo) is None
     # El tramo de la API decide cuándo compactar, sin que el plan parezca cobrar por token.
-    assert 'precio' not in fila and fila['herramientas']
+    assert 'precio' not in fila and fila['herramientas'] and fila['ventana'] <= chatgpt.VENTANA_DEL_PLAN
+
+
+def test_la_ventana_es_la_del_plan_y_no_la_de_la_api(monkeypatch):
+    """Con los 1,05M de la API, Contexto completo compactaba a los 945.000: el plan admite menos."""
+    from alfalfa import catalogo
+    ventanas = {'gpt-6.2-sol': 1_050_000, 'corto': 400_000}
+    monkeypatch.setattr(catalogo, 'ficha', lambda p, m, *a, **k: {'ventana': ventanas[m]})
+    assert openai.mostrar('gpt-6.2-sol')['model_info']['openai.context_length'] == 1_050_000
+    assert chatgpt.mostrar('corto')['model_info']['openai.context_length'] == 400_000
+
+    async def show():
+        async with httpx.AsyncClient(base_url='https://local.invalid', transport=chatgpt.Transporte(5)) as cliente:
+            return (await cliente.post('/api/show', json={'model': 'gpt-6.2-sol'})).json()
+    assert asyncio.run(show())['model_info']['openai.context_length'] == chatgpt.VENTANA_DEL_PLAN
 
 
 def test_el_plan_compacta_por_el_tramo_de_la_api_sin_cobrar_por_token(monkeypatch):
-    """Antes `tarifa` salía de `precio`, que en el plan es None: compactaba al 90 % de 1,05M (945.000)."""
+    """Antes `tarifa` salía de `precio`, que en el plan es None: compactaba al 90 % de la ventana."""
     from alfalfa import catalogo
     precio = {'entrada': 2, 'salida': 10, 'cache_lectura': 0.1,
               'tramo': {'desde': 272_000, 'entrada': 4, 'salida': 15, 'cache_lectura': 0.2}}

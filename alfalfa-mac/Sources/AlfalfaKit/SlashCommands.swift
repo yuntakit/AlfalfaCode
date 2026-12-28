@@ -88,7 +88,7 @@ public enum SlashCommand: String, CaseIterable, Sendable {
         case .esfuerzo: return "Elige el esfuerzo para los siguientes turnos"
         case .modo: return "Elige qué puede hacer el agente sin preguntarte"
         case .compactar: return "Resume la conversación para liberar contexto; escribe detrás qué conservar"
-        case .contexto: return "Ahorro (compacta antes de la tarifa cara) o completo (usa la ventana entera)"
+        case .contexto: return "Cuándo compactar sola: ahorro (antes de la tarifa cara) o un porcentaje, como 60"
         case .estado: return "Muestra el id, el modelo, el contexto y los tokens de la sesión"
         case .revisar: return "Revisa los cambios sin commit y busca fallos"
         case .inicializar: return "Crea un AGENTS.md con instrucciones para el agente"

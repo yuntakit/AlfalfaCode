@@ -27,7 +27,7 @@ struct PriceWarningCard: View {
                 HStack(spacing: 8) {
                     choice("Compactar ahora", primary: true) { session.compact() }
                         .disabled(!session.canCompact)
-                    choice("Seguir con contexto completo") { session.setContextMode(.full) }
+                    choice("Seguir con contexto completo") { session.setCompactionPoint(.percent(CompactionPoint.percents.upperBound)) }
                         .help("Usa la ventana entera; pasado el umbral cada petición "
                               + warning.tier.charges + ". No vuelve a preguntar en esta sesión.")
                     choice("Seguir en una sesión nueva") { session.continueInNewSession() }
@@ -62,40 +62,5 @@ struct PriceWarningCard: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityLabel(title)
-    }
-}
-
-/// En el panel de contexto: el tramo caro del modelo y el modo de la sesión, para cambiarlo.
-struct PriceTierRow: View {
-    let tier: PriceTier
-    let mode: ContextMode
-    var onMode: ((ContextMode) -> Void)?
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Text((tier.indicative ? "En la API cobra " : "Cobra ") + "\(tier.multiplier) desde \(CatalogFormat.window(tier.from))")
-                .font(.system(size: 12.5)).foregroundStyle(Theme.muted).lineLimit(2)
-            Spacer(minLength: 4)
-            if let onMode {
-                Menu {
-                    ForEach(ContextMode.allCases, id: \.self) { option in
-                        Button { onMode(option) } label: {
-                            if option == mode {
-                                Label(option.label, systemImage: "checkmark")
-                            } else {
-                                Text(option.label)
-                            }
-                        }
-                        .help(option.explanation)
-                    }
-                } label: {
-                    Text(mode.label).font(.system(size: 12.5, weight: .medium))
-                }
-                .menuStyle(.borderlessButton).fixedSize()
-                .help(mode.explanation)
-            } else {
-                Text(mode.label).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.secondary)
-            }
-        }
     }
 }

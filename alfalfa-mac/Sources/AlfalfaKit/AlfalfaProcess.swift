@@ -60,6 +60,7 @@ public enum Launcher {
     /// que empiece por «-» no se lea como opción.
     public static func stdioArguments(task: String?, resume: String?, model: String?,
                                       effort: String?, readOnly: Bool, images: [String] = [],
+                                      compaction: CompactionPoint? = nil,
                                       mode: String? = nil, wait: Bool = false, parent: String? = nil,
                                       title: String? = nil, keepAwake: Bool = true,
                                       browser: Bool = false, budget: Double? = nil,
@@ -100,6 +101,8 @@ public enum Launcher {
         if let resume { arguments += ["--reanudar", resume] }
         if let model, !model.isEmpty { arguments += ["--modelo", model] }
         if let effort, !effort.isEmpty { arguments += ["--esfuerzo", effort] }
+        // Ajustes ▸ Modelo ▸ Compactación: sólo al crearla, después lo guarda la sesión.
+        if let compaction, resume == nil { arguments += ["--contexto", compaction.argument] }
         if readOnly { arguments.append("--solo-lectura") }
         // Abrir la sesión guardada sin turno: el motor espera un mensaje o «compactar».
         if wait, resume != nil, task == nil { arguments.append("--esperar") }
@@ -110,6 +113,7 @@ public enum Launcher {
     /// Argumentos de `alfalfa --pacai`: los mismos ajustes que `--stdio`, sin encargo, adjuntos ni `--esperar`,
     /// porque con PACAI todo eso llega como mensajes (`PacaiClient.Opening`).
     public static func pacaiArguments(resume: String?, model: String?, effort: String?, readOnly: Bool,
+                                      compaction: CompactionPoint? = nil,
                                       mode: String? = nil, parent: String? = nil, title: String? = nil,
                                       keepAwake: Bool = true, browser: Bool = false, budget: Double? = nil,
                                       monthlyBudget: Double? = nil, diagnostics: Bool = true,
@@ -119,7 +123,7 @@ public enum Launcher {
                                       cuyBrowserFromPath: Bool? = nil, brainstorm: BrainstormConfiguration? = nil,
                                       prototype: Bool = false) -> [String] {
         var arguments = stdioArguments(task: nil, resume: resume, model: model, effort: effort, readOnly: readOnly,
-                                       mode: mode, parent: parent, title: title, keepAwake: keepAwake,
+                                       compaction: compaction, mode: mode, parent: parent, title: title, keepAwake: keepAwake,
                                        browser: browser, budget: budget, monthlyBudget: monthlyBudget,
                                        diagnostics: diagnostics, swiftDiagnostics: swiftDiagnostics,
                                        commitSignature: commitSignature, queue: queue, browserEngine: browserEngine,

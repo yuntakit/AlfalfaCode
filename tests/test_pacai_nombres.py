@@ -117,6 +117,8 @@ def asyncio_tarea(c, args):
      {'tipo': 'ajustes', 'modelo': 'm', 'esfuerzo': 'high', 'modo': 'auto'}),
     ('compact', {'instructions': 'breve'}, {'tipo': 'compactar', 'instrucciones': 'breve'}),
     ('set_context_mode', {'mode': 'saving'}, {'tipo': 'contexto', 'modo': 'ahorro'}),
+    ('set_context_mode', {'mode': 'full', 'compact_percent': 60},
+     {'tipo': 'contexto', 'modo': 'completo', 'compactar_al': 60}),
     ('set_budget', {'session': 5, 'month': None}, {'tipo': 'presupuesto', 'sesion': 5, 'mes': None}),
     ('set_keep_awake', {'active': False}, {'tipo': 'mantener_despierto', 'activo': False}),
     ('set_diagnostics', {'active': True}, {'tipo': 'diagnosticos', 'activo': True}),

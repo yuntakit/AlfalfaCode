@@ -21,7 +21,7 @@ public enum AlfalfaCommand: Equatable, Sendable {
     /// respuesta del modelo si hay uno en marcha. Las instrucciones centran el resumen.
     case compact(instructions: String? = nil)
     /// `/contexto` y el aviso de tarifa: Ahorro o Contexto completo. Vale ya, también a mitad de turno.
-    case contextMode(ContextMode)
+    case contextMode(ContextMode, percent: Int? = nil)
     /// «Seguir en una sesión nueva»: corta el turno, compacta y abre otra con el resumen.
     case continueInNewSession
     /// Detener una orden en segundo plano (`p1`) o todas (`todos`).
@@ -78,7 +78,10 @@ public enum AlfalfaCommand: Equatable, Sendable {
             object = id.map { ["tipo": "enviar_ahora", "texto": text, "id": $0] } ?? ["tipo": "enviar_ahora", "texto": text]
         case .redirect: object = ["tipo": "redirigir"]
         case let .unqueue(id): object = ["tipo": "quitar_de_cola", "id": id]
-        case let .contextMode(mode): object = ["tipo": "contexto", "modo": mode.rawValue]
+        case let .contextMode(mode, percent):
+            var fields: [String: Any] = ["tipo": "contexto", "modo": mode.rawValue]
+            fields["compactar_al"] = percent
+            object = fields
         case .continueInNewSession: object = ["tipo": "continuar_en_nueva"]
         case let .stopProcess(id): object = ["tipo": "detener_proceso", "id": id]
         case let .keepAwake(on): object = ["tipo": "mantener_despierto", "activo": on]

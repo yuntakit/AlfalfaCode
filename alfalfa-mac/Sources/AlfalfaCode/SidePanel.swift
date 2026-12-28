@@ -17,7 +17,7 @@ struct SidePanel: View {
     var onCompact: (() -> Void)?
     var onStopProcess: ((String) -> Void)?
     /// Ahorro o Contexto completo, con un modelo que cobra más por contexto largo.
-    var onContextMode: ((ContextMode) -> Void)?
+    var onCompactionPoint: ((CompactionPoint) -> Void)?
     /// El tope propio de la sesión (nil: sigue el de Ajustes) y cómo cambiarlo desde el panel.
     var sessionCap: SessionCap?
     var onSessionCap: ((SessionCap?) -> Void)?
@@ -158,8 +158,9 @@ struct SidePanel: View {
                     .font(.callout).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             compactFooter(timeline)
-            if let tier = timeline.priceTier {
-                PriceTierRow(tier: tier, mode: timeline.contextMode ?? .saving, onMode: onContextMode)
+            if limit > 0, timeline.compactThreshold != nil {
+                CompactionPointRow(point: timeline.compactionPoint, limit: limit, tier: timeline.priceTier,
+                                   onChange: onCompactionPoint)
             }
             VStack(alignment: .leading, spacing: 4) {
                 stat("Mensajes", "\(messages)")

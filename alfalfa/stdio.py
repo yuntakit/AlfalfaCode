@@ -522,10 +522,11 @@ class Transport:
             elif value.get('tipo') == 'compactar':
                 self.compact(value.get('instrucciones'))
             elif value.get('tipo') == 'contexto':
-                from .compactacion import MODOS_CONTEXTO
-                if value.get('modo') not in MODOS_CONTEXTO or self.context_mode is None:
+                from .compactacion import comprobar_contexto
+                comprobar_contexto(value.get('modo'), value.get('compactar_al'))
+                if self.context_mode is None:
                     raise ValueError()
-                self.context_mode(value['modo'])
+                self.context_mode(value['modo'], value.get('compactar_al'))
             elif value.get('tipo') == 'continuar_en_nueva':
                 if self.compacting:
                     self.emit('evento', rol='system', hora=time.time(),
@@ -792,7 +793,15 @@ class CierreSeguro:
 
 
 async def run(args, transport):
-    from .terminal import SinProveedorPorDefecto, TerminalManager, diagnostics, keep_awake, signature, swift_diagnostics
+    from .terminal import (
+        SinProveedorPorDefecto,
+        TerminalManager,
+        contexto_de,
+        diagnostics,
+        keep_awake,
+        signature,
+        swift_diagnostics,
+    )
     manager = None
     reader_task = None
     pipe = None
@@ -846,7 +855,7 @@ async def run(args, transport):
         from .permisos.modos import catalogo as modos_disponibles
         transport.emit('sesion', id=manager.task['id'], cwd=manager.task['cwd'],
                        modelo=manager.task['model'], esfuerzo=manager.task['effort'], modo=manager.task['modo'],
-                       contexto=manager.task.get('contexto_modo') or 'ahorro',
+                       **contexto_de(manager.task),
                        # Los modos que admite este motor: el cliente los pinta sin tenerlos escritos.
                        modos=modos_disponibles(),
                        # Lo ya gastado: al reanudar, el panel lo enseña sin esperar al primer turno.
@@ -908,9 +917,9 @@ async def run(args, transport):
         transport.swift_diagnostics = lambda activo: manager.cola_encargos.cambiar('diagnosticos', activo,
                                                                                     metodo='cambiar_swift')
 
-        def cambiar_contexto(modo):
+        def cambiar_contexto(modo, porcentaje=None):
             try:
-                manager.cambiar_contexto(modo)
+                manager.cambiar_contexto(modo, porcentaje)
             except ValueError as exc:
                 transport.emit('error', texto=str(exc))
 
@@ -1045,7 +1054,7 @@ async def run(args, transport):
                 manager.save()
                 transport.emit('sesion', id=manager.task['id'], cwd=manager.task['cwd'],
                                modelo=manager.task['model'], esfuerzo=manager.task['effort'], modo=manager.task['modo'],
-                               contexto=manager.task.get('contexto_modo') or 'ahorro')
+                               **contexto_de(manager.task))
             # Imágenes para un modelo que no las ve: se rechaza el mensaje sin empezar el turno.
             # La app lo quita de la conversación y lo devuelve al cuadro (`rechazado`).
             rechazo = await manager.sin_vision(prompt)

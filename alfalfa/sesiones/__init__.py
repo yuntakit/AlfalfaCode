@@ -257,7 +257,8 @@ def bifurcar(sesiones, ident, turno=None):
 
 
 # Lo que una sesión continuada hereda de la de origen.
-HEREDADO = ('cwd', 'provider', 'runner', 'model', 'effort', 'modo', 'contexto_modo', 'objective', 'padre')
+HEREDADO = ('cwd', 'provider', 'runner', 'model', 'effort', 'modo', 'contexto_modo', 'compactar_al', 'objective',
+            'padre')
 # Lo que no hereda su estado nativo: las incidencias (y sus resoluciones) señalan operaciones de una
 # conversación que la nueva ya no ve, y el bucle le pediría resolverlas sin contexto; los avisos
 # ya dados y el detector de repeticiones son de la otra conversación. Sí hereda los cambios

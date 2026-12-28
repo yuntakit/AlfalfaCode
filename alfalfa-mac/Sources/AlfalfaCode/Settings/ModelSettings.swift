@@ -28,6 +28,10 @@ struct ModelSettings: View {
                 }
                 .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 420)
             }
+            SettingsBlock(title: "Compactación",
+                          detail: "Cuándo resume sola la conversación una sesión nueva. " + model.compaction.explanation) {
+                CompactionDefaultPicker(point: binding(\.compaction))
+            }
             SettingsBlock(title: "Permisos", detail: model.defaultMode.summary) {
                 Picker("Permisos", selection: binding(\.defaultMode)) {
                     ForEach(PermissionMode.allCases.filter { $0 != .turbo }, id: \.self) { mode in
@@ -43,5 +47,32 @@ struct ModelSettings: View {
 
     private func binding<Value>(_ path: ReferenceWritableKeyPath<AppModel, Value>) -> Binding<Value> {
         Binding(get: { model[keyPath: path] }, set: { model[keyPath: path] = $0 })
+    }
+}
+
+/// Ahorro, un porcentaje del menú u otro escrito, para las sesiones nuevas.
+private struct CompactionDefaultPicker: View {
+
+    // MARK: - Propiedades
+
+    @Binding var point: CompactionPoint
+
+    @State private var typing = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Picker("Compactación", selection: $point) {
+                Text(CompactionPoint.saving.label).tag(CompactionPoint.saving)
+                ForEach(CompactionPoint.options(including: point), id: \.self) { Text($0.label).tag($0) }
+            }
+            .labelsHidden().fixedSize().accessibilityLabel("Cuándo compactar en las sesiones nuevas")
+            Button("Otro porcentaje…") { typing = true }
+                .popover(isPresented: $typing, arrowEdge: .bottom) {
+                    CompactionPercentField(percent: point.percentShown) { percent in
+                        typing = false
+                        point = .percent(percent)
+                    }
+                }
+        }
     }
 }

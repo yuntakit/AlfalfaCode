@@ -36,6 +36,8 @@ def _valor(accion):
         return [str(next(c for c in accion.choices if c != accion.default))]
     if accion.type is json.loads:
         return ['[]']
+    if accion.dest == 'contexto':
+        return ['60%']
     if accion.type is not None:
         return ['3']
     return ['x'] * (accion.nargs if isinstance(accion.nargs, int) else 1)

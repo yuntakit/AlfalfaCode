@@ -418,8 +418,8 @@ class Subagentes:
                     effort=str(args.get('reasoning_effort') or tipo.get('esfuerzo') or principal.get('effort')
                                or 'medium'),
                     modo=principal.get('modo'), subagente_de=principal['id'],
-                    # Ahorro o contexto completo, como la sesión que lo lanza.
-                    **({'contexto_modo': principal['contexto_modo']} if principal.get('contexto_modo') else {}))
+                    # Ahorro, contexto completo o su porcentaje, como la sesión que lo lanza.
+                    **{k: principal[k] for k in ('contexto_modo', 'compactar_al') if principal.get(k)})
         if principal.get('lluvia_limite'):
             task['lluvia_limite'] = principal['lluvia_limite']
             task['lluvia_referencia'] = principal.get('lluvia_referencia', [])

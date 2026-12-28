@@ -160,8 +160,10 @@ extension PacaiClient {
             var payload: [String: Any] = [:]
             payload["instructions"] = instructions
             return order("compact", payload)
-        case let .contextMode(mode):
-            return order("set_context_mode", ["mode": PacaiNames.values["context"]?[mode.rawValue] ?? mode.rawValue])
+        case let .contextMode(mode, percent):
+            var payload: [String: Any] = ["mode": PacaiNames.values["context"]?[mode.rawValue] ?? mode.rawValue]
+            payload["compact_percent"] = percent
+            return order("set_context_mode", payload)
         case .continueInNewSession: return order("continue_in_new_session", [:])
         case let .stopProcess(id): return order("stop_process", ["id": id])
         case let .settings(model, effort, mode):

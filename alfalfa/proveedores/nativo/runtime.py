@@ -2127,11 +2127,12 @@ class NativeRuntime:
         return modo if modo in MODOS_CONTEXTO else AHORRO
 
     def _tope(self):
-        """Umbral de compactación automática: la ventana, el del usuario y, en Ahorro, la tarifa."""
-        from ...compactacion import AHORRO, limite
+        """Umbral de compactación automática: la ventana (o su porcentaje), el del usuario y, en Ahorro, la tarifa."""
+        from ...compactacion import AHORRO, limite, porcentaje_de
         tarifa = self._tarifa_activa()
         return limite(self.context_tokens, self.compact_limit,
-                      tarifa['desde'] if tarifa and self._modo_contexto() == AHORRO else None)
+                      tarifa['desde'] if tarifa and self._modo_contexto() == AHORRO else None,
+                      porcentaje_de(self.task))
 
     def _nombre_del_modelo(self):
         ficha = getattr(self, '_ficha', None)

@@ -13,6 +13,7 @@ public struct Preferences {
         public static let defaultModel = "ajustes.modelo"
         public static let defaultEffort = "ajustes.esfuerzo"
         public static let defaultMode = "ajustes.permisos"
+        public static let compaction = "ajustes.compactacion"
         public static let keepAwake = "ajustes.mantenerDespierto"
         public static let sessionBudget = "ajustes.presupuestoSesion"
         public static let monthlyBudget = "ajustes.presupuestoMes"
@@ -61,6 +62,12 @@ public struct Preferences {
     public var defaultEffort: String? {
         get { text(Key.defaultEffort) }
         nonmutating set { store(newValue, Key.defaultEffort) }
+    }
+
+    /// Cuándo compactan solas las sesiones nuevas; `nil`, lo del motor (Ahorro).
+    public var compaction: CompactionPoint? {
+        get { text(Key.compaction).flatMap(CompactionPoint.init(argument:)) }
+        nonmutating set { store(newValue?.argument, Key.compaction) }
     }
 
     /// Sólo un modo que exista: uno guardado por una versión con otros modos no cuenta.

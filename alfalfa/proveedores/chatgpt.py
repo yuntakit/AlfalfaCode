@@ -35,6 +35,9 @@ DINAMICO = 'dynamic_agent_client'
 PERMISO = 'chatgpt.tokens.use.direct'
 SCOPES = ('openid', 'profile', 'email', 'offline_access', 'resource.invoke', PERMISO)
 SECRETOS = ('access_token', 'refresh_token', 'id_token')
+# Lo más que admite el plan, menos que los 1,05M de la API: el `max_context_window` que declara Codex para sus modelos,
+# en diciembre de 2026.
+VENTANA_DEL_PLAN = 872_000
 AVISO = 'Conecta tu plan con `alfalfa --connect chatgpt` o desde Ajustes ▸ Proveedores.'
 
 
@@ -303,6 +306,13 @@ def desconectar():
     return confirmada
 
 
+def mostrar(modelo):
+    """Lo de la API de OpenAI, con la ventana del plan: la compactación se mide sobre ella."""
+    info = openai.mostrar(modelo)
+    info['model_info']['openai.context_length'] = min(info['model_info']['openai.context_length'], VENTANA_DEL_PLAN)
+    return info
+
+
 class Transporte(httpx.AsyncBaseTransport):
     """Responses en streaming con herramientas de función aprobadas por el arnés local."""
 
@@ -323,7 +333,7 @@ class Transporte(httpx.AsyncBaseTransport):
         if not isinstance(modelo, str) or not modelo:
             return openai._json(400, {'error': 'Falta el modelo del plan de ChatGPT.'})
         if ruta == '/api/show':
-            return openai._json(200, openai.mostrar(modelo))
+            return openai._json(200, mostrar(modelo))
         if ruta != '/api/chat':
             return openai._json(404, {'error': 'Ruta no disponible con el plan de ChatGPT.'})
         try:
@@ -397,7 +407,7 @@ class ChatGPT(Proveedor):
 
     def tarifa(self, modelo):
         """El tramo de la API, orientativo (`orientativa`): el plan no cobra por token (`precio` sigue en
-        None). Sin él, la compactación esperaba al 90 % de la ventana de 1,05M y cada paso volvía a mandar
+        None). Sin él, la compactación esperaba al 90 % de la ventana y cada paso volvía a mandar
         cientos de miles de tokens."""
         from .. import catalogo
         datos = (catalogo.tarifa((self.ficha(modelo) or {}).get('precio'), 'openai', modelo)
@@ -467,7 +477,7 @@ class ChatGPT(Proveedor):
             if not isinstance(slug, str) or not openai.es_de_chat(slug):
                 continue
             nombre = fila.get('display_name')
-            info = openai.mostrar(slug)
+            info = mostrar(slug)
             vision = None if info.get('vision_conocida') is False else 'vision' in info['capabilities']
             _, esfuerzos = openai.razonamiento(slug)
             modelos.append({'name': ID + '/' + slug, 'model': ID + '/' + slug, 'proveedor': ID,

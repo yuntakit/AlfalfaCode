@@ -13,7 +13,7 @@ from unittest.mock import patch
 import pytest
 
 from alfalfa import catalogo
-from alfalfa.compactacion import PREFIJO, PROMPT, limite, tokens_aprox, tokens_cortos
+from alfalfa.compactacion import PREFIJO, PROMPT, leer_contexto, limite, tokens_aprox, tokens_cortos
 from alfalfa.proveedores.nativo import historial
 from alfalfa.proveedores.nativo.runtime import NativeRuntime, _tarifa_valida
 from alfalfa.stdio import CONTINUAR, Transport
@@ -77,6 +77,7 @@ def test_limite_y_tarifa_saneada():
     assert limite(VENTANA, None, 100_000) == 90_000
     assert limite(VENTANA, 50_000, 100_000) == 50_000
     assert limite(VENTANA) == 900_000
+    assert limite(VENTANA, None, None, 60) == 600_000 and limite(VENTANA, 500_000, None, 60) == 500_000
     assert tokens_cortos(1_050_000) == '1,05M' and tokens_cortos(100_000) == '100K'
     assert _tarifa_valida(TARIFA) == TARIFA
     assert _tarifa_valida({'desde': 100_000, 'entrada': 1, 'salida': 1}) is None
@@ -213,6 +214,61 @@ def test_cambiar_de_modo_vale_ya_y_se_guarda(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match='Modo de contexto'):
         otro.elegir_contexto('gratis')
     otro.close()
+
+
+@pytest.mark.parametrize('texto, leido', [
+    ('ahorro', ('ahorro', None)), ('Completo', ('completo', None)), ('60', ('completo', 60)), ('60%', ('completo', 60)),
+    (' 90 % ', ('completo', 90)), ('20', ('completo', 20))])
+def test_el_contexto_se_escribe_como_modo_o_como_porcentaje(texto, leido):
+    assert leer_contexto(texto) == leido
+
+
+@pytest.mark.parametrize('texto', ['19', '91', '-60', '60.5', '6²', '', 'medio', '0'])
+def test_un_contexto_que_no_vale_se_rechaza(texto):
+    with pytest.raises(ValueError):
+        leer_contexto(texto)
+
+
+@pytest.mark.parametrize('tarifa', [TARIFA, None])
+def test_compacta_al_porcentaje_elegido_aunque_el_modelo_cobre_mas(tmp_path, monkeypatch, tarifa):
+    s = Sesion(tmp_path, monkeypatch, contexto='60%')
+    # Pasa de sobra los 90K de Ahorro; al pasar los 600K, compacta.
+    modelo = Modelo([leer(), leer(), leer()], usos=[900, 590_000, 601_000, 900], tarifa=tarifa)
+    assert s.correr(modelo) == 0
+    assert len(modelo.resumenes) == 1 and len(modelo.payloads) == 4
+    contexto = s.filas('contexto')[-1]
+    assert contexto['umbral'] == 600_000 and contexto['compactar_al'] == 60
+    guardada = json.loads((s.m.directory / 'task.json').read_text())
+    assert guardada['contexto_modo'] == 'completo' and guardada['compactar_al'] == 60
+    s.m.close()
+
+
+def test_cambiar_el_porcentaje_vale_ya_y_el_modo_lo_quita(tmp_path, monkeypatch):
+    s = Sesion(tmp_path, monkeypatch)
+    assert s.correr(Modelo([leer()], usos=[900, 900], tarifa=None)) == 0
+    s.transport.context_mode = s.m.cambiar_contexto
+    s.transport.receive(json.dumps({'tipo': 'contexto', 'modo': 'completo', 'compactar_al': 60}))
+    sesion, contexto = s.filas('sesion')[-1], s.filas('contexto')[-1]
+    assert sesion['contexto'] == 'completo' and sesion['compactar_al'] == 60
+    assert contexto['umbral'] == 600_000 and contexto['compactar_al'] == 60
+    assert s.filas('evento')[-1]['texto'] == 'Compactaré al 60 % de la ventana, a los 600K tokens.'
+    for malo in ({'modo': 'completo', 'compactar_al': 95}, {'modo': 'ahorro', 'compactar_al': 60},
+                 {'modo': 'completo', 'compactar_al': '60'}, {'modo': 'completo', 'compactar_al': True}):
+        antes = len(s.filas('error'))
+        s.transport.receive(json.dumps(dict(malo, tipo='contexto')))
+        assert len(s.filas('error')) == antes + 1 and s.m.task['compactar_al'] == 60
+    s.transport.receive(json.dumps({'tipo': 'contexto', 'modo': 'ahorro'}))
+    assert 'compactar_al' not in s.filas('sesion')[-1] and s.filas('contexto')[-1]['umbral'] == VENTANA * 9 // 10
+    assert 'compactar_al' not in s.m.task
+    s.m.close()
+
+
+def test_la_orden_acepta_un_porcentaje(capsys):
+    from alfalfa.terminal import parser_de_la_orden
+    assert parser_de_la_orden().parse_args(['--context', '60%']).contexto == '60%'
+    with pytest.raises(SystemExit):
+        parser_de_la_orden().parse_args(['--context', '95'])
+    assert 'del 20 al 90' in capsys.readouterr().err
 
 
 def test_una_salida_enorme_se_recorta_antes_de_pasar_el_umbral(tmp_path, monkeypatch):

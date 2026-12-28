@@ -328,7 +328,7 @@ public struct Timeline: Equatable, Sendable {
             contextLimit = context.limit
             contextBreakdown = context.breakdown
             contextDetails = context.details
-            contextMode = context.details?.priceTier?.mode
+            readCompactionPoint(context.details)
         }
         totalTokens = tokens
         totalCost = cost
@@ -505,6 +505,21 @@ public struct Timeline: Equatable, Sendable {
 
     /// Ahorro o Contexto completo, como lo dijo el motor; nil hasta que lo diga.
     public private(set) var contextMode: ContextMode?
+    /// El porcentaje de la ventana que eligió la sesión para compactar; nil si compacta como siempre.
+    public private(set) var compactPercent: Int?
+
+    /// Cuándo compacta sola. Ahorro sin tarifa que evitar es lo mismo que el máximo de la ventana.
+    public var compactionPoint: CompactionPoint {
+        contextMode != .full && priceTier != nil ? .saving
+            : .percent(compactPercent ?? CompactionPoint.percents.upperBound)
+    }
+
+    /// `contexto` y las sesiones guardadas dicen el modo en la tarifa, o sólo el porcentaje si no la hay.
+    private mutating func readCompactionPoint(_ details: ContextDetails?) {
+        guard let details else { return }
+        compactPercent = details.compactPercent
+        if let mode = details.priceTier?.mode ?? (details.compactPercent == nil ? nil : .full) { contextMode = mode }
+    }
 
     /// El tramo de contexto largo del modelo de la sesión, si lo tiene.
     public var priceTier: PriceTier? { contextDetails?.priceTier }
@@ -621,6 +636,7 @@ public struct Timeline: Equatable, Sendable {
             if let cost = info.cost { totalCost = cost }
             if let mode = info.contextMode {
                 contextMode = mode
+                compactPercent = info.compactPercent
                 // Elegido el modo (botón, /contexto o Ajustes), el aviso ya no espera respuesta.
                 if mode == .full { answerPriceWarnings() }
             }
@@ -644,7 +660,7 @@ public struct Timeline: Equatable, Sendable {
             if let mcp { mcpContext = mcp }
             if let breakdown { contextBreakdown = breakdown }
             if let details { contextDetails = details }
-            if let mode = details?.priceTier?.mode { contextMode = mode }
+            readCompactionPoint(details)
         case let .sessionUsage(tokens, cost, usage):
             totalTokens = tokens
             if let usage { tokenUsage = usage }

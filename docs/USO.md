@@ -798,7 +798,7 @@ v2, como `ediciones`) recibe `error` `invalid_message` con los valores que valen
 |---|---|
 | `alfalfa.set_settings` (`model`, `effort`, `max_steps`: entero de 1 a 1000, `mode`: `auto`, `manual`, `accept_edits`, `plan`, `turbo` o `bypass_permissions`) | `ajustes` (`modelo`, `esfuerzo`, `max_pasos`, `modo`): se aplica al iniciar el próximo turno |
 | `alfalfa.compact` (`instructions`), `alfalfa.continue_in_new_session` | `compactar`, `continuar_en_nueva` |
-| `alfalfa.set_context_mode` (`mode`: `saving` o `full`) | `contexto` (`ahorro`, `completo`) |
+| `alfalfa.set_context_mode` (`mode`: `saving` o `full`; `compact_percent`, 20–90, con `full`) | `contexto` (`ahorro`, `completo`; `compactar_al`) |
 | `alfalfa.set_budget` (`session`, `month`, en dólares; `tokens`) | `presupuesto` (`sesion`, `mes`, `tokens`) |
 | `alfalfa.set_keep_awake`, `alfalfa.set_diagnostics`, `alfalfa.set_swift_diagnostics`, `alfalfa.set_signing` (`active`) | `mantener_despierto`, `diagnosticos`, `diagnosticos_swift`, `firma` (`activo`) |
 | `alfalfa.resolve_learning` (`id`, `apply`), `alfalfa.review_code` (`turn`, `model`), `alfalfa.cancel_code_review` | `aprendizaje`, `revisar_codigo`, `cancelar_revision_codigo` |

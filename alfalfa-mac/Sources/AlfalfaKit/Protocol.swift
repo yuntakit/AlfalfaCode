@@ -12,6 +12,8 @@ public struct SessionInfo: Equatable, Sendable {
     public var mode: String = ""
     /// Ahorro o contexto completo (`contexto`); nil en motores anteriores.
     public var contextMode: ContextMode?
+    /// El porcentaje de la ventana al que compacta (`compactar_al`); nil si la sesión no eligió uno.
+    public var compactPercent: Int? = nil
     /// Tokens y coste estimado acumulados de la sesión (`tokens`, `coste`): al reanudar, el panel
     /// los enseña ya, sin esperar a que acabe el primer turno. nil en motores anteriores.
     public var tokens: Int? = nil
@@ -559,9 +561,12 @@ public struct ContextDetails: Equatable, Sendable {
     public var memoryFiles: [ContextEntry]
     /// Tramo de contexto largo del modelo y modo de la sesión (`tarifa`); nil si el modelo no lo tiene.
     public var priceTier: PriceTier?
+    /// El porcentaje de la ventana al que compacta, si la sesión eligió uno (`compactar_al`).
+    public var compactPercent: Int?
 
     public init(estimate: Int? = nil, threshold: Int? = nil, memoryFiles: [ContextEntry] = [],
-                priceTier: PriceTier? = nil) {
+                priceTier: PriceTier? = nil, compactPercent: Int? = nil) {
+        self.compactPercent = compactPercent
         self.priceTier = priceTier
         self.estimate = estimate
         self.threshold = threshold
@@ -1169,6 +1174,7 @@ public enum AlfalfaMessage: Equatable, Sendable {
         return SessionInfo(id: id, cwd: cwd, model: object["modelo"] as? String ?? "",
                            effort: object["esfuerzo"] as? String ?? "", mode: object["modo"] as? String ?? "",
                            contextMode: (object["contexto"] as? String).flatMap(ContextMode.init(rawValue:)),
+                           compactPercent: integer(object["compactar_al"]),
                            tokens: integer(object["tokens"]), cost: amount(object["coste"]),
                            richView: bool(object["vista_enriquecida"]))
     }
@@ -1288,7 +1294,8 @@ public enum AlfalfaMessage: Equatable, Sendable {
         let memory = entries(object["memoria"], name: "ruta")
         let tier = PriceTier.parse(object["tarifa"])
         guard estimate != nil || threshold != nil || object["memoria"] != nil || tier != nil else { return nil }
-        return ContextDetails(estimate: estimate, threshold: threshold, memoryFiles: memory, priceTier: tier)
+        return ContextDetails(estimate: estimate, threshold: threshold, memoryFiles: memory, priceTier: tier,
+                              compactPercent: integer(object["compactar_al"]))
     }
 
     private static func compaction(_ value: Any?) -> Compaction? {

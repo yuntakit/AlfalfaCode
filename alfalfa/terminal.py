@@ -919,29 +919,30 @@ class TerminalManager:
         `Importadas.aviso`): la app lo enseña con «Revisar y autorizar…»."""
         self._aviso_con_datos(task, text, 'importadas', datos)
 
-    def elegir_contexto(self, modo):
-        """`--context ahorro|completo` al abrir la sesión: queda guardado con ella."""
-        from .compactacion import MODOS_CONTEXTO
-        if modo not in MODOS_CONTEXTO:
-            raise ValueError('Modo de contexto desconocido: ' + str(modo))
-        self.task['contexto_modo'] = modo
+    def elegir_contexto(self, valor):
+        """`--context ahorro|completo|60%` al abrir la sesión: queda guardado con ella."""
+        from .compactacion import guardar_contexto, leer_contexto
+        guardar_contexto(self.task, *leer_contexto(valor))
         self.save()
 
-    def cambiar_contexto(self, modo):
-        """`/contexto ahorro|completo` o los botones del aviso: vale ya, también a mitad de turno
-        (el motor lo mira antes de cada respuesta) y se guarda con la sesión."""
+    def cambiar_contexto(self, modo, porcentaje=None):
+        """`/contexto ahorro|completo|60%`, el panel o los botones del aviso: vale ya, también a mitad de
+        turno (el motor lo mira antes de cada respuesta) y se guarda con la sesión."""
         from . import catalogo
-        from .compactacion import AHORRO, MODOS_CONTEXTO, limite, tokens_cortos
-        if modo not in MODOS_CONTEXTO:
-            raise ValueError('Modo de contexto desconocido: ' + str(modo))
-        self.task['contexto_modo'] = modo
+        from .compactacion import AHORRO, guardar_contexto, limite, porcentaje_de, tokens_cortos
+        guardar_contexto(self.task, modo, porcentaje)
         tarifa = self.task.get('context_tarifa') if isinstance(self.task.get('context_tarifa'), dict) else None
         if tarifa:
             tarifa = self.task['context_tarifa'] = dict(tarifa, modo=modo)
-            ventana = self.task.get('context_limit')
-            if isinstance(ventana, int) and ventana > 0:
-                self.task['context_umbral'] = limite(ventana, self.compact_limit,
-                                                     tarifa['desde'] if modo == AHORRO else None)
+        ventana, umbral, porcentaje = self.task.get('context_limit'), None, porcentaje_de(self.task)
+        if isinstance(ventana, int) and ventana > 0 and 'context_umbral' in self.task:
+            umbral = self.task['context_umbral'] = limite(ventana, self.compact_limit,
+                                                          tarifa['desde'] if tarifa and modo == AHORRO else None,
+                                                          porcentaje)
+        if porcentaje:
+            texto = ('Compactaré al ' + str(porcentaje) + ' % de la ventana'
+                     + (', a los ' + tokens_cortos(umbral) + ' tokens' if umbral else '') + '.')
+        elif tarifa:
             caro = 'a partir de ' + tokens_cortos(tarifa['desde']) + ' tokens cada petición cuesta ' \
                 + ('en la API ' if tarifa.get('orientativa') else '') + catalogo.veces(tarifa)
             texto = ('Ahorro: compactaré antes de llegar a ' + tokens_cortos(tarifa['desde']) + ' tokens ('
@@ -955,7 +956,7 @@ class TerminalManager:
         self.event(self.task, 'system', texto)
         if self.transport is not None:
             self.transport.emit('sesion', id=self.task['id'], cwd=self.task['cwd'], modelo=self.task['model'],
-                                esfuerzo=self.task['effort'], modo=self.task['modo'], contexto=modo)
+                                esfuerzo=self.task['effort'], modo=self.task['modo'], **contexto_de(self.task))
             tokens, ventana = self.task.get('context_tokens'), self.task.get('context_limit')
             if isinstance(tokens, int) and isinstance(ventana, int):
                 self._ultimo_contexto = None
@@ -1585,12 +1586,24 @@ def texto_del_gasto(task):
     return ' · '.join(partes)
 
 
+def contexto_de(task):
+    """El modo de contexto para el evento `sesion` y, si la sesión eligió uno, su porcentaje."""
+    from .compactacion import porcentaje_de
+    porcentaje = porcentaje_de(task)
+    return dict(contexto=task.get('contexto_modo') or 'ahorro', **({'compactar_al': porcentaje} if porcentaje else {}))
+
+
 def desglose_de(task):
     """Lo que el evento `contexto` añade al total medido, si se conoce: el reparto estimado
     (`desglose`), el uso estimado ahora (`estimado`, lo medido más lo añadido después), el
     umbral de compactación automática (`umbral`), los archivos de memoria (`memoria`) y,
-    con un modelo que cobra más por contexto largo, su tramo y el modo de la sesión (`tarifa`)."""
+    con un modelo que cobra más por contexto largo, su tramo y el modo de la sesión (`tarifa`), y
+    el porcentaje de la ventana al que compacta, si la sesión eligió uno (`compactar_al`)."""
+    from .compactacion import porcentaje_de
     extra = {}
+    porcentaje = porcentaje_de(task)
+    if porcentaje:
+        extra['compactar_al'] = porcentaje
     partes = task.get('context_desglose')
     if isinstance(partes, dict) and all(isinstance(v, int) for v in partes.values()):
         extra['desglose'] = partes
@@ -1610,6 +1623,16 @@ def desglose_de(task):
 
 
 EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max')
+
+
+def _contexto(valor):
+    """El valor de `--context`, comprobado al leer la orden."""
+    from .compactacion import leer_contexto
+    try:
+        leer_contexto(valor)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+    return valor
 
 
 def ollama_orden(args):
@@ -1838,9 +1861,11 @@ def parser_de_la_orden():
                         help='Con --stdio y --resume: abrir la sesión sin turno y esperar un mensaje o «compactar»')
     parser.add_argument('--compact-at', '--compactar-en', dest='compactar_en', type=int, metavar='TOKENS',
                         help='Compactar el contexto al llegar a estos tokens (como mucho, el 90 %% de la ventana)')
-    parser.add_argument('--context', '--contexto', dest='contexto', choices=('ahorro', 'completo'),
-                        help='Con un modelo que cobra más por contexto largo (Luna pasados 272K, Haiku 5.5 pasados '
-                             '100K): «ahorro» (por defecto) compacta antes; «completo» usa la ventana entera')
+    parser.add_argument('--context', '--contexto', dest='contexto', type=_contexto,
+                        metavar='ahorro|completo|60%%',
+                        help='Cuándo compactar. «ahorro» (por defecto): antes de que el modelo cobre más por contexto '
+                             'largo (Luna pasados 272K, Haiku 5.5 pasados 100K). «completo»: al 90 %% de la ventana. '
+                             'O el porcentaje de la ventana que quieras, del 20 al 90')
     parser.add_argument('--fork', '--bifurcar', dest='bifurcar',
                         metavar='ID', help='Seguir en una sesión nueva desde el final de un turno')
     parser.add_argument('--parent', '--padre', dest='padre',

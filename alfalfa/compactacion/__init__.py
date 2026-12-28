@@ -6,7 +6,8 @@ Apache-2.0; ver NOTICE, LICENSE y PROCEDENCIA.md de esta carpeta):
 
 - Se dispara al llegar al 90 % de la ventana del modelo o al límite que elija el
   usuario, si es menor (`auto_compact_token_limit`, openai_models.rs), o a mano.
-  Propio de AlfalfaCode: con un modelo que cobra más toda la petición pasado un
+  Propio de AlfalfaCode: ese límite también puede ser un porcentaje de la ventana.
+  También propio: con un modelo que cobra más toda la petición pasado un
   umbral (Luna a 272K, Haiku 5.5 a 100K), el modo Ahorro compacta también al 90 %
   de ese umbral, avisa al 80 % y recorta lo que lo pasaría en una sola petición.
 - Se pide al mismo modelo un resumen de traspaso con PROMPT, sin herramientas.
@@ -31,6 +32,9 @@ PREFIJO = (_AQUI / 'summary_prefix.md').read_text(encoding='utf-8').strip()
 MAX_TOKENS_USUARIO = 20000
 # auto_compact_token_limit: 9/10 de la ventana.
 UMBRAL_NUMERADOR, UMBRAL_DENOMINADOR = 9, 10
+# El porcentaje de la ventana que puede elegir una sesión. Por debajo del mínimo, las instrucciones y las
+# herramientas ya ocupan buena parte y se compactaría a cada paso.
+PORCENTAJE_MINIMO, PORCENTAJE_MAXIMO = 20, 100 * UMBRAL_NUMERADOR // UMBRAL_DENOMINADOR
 BYTES_POR_TOKEN = 4
 # Resumen como mucho: lo que quepa en esto (un traspaso, no otra transcripción).
 MAX_RESUMEN = 32000
@@ -41,12 +45,14 @@ def tokens_aprox(texto):
     return (len(texto.encode('utf-8')) + BYTES_POR_TOKEN - 1) // BYTES_POR_TOKEN
 
 
-def limite(ventana, configurado=None, tarifa=None):
+def limite(ventana, configurado=None, tarifa=None, porcentaje=None):
     """El 90 % de la ventana, o el límite del usuario si es menor (openai_models.rs).
+
+    `porcentaje` es el de la ventana que eligió la sesión, en vez de ese 90.
 
     `tarifa` es el umbral de tokens a partir del cual el modelo cobra más toda la
     petición (modo Ahorro): entonces también como mucho el 90 % de ese umbral."""
-    propio = ventana * UMBRAL_NUMERADOR // UMBRAL_DENOMINADOR if ventana else None
+    propio = ventana * (porcentaje or PORCENTAJE_MAXIMO) // 100 if ventana else None
     tope = min(configurado, propio) if propio and configurado else propio or configurado
     if tarifa:
         barato = tarifa * UMBRAL_NUMERADOR // UMBRAL_DENOMINADOR
@@ -58,6 +64,49 @@ def limite(ventana, configurado=None, tarifa=None):
 # «ahorro» compacta antes del umbral de tarifa; «completo» usa la ventana entera.
 AHORRO, COMPLETO = 'ahorro', 'completo'
 MODOS_CONTEXTO = (AHORRO, COMPLETO)
+
+
+def porcentaje_valido(valor):
+    return type(valor) is int and PORCENTAJE_MINIMO <= valor <= PORCENTAJE_MAXIMO
+
+
+def comprobar_contexto(modo, porcentaje=None):
+    """El porcentaje es del contexto completo: Ahorro compacta por la tarifa."""
+    if modo not in MODOS_CONTEXTO:
+        raise ValueError('Modo de contexto desconocido: ' + str(modo))
+    if porcentaje is None:
+        return
+    if modo != COMPLETO:
+        raise ValueError('El porcentaje para compactar va con el modo «completo».')
+    if not porcentaje_valido(porcentaje):
+        raise ValueError(f'El porcentaje para compactar va del {PORCENTAJE_MINIMO} al {PORCENTAJE_MAXIMO}.')
+
+
+def leer_contexto(texto):
+    """`ahorro`, `completo` o un porcentaje («60», «60%») → (modo, porcentaje)."""
+    valor = str(texto).strip().lower()
+    numero = valor.removesuffix('%').strip()
+    modo, porcentaje = (COMPLETO, int(numero)) if numero.isascii() and numero.isdigit() else (valor, None)
+    comprobar_contexto(modo, porcentaje)
+    return modo, porcentaje
+
+
+def guardar_contexto(task, modo, porcentaje=None):
+    """Deja el modo en la sesión. El 90 % es lo de siempre: no se anota."""
+    comprobar_contexto(modo, porcentaje)
+    task['contexto_modo'] = modo
+    if porcentaje in (None, PORCENTAJE_MAXIMO):
+        task.pop('compactar_al', None)
+    else:
+        task['compactar_al'] = porcentaje
+
+
+def porcentaje_de(task):
+    """El que eligió la sesión, o None si compacta como siempre."""
+    valor = task.get('compactar_al')
+    return valor if task.get('contexto_modo') == COMPLETO and porcentaje_valido(valor) else None
+
+
 # El aviso sale al 80 % del umbral de tarifa.
 AVISO_NUMERADOR, AVISO_DENOMINADOR = 8, 10
 # En Ahorro ninguna petición pasa del 95 % del umbral: el resto es margen para lo que

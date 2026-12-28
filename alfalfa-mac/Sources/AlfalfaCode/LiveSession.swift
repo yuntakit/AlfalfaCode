@@ -512,12 +512,12 @@ final class LiveSession: ObservableObject, Identifiable {
         process?.send(.compact(instructions: instructions))
     }
 
-    /// `/contexto` y el aviso de tarifa: Ahorro o Contexto completo. Con proceso vale ya; una
+    /// `/contexto`, el panel y el aviso de tarifa: cuándo compactar sola. Con proceso vale ya; una
     /// sesión guardada se abre sin turno para cambiarlo.
-    func setContextMode(_ mode: ContextMode) {
+    func setCompactionPoint(_ point: CompactionPoint) {
         if isDormant { openWaiting() }
-        process?.send(.contextMode(mode))
-        if mode == .full { timeline.answerPriceWarnings() }
+        process?.send(point.command)
+        if point != .saving { timeline.answerPriceWarnings() }
         onChange?()
     }
 
@@ -560,15 +560,15 @@ final class LiveSession: ObservableObject, Identifiable {
 
     /// `/contexto` sin argumento: el modo de la sesión, el tramo caro del modelo y cómo cambiarlo.
     func showContextMode() {
-        let mode = timeline.contextMode ?? .saving
-        var rows = [InfoRow("Modo", mode.label + " · " + mode.explanation)]
+        let point = timeline.compactionPoint
+        var rows = [InfoRow("Compactar", point.label + " · " + point.explanation)]
         if let tier = timeline.priceTier {
             rows.append(InfoRow("Tarifa", "a partir de \(CatalogFormat.window(tier.from)) tokens, toda la petición "
                                 + tier.charges))
         } else {
             rows.append(InfoRow("Tarifa", "este modelo no cobra más por contexto largo (o aún no se ha medido)"))
         }
-        rows.append(InfoRow("Cambiar", "/contexto ahorro · /contexto completo"))
+        rows.append(InfoRow("Cambiar", "/contexto ahorro · /contexto 60"))
         timeline.addInfo("Contexto de la sesión", rows)
         onChange?()
     }
@@ -584,7 +584,7 @@ final class LiveSession: ObservableObject, Identifiable {
             rows.append(InfoRow("Contexto", "aún sin medir"))
         }
         if let tier = timeline.priceTier {
-            rows.append(InfoRow("Tarifa", (timeline.contextMode ?? .saving).label + " · " + tier.charges
+            rows.append(InfoRow("Tarifa", timeline.compactionPoint.label + " · " + tier.charges
                                 + " desde " + CatalogFormat.window(tier.from)))
         }
         rows.append(InfoRow("Tokens gastados", "\(timeline.totalTokens)"))
@@ -723,7 +723,7 @@ extension LiveSession {
         guard EngineProtocol.current() == .pacai else {
             return (Launcher.stdioArguments(
                 task: task, resume: resumeID, model: model, effort: effort, readOnly: readOnly,
-                images: images.map(\.path), mode: mode, wait: wait, parent: parentSessionID, title: title,
+                images: images.map(\.path), compaction: preferences.compaction, mode: mode, wait: wait, parent: parentSessionID, title: title,
                 keepAwake: preferences.keepAwake, browser: true, budget: preferences.sessionBudget(for: sessionID),
                 monthlyBudget: preferences.monthlyBudget, diagnostics: preferences.diagnostics,
                 swiftDiagnostics: preferences.swiftDiagnostics, commitSignature: preferences.commitSignature,
@@ -731,8 +731,8 @@ extension LiveSession {
                 cuyBrowserFromPath: browserPreferences.fromPath, brainstorm: brainstorm, prototype: prototype), nil)
         }
         let arguments = Launcher.pacaiArguments(
-            resume: resumeID, model: model, effort: effort, readOnly: readOnly, mode: mode, parent: parentSessionID,
-            title: title, keepAwake: preferences.keepAwake, browser: true,
+            resume: resumeID, model: model, effort: effort, readOnly: readOnly, compaction: preferences.compaction,
+            mode: mode, parent: parentSessionID, title: title, keepAwake: preferences.keepAwake, browser: true,
             budget: preferences.sessionBudget(for: sessionID), monthlyBudget: preferences.monthlyBudget,
             diagnostics: preferences.diagnostics, swiftDiagnostics: preferences.swiftDiagnostics,
             commitSignature: preferences.commitSignature, queue: queue, browserEngine: browserBackend,

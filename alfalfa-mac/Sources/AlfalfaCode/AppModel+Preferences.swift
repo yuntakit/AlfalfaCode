@@ -26,6 +26,15 @@ extension AppModel {
         }
     }
 
+    /// Cuándo compactan solas las sesiones nuevas. Las abiertas siguen con la suya, que se cambia desde su panel.
+    var compaction: CompactionPoint {
+        get { preferences.compaction ?? .saving }
+        set {
+            objectWillChange.send()
+            preferences.compaction = newValue == .saving ? nil : newValue
+        }
+    }
+
     var defaultMode: PermissionMode {
         get { preferences.defaultMode ?? .auto }
         set {

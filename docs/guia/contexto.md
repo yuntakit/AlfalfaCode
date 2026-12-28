@@ -16,7 +16,12 @@ medida, la reserva de compactación, el espacio libre y cuánto falta para compa
 
 ## Compactar
 
-La compactación automática salta al 90 % de la ventana (o en `--compact-at`).
+La compactación automática salta al 90 % de la ventana (o en `--compact-at`). Con otro
+porcentaje, del 20 al 90, salta antes: en el panel de contexto, **Compactar sola ▸ Al 60 %**
+(u **Otro porcentaje…**), con `/contexto 60`, con `--context 60%` en la terminal o con
+`{"tipo":"contexto","modo":"completo","compactar_al":60}` por stdio. Vale ya, se guarda con
+la sesión y lo siguen sus subagentes. En **Ajustes ▸ Modelo ▸ Compactación** se elige el de
+las sesiones nuevas de la app. Los eventos `sesion` y `contexto` lo dicen en `compactar_al`.
 Además se puede compactar a mano en cualquier momento, como `/compact` de Claude
 Code: el botón **Compactar sesión** del panel o `/compactar`, con instrucciones
 detrás si quieres centrar el resumen (`/compactar conserva las rutas y los
@@ -45,10 +50,11 @@ propia comprobada en las páginas oficiales, o de lo que diga el proveedor
 lo da junto a la ventana (`barato_hasta`, y `tarifa_larga` con los multiplicadores),
 y el selector lo enseña: «1M · barato hasta 100K».
 
-Con el **plan de ChatGPT** no se paga por token, pero la sesión usa el mismo umbral que
+Con el **plan de ChatGPT** la ventana es de 872K tokens, lo más que declara Codex para esos
+modelos (diciembre de 2026), y no los 1,05M de la API. No se paga por token, pero la sesión usa el mismo umbral que
 el modelo en la API (272K en GPT-6.2 Sol): cada paso vuelve a mandar la conversación
-entera. Los avisos dicen «en la API cobra…», y no cuenta como gasto. Para compactar aún
-antes, `--compact-at TOKENS`.
+entera. Los avisos dicen «en la API cobra…», y no cuenta como gasto. Para compactar más
+tarde, elige un porcentaje; para hacerlo aún antes, también vale `--compact-at TOKENS`.
 
 Cada sesión elige cómo usarlo, y se guarda con ella:
 
@@ -68,10 +74,11 @@ Cada sesión elige cómo usarlo, y se guarda con ella:
   umbral, lo dice una vez y no vuelve a compactar sola hasta que la conversación crezca.
   Los agentes que usan el motor sin la compactación de Codex también compactan antes
   del umbral, y los subagentes siguen el modo de la sesión que los lanza.
-- **Contexto completo**: usa la ventana entera y avisa una vez al pasar el umbral.
+- **Contexto completo**: usa la ventana hasta el 90 %, o hasta el porcentaje que elijas, y
+  avisa una vez al pasar el umbral.
 
 Se cambia con `/contexto ahorro` o `/contexto completo`, en el panel de contexto,
-con `--context ahorro|completo` en la terminal, o con
+con `--context ahorro|completo|60%` en la terminal, o con
 `{"tipo":"contexto","modo":"completo"}` por stdio (vale ya, también a mitad de
 turno). El evento `sesion` dice el modo (`contexto`), el `contexto` lleva `tarifa`
 (`desde`, `entrada`, `salida`, `modo`) y el aviso es un `evento` de sistema con
