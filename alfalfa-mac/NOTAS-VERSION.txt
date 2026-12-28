@@ -1,2 +1,3 @@
-Un encargo en una carpeta con miles de subcarpetas y sin git ya no falla antes de empezar. Tus claves de los .env siguen protegidas.
-En Ajustes ▸ Proveedores, el modelo y el esfuerzo con los que Codex prepara las imágenes se eligen en una lista. Sólo salen los esfuerzos que admite cada modelo.
+Eliges a qué porcentaje del contexto se compacta una sesión. En el panel de contexto, «Compactar sola» ofrece Ahorro o un porcentaje, y enseña cuántos tokens son. También puedes escribir /contexto 60 en el chat.
+En Ajustes ▸ Modelo ▸ Compactación eliges el punto de compactación de las sesiones nuevas.
+Con el plan de ChatGPT, el contexto se calcula sobre 872K en vez de 1,05M, para no pasarse del máximo que declara Codex.
